@@ -1,0 +1,78 @@
+# What has to hold before anything is merged.
+#
+# The order is deliberate: the shared tests are the cheap half and the ones
+# that fail for real reasons, so they run first and on their own. The Android
+# build is here because this is a Kotlin Multiplatform project where `shared`
+# compiling says nothing about whether the app does.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A second push to the same branch makes the first run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests and desktop build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The whole core: sync rules, conflict rules, the outbox, the local book.
+      - run: ./gradlew :shared:desktopTest --console=plain
+
+      # Compiling the UI for the JVM catches what `shared` alone cannot, and
+      # does it without an Android SDK, so a broken screen fails here in a
+      # minute rather than in the slower job below.
+      - run: ./gradlew :composeApp:compileKotlinDesktop --console=plain
+
+      # The report is what makes a red run readable; without it the log is all
+      # there is, and Gradle only prints the first failure in full.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: shared/build/reports/tests/
+          retention-days: 7
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Debug only. Release means R8, and R8 keeping something it should not is
+      # a release-time question; what matters per commit is that the app still
+      # assembles and that the resources still resolve.
+      - run: ./gradlew :composeApp:assembleDebug --console=plain
+
+      # Installable from the run page, which is how this gets onto a phone
+      # before there is a signed release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: composeApp/build/outputs/apk/debug/*.apk
+          retention-days: 14
