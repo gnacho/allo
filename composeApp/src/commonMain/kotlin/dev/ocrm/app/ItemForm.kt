@@ -1,0 +1,162 @@
+package dev.ocrm.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import dev.ocrm.core.CivilDate
+import dev.ocrm.core.Item
+import dev.ocrm.core.JsonValue
+import dev.ocrm.core.Kind
+import dev.ocrm.core.jsonObj
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+/**
+ * One form for every kind of row, writing the server's input fields. Used to
+ * add (existing = null) and to edit; a row is only ever saved whole.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalTime::class)
+@Composable
+fun ItemForm(kind: Kind, existing: Item?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (JsonValue.Obj) -> Unit) {
+    val d = existing?.data
+    fun s(key: String) = d?.string(key).orEmpty()
+    /** `{year, month, day}` stored under [key] (pets' born and died). */
+    fun civilField(key: String): String = d?.obj(key)?.let { o ->
+        val m = o.long("month")?.toInt() ?: return@let null
+        formatDayInput(o.long("year")?.toInt(), m, o.long("day")?.toInt() ?: 1)
+    }.orEmpty()
+    /** year, month, day as fields of the row (dates and reminders). */
+    fun flatDate(): String {
+        val m = d?.long("month")?.toInt() ?: return ""
+        return formatDayInput(d.long("year")?.toInt(), m, d.long("day")?.toInt() ?: 1)
+    }
+
+    var text1 by remember { mutableStateOf(when (kind) {
+        Kind.ACTIVITY -> s("summary"); Kind.NOTE, Kind.TASK -> s("title"); Kind.REMINDER, Kind.DATE -> s("label")
+        Kind.PET, Kind.GIFT -> s("name"); Kind.DEBT -> s("reason"); else -> "" }) }
+    var text2 by remember { mutableStateOf(when (kind) {
+        Kind.ACTIVITY, Kind.TASK -> s("description"); Kind.NOTE -> s("body"); Kind.PET, Kind.GIFT -> s("note")
+        Kind.DEBT -> d?.long("amount")?.let { money(it, s("currency")).substringBefore(' ') }.orEmpty()
+        else -> "" }) }
+    var choice by remember { mutableStateOf(when (kind) {
+        Kind.ACTIVITY -> s("kind").ifEmpty { "call" }; Kind.REMINDER -> s("frequency").ifEmpty { "yearly" }
+        Kind.DATE -> s("kind").ifEmpty { "birthday" }; Kind.PET -> s("species").ifEmpty { "dog" }
+        Kind.GIFT -> s("status").ifEmpty { "idea" }; Kind.DEBT -> s("direction").ifEmpty { "they_owe" }; else -> "" }) }
+    var date by remember { mutableStateOf(when (kind) {
+        Kind.REMINDER, Kind.DATE -> flatDate()
+        Kind.PET -> civilField("born")
+        Kind.TASK -> d?.long("due_at")?.let { CivilDate.ofEpochSecond(it) }?.let { formatDayInput(it.year, it.month, it.day) }.orEmpty()
+        else -> "" }) }
+    var settled by remember { mutableStateOf(s("status") == "settled") }
+
+    val parsedDate = if (date.isBlank()) null else parseDayInput(date)
+    val dateBad = date.isNotBlank() && parsedDate == null
+    val currency = s("currency").ifEmpty { "EUR" }
+    val amount = if (kind == Kind.DEBT) parseMoney(text2, currency) else null
+
+    val ready = when (kind) {
+        Kind.REMINDER, Kind.DATE -> text1.isNotBlank() && parsedDate != null && (choice != "once" || parsedDate.first != null)
+        Kind.DEBT -> amount != null && amount > 0
+        Kind.NOTE -> text1.isNotBlank() || text2.isNotBlank()
+        else -> text1.isNotBlank()
+    } && !dateBad
+
+    fun build(): JsonValue.Obj {
+        val base = d ?: jsonObj()
+        val now = Clock.System.now().epochSeconds
+        fun put(vararg p: Pair<String, Any?>) = JsonValue.Obj(LinkedHashMap(base.fields).also { m -> p.forEach { (k, v) -> m[k] = dev.ocrm.core.toJson(v) } })
+        return when (kind) {
+            Kind.ACTIVITY -> put("kind" to choice, "summary" to text1.trim(), "description" to text2.trim(), "happened_at" to (d?.long("happened_at") ?: now))
+            Kind.NOTE -> put("title" to text1.trim(), "body" to text2.trim())
+            Kind.TASK -> put("title" to text1.trim(), "description" to text2.trim(),
+                "due_at" to parsedDate?.let { (y, m, dd) -> CivilDate(y ?: CivilDate.ofEpochSecond(now).year, m, dd).toEpochDay() * 86_400 },
+                "completed" to (d?.long("completed_at") != null))
+            Kind.REMINDER -> put("label" to text1.trim(), "frequency" to choice, "recur_every" to (d?.long("recur_every") ?: 1),
+                "year" to parsedDate!!.first, "month" to parsedDate.second, "day" to parsedDate.third)
+            Kind.DATE -> put("label" to text1.trim(), "kind" to choice, "year" to parsedDate!!.first, "month" to parsedDate.second, "day" to parsedDate.third)
+            Kind.PET -> put("name" to text1.trim(), "species" to choice, "note" to text2.trim(),
+                "born" to parsedDate?.let { (y, m, dd) -> civilObj(y, m, dd) })
+            Kind.GIFT -> put("name" to text1.trim(), "status" to choice, "note" to text2.trim())
+            Kind.DEBT -> put("direction" to choice, "amount" to amount, "currency" to currency, "reason" to text1.trim(),
+                "status" to if (settled) "settled" else "outstanding")
+            else -> base
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text((if (existing == null) "Nueva: " else "") + kindLabel(kind).lowercase().replaceFirstChar { it.uppercase() }) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val chips: List<Pair<String, String>> = when (kind) {
+                    Kind.ACTIVITY -> ACTIVITY_KINDS
+                    Kind.REMINDER -> FREQUENCIES
+                    Kind.DATE -> listOf("birthday" to "Cumpleaños", "anniversary" to "Aniversario", "deceased" to "Fallecimiento", "custom" to "Otra")
+                    Kind.PET -> SPECIES
+                    Kind.GIFT -> listOf("idea" to "Idea", "given" to "Regalado", "received" to "Recibido")
+                    Kind.DEBT -> listOf("they_owe" to "Me debe", "i_owe" to "Le debo")
+                    else -> emptyList()
+                }
+                if (chips.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((slug, label) in chips) FilterChip(selected = choice == slug, onClick = { choice = slug }, label = { Text(label) })
+                    }
+                }
+                val label1 = when (kind) {
+                    Kind.ACTIVITY -> "Qué pasó"; Kind.NOTE, Kind.TASK -> "Título"; Kind.REMINDER -> "Recordarme…"
+                    Kind.DATE -> "Nombre de la fecha"; Kind.PET -> "Nombre"; Kind.GIFT -> "Regalo"; Kind.DEBT -> "Motivo"; else -> ""
+                }
+                OutlinedTextField(text1, { text1 = it }, label = { Text(label1) }, modifier = Modifier.fillMaxWidth())
+                if (kind in setOf(Kind.REMINDER, Kind.DATE, Kind.PET, Kind.TASK)) {
+                    OutlinedTextField(
+                        date, { date = it },
+                        label = { Text(when (kind) { Kind.PET -> "Nació (opcional)"; Kind.TASK -> "Vence (opcional)"; else -> "Fecha" }) },
+                        placeholder = { Text("17/5/1980 o 17/5") },
+                        isError = dateBad || (kind == Kind.REMINDER && choice == "once" && parsedDate != null && parsedDate.first == null),
+                        supportingText = { if (kind == Kind.REMINDER && choice == "once") Text("Una vez necesita el año") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                when (kind) {
+                    Kind.DEBT -> {
+                        OutlinedTextField(text2, { text2 = it }, label = { Text("Importe ($currency)") }, singleLine = true,
+                            isError = text2.isNotBlank() && amount == null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                        if (existing != null) FilterChip(selected = settled, onClick = { settled = !settled }, label = { Text("Saldada") })
+                    }
+                    Kind.REMINDER, Kind.DATE -> {}
+                    else -> OutlinedTextField(text2, { text2 = it }, label = { Text(if (kind == Kind.NOTE) "Texto" else "Detalles (opcional)") },
+                        minLines = 3, modifier = Modifier.fillMaxWidth())
+                }
+                if (existing?.serverId == null && existing != null) {
+                    Text("Aún no se ha enviado al servidor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = ready, onClick = { onSave(build()) }) { Text("Guardar") } },
+        dismissButton = {
+            if (onDelete != null) TextButton(onClick = onDelete) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+            else TextButton(onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
+}

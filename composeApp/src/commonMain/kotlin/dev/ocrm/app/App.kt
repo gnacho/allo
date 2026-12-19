@@ -1,0 +1,103 @@
+package dev.ocrm.app
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.ocrm.data.Ocrm
+import kotlinx.coroutines.launch
+
+/** The screens. Tabs sit at the root of the back stack; the rest stack on top. */
+sealed interface Screen {
+    data object Home : Screen
+    data object People : Screen
+    data object Reminders : Screen
+    data object More : Screen
+    data class Contact(val href: String) : Screen
+    data object Pets : Screen
+    data object Sync : Screen
+}
+
+private data class Tab(val screen: Screen, val label: String, val icon: ImageVector)
+
+private val TABS = listOf(
+    Tab(Screen.Home, "Inicio", Icons.Filled.Home),
+    Tab(Screen.People, "Contactos", Icons.Filled.Person),
+    Tab(Screen.Reminders, "Recordatorios", Icons.Filled.Notifications),
+    Tab(Screen.More, "Más", Icons.Filled.Menu),
+)
+
+class Navigator {
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    val current: Screen get() = stack.last()
+    fun go(s: Screen) { stack.add(s) }
+    fun tab(s: Screen) { stack.clear(); stack.add(s) }
+    /** False when there is nothing to go back to (the platform then closes). */
+    fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
+}
+
+@Composable
+fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navigator() }, incomingCode: String? = null) {
+    OcrmTheme {
+        val connection by ocrm.connection.collectAsState()
+        if (connection == null) {
+            ConnectScreen(ocrm, platform, incomingCode)
+            return@OcrmTheme
+        }
+        val snackbar = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope()
+        val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+
+        // Sync once when the app opens; the periodic worker does the rest.
+        LaunchedEffect(Unit) { ocrm.syncNow() }
+
+        val screen = nav.current
+        val rootTab = TABS.firstOrNull { it.screen == screen }
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                if (rootTab != null) {
+                    NavigationBar {
+                        for (t in TABS) {
+                            NavigationBarItem(
+                                selected = t.screen == screen,
+                                onClick = { nav.tab(t.screen) },
+                                icon = { Icon(t.icon, contentDescription = null) },
+                                label = { Text(t.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            val m = Modifier.padding(padding)
+            when (screen) {
+                Screen.Home -> HomeScreen(ocrm, nav, m)
+                Screen.People -> PeopleScreen(ocrm, nav, notify, m)
+                Screen.Reminders -> RemindersScreen(ocrm, nav, notify, m)
+                Screen.More -> MoreScreen(ocrm, nav, m)
+                is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
+                Screen.Pets -> PetsScreen(ocrm, nav, m)
+                Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
+            }
+        }
+    }
+}

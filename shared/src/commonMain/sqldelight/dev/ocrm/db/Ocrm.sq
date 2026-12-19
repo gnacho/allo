@@ -1,0 +1,176 @@
+-- Everything the phone knows, so it works with no network at all.
+
+-- Contacts, one vCard per row, as CardDAV stores them.
+CREATE TABLE contact (
+    href TEXT NOT NULL PRIMARY KEY,
+    book TEXT NOT NULL,
+    etag TEXT,
+    vcard TEXT NOT NULL,
+    -- Derived from the vCard on write, for lists and search without parsing.
+    uid TEXT NOT NULL,
+    name TEXT NOT NULL,
+    sort_key TEXT NOT NULL,
+    is_group INTEGER NOT NULL DEFAULT 0,
+    dirty INTEGER NOT NULL DEFAULT 0,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    conflict TEXT,
+    favorite INTEGER NOT NULL DEFAULT 0,
+    last_viewed_at INTEGER
+);
+CREATE INDEX contact_book ON contact(book, sort_key);
+CREATE INDEX contact_uid ON contact(uid);
+
+-- Relationship rows (notes, reminders, pets…), in the server's own JSON.
+CREATE TABLE item (
+    local_id TEXT NOT NULL PRIMARY KEY,
+    server_id INTEGER,
+    kind TEXT NOT NULL,
+    book TEXT NOT NULL,
+    contact TEXT,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    -- Copied out of `data` for the home and reminders screens.
+    next_at INTEGER
+);
+CREATE UNIQUE INDEX item_server ON item(kind, server_id);
+CREATE INDEX item_contact ON item(book, contact, kind);
+CREATE INDEX item_next ON item(kind, next_at);
+
+-- What is still to be sent, oldest first.
+CREATE TABLE pending_op (
+    op_id INTEGER NOT NULL PRIMARY KEY,
+    type TEXT NOT NULL,          -- create | update | delete | dismiss
+    local_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    book TEXT,
+    contact TEXT,
+    server_id INTEGER,
+    input TEXT
+);
+
+CREATE TABLE book_state (
+    book TEXT NOT NULL PRIMARY KEY,
+    prm_cursor INTEGER NOT NULL DEFAULT 0,
+    dav_token TEXT,
+    last_sync_at INTEGER
+);
+
+-- Contacts ------------------------------------------------------------------
+
+contactByHref:
+SELECT * FROM contact WHERE href = ?;
+
+contactsInBook:
+SELECT * FROM contact WHERE book = ?;
+
+visibleContacts:
+SELECT * FROM contact WHERE book = ? AND deleted = 0 AND is_group = 0 ORDER BY sort_key;
+
+searchContacts:
+SELECT * FROM contact
+ WHERE book = :book AND deleted = 0 AND is_group = 0
+   AND (name LIKE '%' || :q || '%' ESCAPE '\' OR vcard LIKE '%' || :q || '%' ESCAPE '\')
+ ORDER BY sort_key;
+
+-- ifnull(), not "last_viewed_at IS NOT NULL": that narrows the column to
+-- non-null and SQLDelight then generates a row type of its own instead of
+-- reusing Contact. Nothing ever writes 0 (markViewed stores a timestamp).
+recentContacts:
+SELECT * FROM contact WHERE book = ? AND deleted = 0 AND ifnull(last_viewed_at, 0) > 0 ORDER BY last_viewed_at DESC LIMIT 8;
+
+favoriteContacts:
+SELECT * FROM contact WHERE book = ? AND deleted = 0 AND favorite = 1 ORDER BY sort_key;
+
+-- No UPSERT (ON CONFLICT DO UPDATE): that needs SQLite 3.24, which on Android
+-- means API 30, and minSdk is 26. INSERT OR REPLACE works everywhere, and the
+-- two phone-only columns are carried over by hand so a sync never wipes them.
+upsertContact:
+INSERT OR REPLACE INTO contact(
+  href, book, etag, vcard, uid, name, sort_key, is_group, dirty, is_new, deleted, conflict,
+  favorite, last_viewed_at)
+VALUES (
+  :href, :book, :etag, :vcard, :uid, :name, :sort_key, :is_group, :dirty, :is_new, :deleted, :conflict,
+  coalesce((SELECT favorite FROM contact WHERE href = :href), 0),
+  (SELECT last_viewed_at FROM contact WHERE href = :href));
+
+removeContact:
+DELETE FROM contact WHERE href = ?;
+
+setFavorite:
+UPDATE contact SET favorite = ? WHERE href = ?;
+
+markViewed:
+UPDATE contact SET last_viewed_at = ? WHERE href = ?;
+
+-- Items ---------------------------------------------------------------------
+
+itemByLocalId:
+SELECT * FROM item WHERE local_id = ?;
+
+itemByServerId:
+SELECT * FROM item WHERE kind = ? AND server_id = ?;
+
+itemsOfContact:
+SELECT * FROM item WHERE book = ? AND contact = ? ORDER BY updated_at DESC;
+
+itemsOfKind:
+SELECT * FROM item WHERE book = ? AND kind = ? ORDER BY updated_at DESC;
+
+remindersByNext:
+SELECT * FROM item WHERE book = ? AND kind = 'reminder' ORDER BY next_at IS NULL, next_at;
+
+-- Every column of the row is given, so a replace loses nothing (see upsertContact).
+upsertItem:
+INSERT OR REPLACE INTO item(local_id, server_id, kind, book, contact, data, updated_at, next_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteItem:
+DELETE FROM item WHERE local_id = ?;
+
+-- Outbox --------------------------------------------------------------------
+
+pendingOps:
+SELECT * FROM pending_op ORDER BY op_id;
+
+pendingCount:
+SELECT count(*) FROM pending_op;
+
+insertOp:
+INSERT INTO pending_op(op_id, type, local_id, kind, book, contact, server_id, input) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+replaceOpInput:
+UPDATE pending_op SET input = ? WHERE op_id = ?;
+
+removeOp:
+DELETE FROM pending_op WHERE op_id = ?;
+
+maxOpId:
+SELECT max(op_id) AS max FROM pending_op;
+
+-- Book state ----------------------------------------------------------------
+
+bookState:
+SELECT * FROM book_state WHERE book = ?;
+
+ensureBook:
+INSERT OR IGNORE INTO book_state(book) VALUES (?);
+
+setCursor:
+UPDATE book_state SET prm_cursor = ? WHERE book = ?;
+
+setDavToken:
+UPDATE book_state SET dav_token = ? WHERE book = ?;
+
+setLastSync:
+UPDATE book_state SET last_sync_at = ? WHERE book = ?;
+
+-- Disconnecting wipes the phone's copy.
+wipeContacts:
+DELETE FROM contact;
+wipeItems:
+DELETE FROM item;
+wipeOps:
+DELETE FROM pending_op;
+wipeBooks:
+DELETE FROM book_state;

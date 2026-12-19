@@ -1,0 +1,89 @@
+package dev.ocrm.core
+
+/**
+ * The relationship entities, by the name the server's change log uses, and
+ * the REST collection each one is written through.
+ *
+ * `bookScoped` entities (life events, journal) belong to the address book and
+ * are written without a `contact` in the scope; the rest belong to one
+ * contact.
+ */
+enum class Kind(val wire: String, val collection: String, val bookScoped: Boolean = false) {
+    NOTE("note", "notes"),
+    DATE("date", "dates"),
+    REMINDER("reminder", "reminders"),
+    ACTIVITY("activity", "activities"),
+    TASK("task", "tasks"),
+    RELATIONSHIP("relationship", "relationships"),
+    GIFT("gift", "gifts"),
+    DEBT("debt", "debts"),
+    PET("pet", "pets"),
+    LIFE_EVENT("life_event", "life-events", bookScoped = true),
+    JOURNAL_ENTRY("journal_entry", "journal", bookScoped = true);
+
+    companion object {
+        fun fromWire(w: String): Kind? = entries.firstOrNull { it.wire == w }
+    }
+}
+
+enum class Op { UPSERT, DELETE }
+
+/** One entry of a page of `GET changes`. */
+data class Change(val seq: Long, val kind: String, val op: Op, val id: Long, val item: JsonValue.Obj?)
+
+data class ChangePage(val changes: List<Change>, val next: Long, val more: Boolean) {
+    companion object {
+        fun parse(text: String): ChangePage {
+            val o = Json.parseObject(text)
+            val changes = o.array("changes").orEmpty().map { raw ->
+                val c = raw as? JsonValue.Obj ?: throw JsonException("change is not an object")
+                Change(
+                    seq = c.long("seq") ?: 0,
+                    kind = c.string("kind") ?: throw JsonException("change without kind"),
+                    op = if (c.string("op") == "delete") Op.DELETE else Op.UPSERT,
+                    id = c.long("id") ?: throw JsonException("change without id"),
+                    item = c.obj("item"),
+                )
+            }
+            return ChangePage(changes, o.long("next") ?: 0, o.bool("more") ?: false)
+        }
+    }
+}
+
+/**
+ * A relationship row as the phone keeps it. [serverId] is null until the
+ * server has accepted it; [localId] is stable from the moment it was created
+ * on the phone, so the UI and pending operations can refer to it offline.
+ */
+data class Item(
+    val localId: String,
+    val serverId: Long?,
+    val kind: Kind,
+    val book: String,
+    /** vCard UID, or null for book-scoped kinds. */
+    val contact: String?,
+    /** The row in the server's own JSON shape, unknown fields included. */
+    val data: JsonValue.Obj,
+    val updatedAt: Long,
+)
+
+/** What the phone still has to tell the server. */
+sealed interface PendingOp {
+    val opId: Long
+    val localId: String
+    val kind: Kind
+
+    data class Create(override val opId: Long, override val localId: String, override val kind: Kind, val book: String, val contact: String?, val input: JsonValue.Obj) : PendingOp
+    data class Update(override val opId: Long, override val localId: String, override val kind: Kind, val input: JsonValue.Obj) : PendingOp
+    /** The row is already gone locally, so the server id travels with the op. */
+    data class Delete(override val opId: Long, override val localId: String, override val kind: Kind, val serverId: Long, val book: String) : PendingOp
+
+    /** Reminders have their own verb on the server: acknowledge and advance. */
+    data class Dismiss(override val opId: Long, override val localId: String, override val kind: Kind = Kind.REMINDER) : PendingOp
+}
+
+/** A network failure: nothing is lost, the operation stays queued. */
+class OfflineException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The server answered and refused. [status] is the HTTP status. */
+class ServerException(val status: Int, message: String) : Exception(message)

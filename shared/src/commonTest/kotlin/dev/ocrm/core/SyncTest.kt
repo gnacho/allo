@@ -1,0 +1,262 @@
+package dev.ocrm.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val BOOK = "/carddav/ana/contacts/"
+
+class PrmSyncTest {
+    private val store = MemoryStore()
+    private val server = FakePrm()
+    private var ids = 0
+    private var clock = 1000L
+    private val crm = Crm(store, { "L${++ids}" }, { clock++ })
+    private val sync = PrmSync(server, store, { "L${++ids}" }, { clock++ })
+
+    @Test
+    fun offlineWritesAreSentLaterAndCompacted() {
+        server.offline = true
+        val note = crm.create(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "first"))
+        crm.update(note.localId, jsonObj("body" to "second"))
+        crm.update(note.localId, jsonObj("body" to "third"))
+        val gone = crm.create(Kind.TASK, BOOK, "uid-1", jsonObj("title" to "x"))
+        crm.delete(gone.localId)
+
+        // One create, nothing for the task that never reached the server.
+        assertEquals(1, store.ops.size)
+        assertEquals(true, runSync { sync.sync(BOOK) }.offline)
+        assertEquals(1, store.ops.size)
+
+        server.offline = false
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(listOf("create note"), server.calls.filter { !it.startsWith("changes") })
+        assertEquals(1, r.sent)
+        assertEquals("third", server.rows.values.single().data.string("body"))
+        val local = store.items.values.single()
+        assertNotNull(local.serverId)
+        assertEquals(note.localId, local.localId)
+        assertTrue(store.ops.isEmpty())
+    }
+
+    @Test
+    fun pullsChangesFromTheWebAndKeepsUnknownFields() {
+        val id = server.serverWrite(Kind.PET, BOOK, "uid-2", jsonObj("name" to "Luna", "species" to "cat", "future_field" to 3))
+        runSync { sync.sync(BOOK) }
+        val pet = store.itemByServerId(Kind.PET, id)!!
+        assertEquals("uid-2", pet.contact)
+        assertEquals(3L, pet.data.long("future_field"))
+
+        server.serverEdit(id, "name", "Luna II")
+        val before = store.cursor(BOOK)
+        runSync { sync.sync(BOOK) }
+        assertEquals("Luna II", store.itemByServerId(Kind.PET, id)!!.data.string("name"))
+        assertTrue(store.cursor(BOOK) > before)
+
+        server.serverDelete(id)
+        runSync { sync.sync(BOOK) }
+        assertNull(store.itemByServerId(Kind.PET, id))
+    }
+
+    @Test
+    fun queuedEditBeatsAServerEditAndQueuedDeleteIsNotUndone() {
+        val a = server.serverWrite(Kind.NOTE, BOOK, "u", jsonObj("body" to "a", "title" to "kept"))
+        val b = server.serverWrite(Kind.NOTE, BOOK, "u", jsonObj("body" to "b"))
+        runSync { sync.sync(BOOK) }
+        val localA = store.itemByServerId(Kind.NOTE, a)!!
+        val localB = store.itemByServerId(Kind.NOTE, b)!!
+
+        server.offline = true
+        crm.update(localA.localId, jsonObj("body" to "a from phone"))
+        crm.delete(localB.localId)
+        server.offline = false
+        server.serverEdit(a, "body", "a from web")
+        server.serverEdit(b, "body", "b from web")
+
+        runSync { sync.sync(BOOK) }
+        assertEquals("a from phone", server.rows.getValue(a).data.string("body"))
+        assertEquals("a from phone", store.itemByServerId(Kind.NOTE, a)!!.data.string("body"))
+        // The whole row went up, so the fields the phone did not touch survive.
+        assertEquals("u", server.rows.getValue(a).data.string("contact"))
+        assertEquals("kept", server.rows.getValue(a).data.string("title"))
+        assertNull(server.rows[b])
+        assertNull(store.itemByServerId(Kind.NOTE, b))
+    }
+
+    @Test
+    fun serverDeleteWinsAndIsReported() {
+        val id = server.serverWrite(Kind.TASK, BOOK, "u", jsonObj("title" to "t"))
+        runSync { sync.sync(BOOK) }
+        val local = store.itemByServerId(Kind.TASK, id)!!
+        crm.update(local.localId, jsonObj("title" to "edited"))
+        server.serverDelete(id)
+        val r = runSync { sync.sync(BOOK) }
+        // The update hit a 404 and the row is gone on both sides.
+        assertNull(store.item(local.localId))
+        assertTrue(store.ops.isEmpty())
+        assertEquals(0, r.rejected.size)
+    }
+
+    @Test
+    fun rejectedCreateIsDroppedAndReported() {
+        server.reject = { _, input -> if (input.string("title") == "bad") 400 else null }
+        val bad = crm.create(Kind.TASK, BOOK, "u", jsonObj("title" to "bad"))
+        crm.create(Kind.TASK, BOOK, "u", jsonObj("title" to "good"))
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(1, r.rejected.size)
+        assertEquals(400, r.rejected.single().status)
+        assertNull(store.item(bad.localId))
+        assertEquals(listOf("good"), store.items.values.map { it.data.string("title") })
+    }
+
+    @Test
+    fun dismissAdvancesOfflineThenTakesTheServersRow() {
+        val id = server.serverWrite(Kind.REMINDER, BOOK, "u", jsonObj("frequency" to "yearly", "recur_every" to 1, "month" to 12, "day" to 19, "year" to null))
+        runSync { sync.sync(BOOK) }
+        val r = store.itemByServerId(Kind.REMINDER, id)!!
+        server.offline = true
+        val dismissed = crm.dismissReminder(r.localId, CivilDate(2026, 12, 19))
+        assertEquals(CivilDate(2027, 12, 19).toEpochDay() * 86_400, dismissed.data.long("next_at"))
+        server.offline = false
+        runSync { sync.sync(BOOK) }
+        assertTrue("dismiss $id" in server.calls)
+        assertEquals(1L, store.itemByServerId(Kind.REMINDER, id)!!.data.long("last_fired_at"))
+    }
+
+    @Test
+    fun pagesUntilDoneAndIgnoresOtherBooksAndUnknownKinds() {
+        repeat(1200) { server.serverWrite(Kind.NOTE, BOOK, "u", jsonObj("body" to "n$it")) }
+        server.serverWrite(Kind.NOTE, "/carddav/ana/other/", "u", jsonObj("body" to "elsewhere"))
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(1200, store.items.size)
+        assertEquals(1200, r.received)
+        assertEquals(3, server.calls.count { it.startsWith("changes") })
+
+        val page = ChangePage.parse("""{"changes":[{"seq":9,"kind":"hologram","op":"upsert","id":1,"item":{}}],"next":9,"more":false}""")
+        assertEquals("hologram", page.changes.single().kind)
+        assertNull(Kind.fromWire("hologram"))
+    }
+}
+
+class ContactSyncTest {
+    private val store = MemoryContacts()
+    private val dav = FakeDav()
+    private val sync = ContactSync(dav, store)
+    private var n = 0
+    private val contacts = Contacts(store) { "new${++n}" }
+
+    private fun card(uid: String, name: String) = VCard.create(uid, name).write()
+
+    @Test
+    fun firstSyncThenIncremental() {
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana"))
+        dav.serverPut(BOOK + "b.vcf", card("b", "Bea"))
+        dav.serverPut("/carddav/ana/other/c.vcf", card("c", "Carla"))
+        assertEquals(2, runSync { sync.sync(BOOK) }.received)
+
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana María"))
+        dav.serverDelete(BOOK + "b.vcf")
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(1, r.received)
+        assertEquals(1, r.removed)
+        assertEquals("Ana María", VCard.parse(store.contact(BOOK + "a.vcf")!!.vcard).formattedName)
+        assertNull(store.contact(BOOK + "b.vcf"))
+    }
+
+    @Test
+    fun phoneCreatesEditsAndDeletes() {
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana"))
+        runSync { sync.sync(BOOK) }
+        dav.offline = true
+        val created = contacts.create(BOOK, "Nuevo Contacto")
+        contacts.edit(BOOK + "a.vcf") { it.set("TEL", "+34 1") }
+        assertEquals(true, runSync { sync.sync(BOOK) }.offline)
+        dav.offline = false
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(2, r.sent)
+        assertEquals("Nuevo Contacto", VCard.parse(dav.cards.getValue(created.href).vcard).formattedName)
+        assertEquals(listOf("+34 1"), VCard.parse(dav.cards.getValue(BOOK + "a.vcf").vcard).phones)
+        assertTrue(store.contacts(BOOK).none { it.dirty || it.isNew })
+
+        contacts.delete(created.href)
+        runSync { sync.sync(BOOK) }
+        assertNull(dav.cards[created.href])
+        assertNull(store.contact(created.href))
+    }
+
+    @Test
+    fun concurrentEditKeepsBothVersions() {
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana"))
+        runSync { sync.sync(BOOK) }
+        contacts.edit(BOOK + "a.vcf") { it.set("FN", "Ana (phone)") }
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana (web)"))
+
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(1, r.conflicts)
+        val c = store.contact(BOOK + "a.vcf")!!
+        assertEquals("Ana (web)", VCard.parse(c.vcard).formattedName)
+        assertEquals("Ana (phone)", VCard.parse(c.conflict!!).formattedName)
+        assertEquals("Ana (web)", VCard.parse(dav.cards.getValue(BOOK + "a.vcf").vcard).formattedName)
+
+        contacts.keepMine(BOOK + "a.vcf")
+        runSync { sync.sync(BOOK) }
+        assertEquals("Ana (phone)", VCard.parse(dav.cards.getValue(BOOK + "a.vcf").vcard).formattedName)
+        assertNull(store.contact(BOOK + "a.vcf")!!.conflict)
+    }
+
+    @Test
+    fun expiredTokenFallsBackToAFullListing() {
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana"))
+        dav.serverPut(BOOK + "b.vcf", card("b", "Bea"))
+        runSync { sync.sync(BOOK) }
+        dav.serverDelete(BOOK + "b.vcf")
+        dav.serverPut(BOOK + "c.vcf", card("c", "Carla"))
+        dav.forgetTokensBefore = 99
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(setOf(BOOK + "a.vcf", BOOK + "c.vcf"), store.contacts(BOOK).map { it.href }.toSet())
+        assertEquals(1, r.removed)
+    }
+
+    @Test
+    fun deleteOfACardChangedElsewhereKeepsTheCard() {
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana"))
+        runSync { sync.sync(BOOK) }
+        contacts.delete(BOOK + "a.vcf")
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana edited on web"))
+        runSync { sync.sync(BOOK) }
+        assertEquals("Ana edited on web", VCard.parse(store.contact(BOOK + "a.vcf")!!.vcard).formattedName)
+        assertNotNull(dav.cards[BOOK + "a.vcf"])
+    }
+}
+
+class CrmLocalRulesTest {
+    private val store = MemoryStore()
+    private var ids = 0
+    // 2026-12-19 10:00 UTC
+    private val now = CivilDate(2026, 12, 19).toEpochDay() * 86_400 + 36_000
+    private val crm = Crm(store, { "L${++ids}" }, { now })
+
+    @Test
+    fun aNewReminderKnowsWhenItIsDueOffline() {
+        val r = crm.create(Kind.REMINDER, BOOK, "u", jsonObj("label" to "Cumple", "frequency" to "yearly", "recur_every" to 1, "year" to null, "month" to 1, "day" to 2))
+        assertEquals(CivilDate(2027, 1, 2), Feed.nextAt(r))
+        val moved = crm.update(r.localId, jsonObj("month" to 12, "day" to 25))
+        assertEquals(CivilDate(2026, 12, 25), Feed.nextAt(moved))
+    }
+
+    @Test
+    fun editingADoneTaskKeepsItDone() {
+        val t = crm.create(Kind.TASK, BOOK, "u", jsonObj("title" to "Llamar", "completed" to false))
+        assertNull(t.data.long("completed_at"))
+        val done = crm.update(t.localId, jsonObj("completed" to true))
+        assertEquals(now, done.data.long("completed_at"))
+        // Now a row as it would come from the server: completed_at, no `completed`.
+        store.upsertItem(done.copy(serverId = 5, data = JsonValue.Obj(done.data.fields - "completed")))
+        store.ops.clear()
+        crm.update(t.localId, jsonObj("title" to "Llamar a Ana"))
+        val sent = (store.ops.single() as PendingOp.Update).input
+        assertEquals(true, sent.bool("completed"))
+    }
+}

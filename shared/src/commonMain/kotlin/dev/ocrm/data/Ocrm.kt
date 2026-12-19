@@ -1,0 +1,233 @@
+package dev.ocrm.data
+
+import dev.ocrm.core.CivilDate
+import dev.ocrm.core.CodeResult
+import dev.ocrm.core.Connection
+import dev.ocrm.core.ConnectionCode
+import dev.ocrm.core.ContactSync
+import dev.ocrm.core.Contacts
+import dev.ocrm.core.Crm
+import dev.ocrm.core.Feed
+import dev.ocrm.core.Item
+import dev.ocrm.core.Json
+import dev.ocrm.core.JsonValue
+import dev.ocrm.core.Kind
+import dev.ocrm.core.OfflineException
+import dev.ocrm.core.PrmSync
+import dev.ocrm.core.ServerException
+import dev.ocrm.core.StoredContact
+import dev.ocrm.core.VCard
+import dev.ocrm.db.OcrmDatabase
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/** Where the connection secret lives: the Android Keystore on a phone. */
+interface SecretStore {
+    fun load(): String?
+    fun save(value: String)
+    fun clear()
+}
+
+data class SyncState(
+    val running: Boolean = false,
+    val lastSyncAt: Long? = null,
+    val pending: Long = 0,
+    val offline: Boolean = false,
+    val crmAvailable: Boolean? = null,
+    val conflicts: Int = 0,
+    val rejected: Int = 0,
+    val error: String? = null,
+)
+
+/**
+ * The app's single entry point: local reads and writes for the screens, the
+ * connection, and sync. Screens never wait on the network; they read the
+ * database and observe [version], which moves after every local write and
+ * every sync that changed something.
+ */
+@OptIn(ExperimentalUuidApi::class, ExperimentalTime::class)
+class Ocrm(
+    db: OcrmDatabase,
+    private val secrets: SecretStore,
+    private val httpClient: HttpClient,
+    private val allowHttp: Boolean = false,
+) {
+    val store = SqlStore(db)
+    private val q = db.ocrmQueries
+    private fun now() = Clock.System.now().epochSeconds
+    private fun newId() = Uuid.random().toString()
+
+    private val client = Http.client(httpClient)
+
+    val crm = Crm(store, ::newId, ::now)
+    val contacts = Contacts(store, ::newId)
+
+    private val _connection = MutableStateFlow(secrets.load()?.let { (ConnectionCode.decode(it, allowHttp = true) as? CodeResult.Ok)?.connection })
+    val connection: StateFlow<Connection?> = _connection.asStateFlow()
+
+    private val _sync = MutableStateFlow(
+        SyncState(
+            pending = store.pendingCount(),
+            lastSyncAt = _connection.value?.books?.mapNotNull { store.lastSync(it) }?.maxOrNull(),
+        ),
+    )
+    val sync: StateFlow<SyncState> = _sync.asStateFlow()
+
+    private val _version = MutableStateFlow(0L)
+    val version: StateFlow<Long> = _version.asStateFlow()
+    private fun changed() { _version.update { it + 1 }; _sync.update { it.copy(pending = store.pendingCount()) } }
+
+    private val _book = MutableStateFlow(_connection.value?.books?.firstOrNull() ?: "")
+    val book: StateFlow<String> = _book.asStateFlow()
+    fun selectBook(b: String) { _book.value = b; changed() }
+
+    // --- Connection ----------------------------------------------------------
+
+    sealed interface ConnectResult {
+        data object Ok : ConnectResult
+        data class BadCode(val reason: CodeResult.Reason) : ConnectResult
+        data object Unauthorized : ConnectResult
+        data object Unreachable : ConnectResult
+        data object NoBooks : ConnectResult
+    }
+
+    /** Checks the code against the server before keeping anything. */
+    suspend fun connect(code: String): ConnectResult {
+        val c = when (val r = ConnectionCode.decode(code, allowHttp)) {
+            is CodeResult.Invalid -> return ConnectResult.BadCode(r.reason)
+            is CodeResult.Ok -> r.connection
+        }
+        val first = c.books.firstOrNull() ?: return ConnectResult.NoBooks
+        try {
+            KtorDavRemote(Http(client, c)).check(first)
+        } catch (e: ServerException) {
+            return if (e.status == 401 || e.status == 403) ConnectResult.Unauthorized else ConnectResult.Unreachable
+        } catch (e: OfflineException) {
+            return ConnectResult.Unreachable
+        }
+        secrets.save(ConnectionCode.encode(c))
+        _connection.value = c
+        _book.value = first
+        changed()
+        return ConnectResult.Ok
+    }
+
+    /** Forgets the token and wipes the phone's copy. Unsent changes are lost,
+     *  which the settings screen says before asking. */
+    fun disconnect() {
+        secrets.clear()
+        store.wipe()
+        _connection.value = null
+        _book.value = ""
+        _sync.value = SyncState()
+        changed()
+    }
+
+    // --- Sync ----------------------------------------------------------------
+
+    private val syncLock = Mutex()
+
+    suspend fun syncNow(): SyncState = syncLock.withLock {
+        val c = _connection.value ?: return _sync.value
+        _sync.update { it.copy(running = true, error = null) }
+        val http = Http(client, c)
+        val prm = KtorPrmRemote(http, c)
+        val contactSync = ContactSync(KtorDavRemote(http), store)
+        val prmSync = PrmSync(prm, store, ::newId, ::now)
+        var offline = false
+        var conflicts = 0
+        var rejected = 0
+        var crm: Boolean? = _sync.value.crmAvailable
+        var error: String? = null
+        for (b in c.books) {
+            try {
+                val cr = contactSync.sync(b)
+                offline = offline || cr.offline
+                conflicts += cr.conflicts
+                if (cr.offline) break
+                if (crm == null) crm = prm.available(b)
+                if (crm == true) {
+                    val pr = prmSync.sync(b)
+                    offline = offline || pr.offline
+                    rejected += pr.rejected.size
+                    if (pr.offline) break
+                }
+                store.setLastSync(b, now())
+            } catch (e: OfflineException) {
+                offline = true
+                break
+            } catch (e: ServerException) {
+                // 401: the token was revoked from the web app.
+                error = if (e.status == 401) "unauthorized" else "server ${e.status}"
+                break
+            }
+        }
+        _sync.update {
+            it.copy(
+                running = false, offline = offline, crmAvailable = crm, conflicts = conflicts,
+                rejected = rejected, error = error, pending = store.pendingCount(),
+                lastSyncAt = if (!offline && error == null) now() else it.lastSyncAt,
+            )
+        }
+        changed()
+        return _sync.value
+    }
+
+    // --- Reads for the screens ----------------------------------------------
+
+    data class ContactRow(val href: String, val uid: String, val name: String, val favorite: Boolean, val card: VCard, val conflict: Boolean)
+
+    private fun dev.ocrm.db.Contact.row() = ContactRow(href, uid, name, favorite == 1L, VCard.parse(vcard), conflict != null)
+
+    fun contactList(query: String = ""): List<ContactRow> {
+        val b = _book.value
+        val rows = if (query.isBlank()) q.visibleContacts(b).executeAsList()
+        else q.searchContacts(b, query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")).executeAsList()
+        return rows.map { it.row() }
+    }
+
+    fun favorites() = q.favoriteContacts(_book.value).executeAsList().map { it.row() }
+    fun recents() = q.recentContacts(_book.value).executeAsList().map { it.row() }
+    fun contact(href: String) = q.contactByHref(href).executeAsOneOrNull()?.takeIf { it.deleted == 0L }?.row()
+    fun storedContact(href: String): StoredContact? = store.contact(href)
+
+    fun viewed(href: String) { q.markViewed(now(), href) }
+    fun setFavorite(href: String, on: Boolean) { q.setFavorite(if (on) 1L else 0L, href); changed() }
+
+    private fun dev.ocrm.db.Item.toItem(): Item? =
+        Kind.fromWire(kind)?.let { Item(local_id, server_id, it, book, contact, Json.parseObject(data_), updated_at) }
+
+    fun itemsOf(uid: String) = q.itemsOfContact(_book.value, uid).executeAsList().mapNotNull { it.toItem() }
+    fun itemsOfKind(kind: Kind) = q.itemsOfKind(_book.value, kind.wire).executeAsList().mapNotNull { it.toItem() }
+    fun allItems() = Kind.entries.flatMap(::itemsOfKind)
+
+    fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name) }
+    fun nameOf(uid: String?): String = uid?.let { u -> q.visibleContacts(_book.value).executeAsList().firstOrNull { it.uid == u }?.name } ?: ""
+
+    fun today(): CivilDate = CivilDate.ofEpochSecond(now())
+    fun nowSeconds() = now()
+
+    // --- Writes from the screens (local first) ------------------------------
+
+    fun add(kind: Kind, contactUid: String?, input: JsonValue.Obj): Item =
+        crm.create(kind, _book.value, contactUid, input).also { changed() }
+
+    fun edit(localId: String, input: JsonValue.Obj): Item = crm.update(localId, input).also { changed() }
+    fun remove(localId: String) { crm.delete(localId); changed() }
+    fun dismiss(localId: String) { crm.dismissReminder(localId, today()); changed() }
+
+    fun newContact(name: String): StoredContact = contacts.create(_book.value, name).also { changed() }
+    fun editContact(href: String, change: (VCard) -> Unit) { contacts.edit(href, change); changed() }
+    fun deleteContact(href: String) { contacts.delete(href); changed() }
+    fun keepMine(href: String) { contacts.keepMine(href); changed() }
+    fun keepServer(href: String) { contacts.keepServer(href); changed() }
+}

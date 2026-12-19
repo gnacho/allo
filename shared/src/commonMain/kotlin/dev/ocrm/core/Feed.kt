@@ -1,0 +1,91 @@
+package dev.ocrm.core
+
+/**
+ * What the home screen shows, worked out from the local rows only, so it is
+ * right offline. The same choices as the web app's `src/utils/crm-feed.ts`:
+ * reminders due within a week or overdue, open tasks due within a week, and
+ * people whose last activity is more than `staleDays` old.
+ */
+object Feed {
+    data class Person(val uid: String, val name: String)
+
+    sealed interface Attention {
+        val sort: Long
+
+        data class Reminder(val item: Item, val date: CivilDate, val days: Long) : Attention {
+            override val sort get() = days
+        }
+
+        data class Task(val item: Item, val days: Long) : Attention {
+            override val sort get() = days
+        }
+
+        data class Stale(val person: Person, val days: Long) : Attention {
+            override val sort get() = 1000 + (100_000 - days)
+        }
+    }
+
+    data class TimelineEntry(val item: Item, val at: Long)
+
+    fun nextAt(item: Item): CivilDate? = item.data.long("next_at")?.let(CivilDate::ofEpochSecond)
+
+    fun reminders(items: List<Item>, today: CivilDate): List<Pair<Reminders.Bucket, List<Attention.Reminder>>> {
+        val dated = items.filter { it.kind == Kind.REMINDER }.mapNotNull { r ->
+            val d = nextAt(r) ?: return@mapNotNull null
+            Attention.Reminder(r, d, d.toEpochDay() - today.toEpochDay())
+        }.sortedBy { it.days }
+        return Reminders.Bucket.entries.filter { it != Reminders.Bucket.DONE }
+            .map { b -> b to dated.filter { Reminders.bucket(it.date, today) == b } }
+            .filter { it.second.isNotEmpty() }
+    }
+
+    /** Each person's latest logged activity (unix seconds). */
+    fun lastActivity(items: List<Item>): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        for (i in items) {
+            if (i.kind != Kind.ACTIVITY) continue
+            val c = i.contact ?: continue
+            val at = i.data.long("happened_at") ?: continue
+            if (at > (out[c] ?: Long.MIN_VALUE)) out[c] = at
+        }
+        return out
+    }
+
+    fun attention(items: List<Item>, people: List<Person>, today: CivilDate, nowSeconds: Long, staleDays: Int, staleLimit: Int = 5): List<Attention> {
+        val out = mutableListOf<Attention>()
+        for (r in items.filter { it.kind == Kind.REMINDER }) {
+            val d = nextAt(r) ?: continue
+            val days = d.toEpochDay() - today.toEpochDay()
+            if (days <= 7) out += Attention.Reminder(r, d, days)
+        }
+        for (t in items.filter { it.kind == Kind.TASK }) {
+            if (t.data.long("completed_at") != null) continue
+            val due = t.data.long("due_at") ?: continue
+            val days = CivilDate.ofEpochSecond(due).toEpochDay() - today.toEpochDay()
+            if (days <= 7) out += Attention.Task(t, days)
+        }
+        // Someone with no activity at all is not listed: logging one is how a
+        // contact opts in (most of an address book is the plumber).
+        val names = people.associateBy { it.uid }
+        out += lastActivity(items).mapNotNull { (uid, at) ->
+            val days = (nowSeconds - at).floorDiv(86_400L)
+            if (days > staleDays) Attention.Stale(names[uid] ?: Person(uid, ""), days) else null
+        }.sortedWith(compareByDescending<Attention.Stale> { it.days }.thenBy { it.person.uid }).take(staleLimit)
+        return out.sortedBy { it.sort }
+    }
+
+    /** The timeline, newest first, grouped by year as Monica does. */
+    fun timeline(items: List<Item>): List<Pair<Int, List<TimelineEntry>>> {
+        val entries = items.mapNotNull { i ->
+            val at = when (i.kind) {
+                Kind.ACTIVITY -> i.data.long("happened_at")
+                Kind.NOTE, Kind.GIFT, Kind.DEBT, Kind.PET, Kind.RELATIONSHIP -> i.data.long("created_at")
+                Kind.TASK -> i.data.long("completed_at") ?: i.data.long("created_at")
+                Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> i.data.long("created_at")
+                else -> null
+            } ?: return@mapNotNull null
+            TimelineEntry(i, at)
+        }.sortedByDescending { it.at }
+        return entries.groupBy { CivilDate.ofEpochSecond(it.at).year }.toList()
+    }
+}

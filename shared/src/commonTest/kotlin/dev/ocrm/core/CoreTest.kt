@@ -1,0 +1,250 @@
+package dev.ocrm.core
+
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class JsonTest {
+    @Test
+    fun roundTripKeepsUnknownFieldsAndEscapes() {
+        val text = """{"id":7,"label":"Café \"Ñ\"\n","year":null,"tags":[1,2.5,true],"x":{"y":"é"}}"""
+        val obj = Json.parseObject(text)
+        assertEquals(7L, obj.long("id"))
+        assertEquals("Café \"Ñ\"\n", obj.string("label"))
+        assertEquals(obj, Json.parseObject(Json.write(obj)))
+    }
+
+    @Test
+    fun rejectsBrokenInput() {
+        assertFailsWith<JsonException> { Json.parse("{\"a\":}") }
+        assertFailsWith<JsonException> { Json.parse("[1,2") }
+        assertFailsWith<JsonException> { Json.parse("{} x") }
+    }
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+class ConnectionCodeTest {
+    // Exactly what opencloud-contacts' encodeMobileLink produces: base64url of
+    // JSON.stringify, without padding.
+    private fun webCode(json: String) =
+        "ocrm1:" + Base64.UrlSafe.encode(json.encodeToByteArray()).trimEnd('=')
+
+    @Test
+    fun readsTheWebAppsCode() {
+        val code = webCode("""{"v":1,"server":"https://cloud.example.org/","user":"ana","token":"abc+/=","books":["/carddav/ana/contacts/"],"expires":"2027-03-19T10:00:00Z"}""")
+        val ok = assertIs<CodeResult.Ok>(ConnectionCode.decode("  $code\n"))
+        assertEquals("https://cloud.example.org", ok.connection.server)
+        assertEquals(listOf("/carddav/ana/contacts/"), ok.connection.books)
+        assertEquals("Basic " + Base64.encode("ana:abc+/=".encodeToByteArray()), ok.connection.basicAuth())
+        assertEquals("https://cloud.example.org/carddav/ana/contacts/", ok.connection.bookUrl("/carddav/ana/contacts/"))
+    }
+
+    @Test
+    fun roundTrips() {
+        val c = Connection("https://x.org", "u", "t", listOf("/a/"), null)
+        assertEquals(CodeResult.Ok(c), ConnectionCode.decode(ConnectionCode.encode(c)))
+    }
+
+    @Test
+    fun refusesWithAReason() {
+        fun reason(s: String, http: Boolean = false) = (ConnectionCode.decode(s, http) as CodeResult.Invalid).reason
+        assertEquals(CodeResult.Reason.NOT_A_CODE, reason("hello"))
+        assertEquals(CodeResult.Reason.UNREADABLE, reason("ocrm1:%%%"))
+        assertEquals(CodeResult.Reason.UNSUPPORTED_VERSION, reason(webCode("""{"v":2,"server":"https://a","user":"u","token":"t","books":[]}""")))
+        assertEquals(CodeResult.Reason.INCOMPLETE, reason(webCode("""{"v":1,"server":"https://a","user":"u","books":[]}""")))
+        val http = webCode("""{"v":1,"server":"http://192.0.2.5:9200","user":"u","token":"t","books":[]}""")
+        assertEquals(CodeResult.Reason.INSECURE_SERVER, reason(http))
+        assertIs<CodeResult.Ok>(ConnectionCode.decode(http, allowHttp = true))
+    }
+}
+
+class RemindersTest {
+    private fun d(y: Int, m: Int, day: Int) = CivilDate(y, m, day)
+
+    @Test
+    fun civilDateEpochRoundTrip() {
+        assertEquals(0L, d(1970, 1, 1).toEpochDay())
+        assertEquals(d(2024, 2, 29), CivilDate.ofEpochDay(d(2024, 2, 29).toEpochDay()))
+        assertEquals(d(1899, 12, 31), d(1900, 1, 1).plusDays(-1))
+        var day = d(1999, 12, 25)
+        repeat(1000) { day = day.plusDays(1).also { n -> assertEquals(day.toEpochDay() + 1, n.toEpochDay()) } }
+    }
+
+    // Same rules as ocapps internal/prm/store/recur.go.
+    @Test
+    fun yearlyDueTodayStaysToday() {
+        assertEquals(d(2026, 5, 17), Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, 1980, 5, 17, d(2026, 5, 17)))
+        assertEquals(d(2027, 5, 17), Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, 1980, 5, 17, d(2026, 5, 18)))
+    }
+
+    @Test
+    fun leapDayClampsInCommonYears() {
+        assertEquals(d(2027, 2, 28), Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, 2024, 2, 29, d(2026, 3, 1)))
+        assertEquals(d(2028, 2, 29), Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, 2024, 2, 29, d(2027, 3, 1)))
+    }
+
+    @Test
+    fun monthlyOn31st() {
+        assertEquals(d(2026, 4, 30), Reminders.nextOccurrence(Reminders.Frequency.MONTHLY, 1, 2026, 1, 31, d(2026, 4, 2)))
+        assertEquals(d(2026, 4, 30), Reminders.nextOccurrence(Reminders.Frequency.MONTHLY, 3, 2026, 1, 31, d(2026, 4, 2)))
+        assertEquals(d(2026, 7, 31), Reminders.nextOccurrence(Reminders.Frequency.MONTHLY, 3, 2026, 1, 31, d(2026, 5, 1)))
+    }
+
+    @Test
+    fun weeklyAndDailyAndOnce() {
+        assertEquals(d(2026, 12, 21), Reminders.nextOccurrence(Reminders.Frequency.WEEKLY, 2, 2026, 12, 7, d(2026, 12, 19)))
+        assertEquals(d(2026, 12, 19), Reminders.nextOccurrence(Reminders.Frequency.DAILY, 1, 1980, 1, 1, d(2026, 12, 19)))
+        assertNull(Reminders.nextOccurrence(Reminders.Frequency.ONCE, 1, 2026, 1, 1, d(2026, 12, 19)))
+        assertFailsWith<IllegalArgumentException> { Reminders.nextOccurrence(Reminders.Frequency.ONCE, 1, null, 1, 1, d(2026, 1, 1)) }
+    }
+
+    @Test
+    fun dismissMovesPastToday() {
+        val r = jsonObj("frequency" to "yearly", "recur_every" to 1, "year" to null, "month" to 12, "day" to 19)
+        assertEquals(d(2027, 12, 19), Reminders.nextAfterDismiss(r, d(2026, 12, 19)))
+        assertNull(Reminders.nextAfterDismiss(r.with("frequency", "once").with("year", 2026), d(2026, 12, 19)))
+    }
+
+    @Test
+    fun bucketsMatchTheWebApp() {
+        val today = d(2026, 12, 19)
+        assertEquals(Reminders.Bucket.OVERDUE, Reminders.bucket(d(2026, 12, 18), today))
+        assertEquals(Reminders.Bucket.THIS_WEEK, Reminders.bucket(today, today))
+        assertEquals(Reminders.Bucket.THIS_WEEK, Reminders.bucket(d(2026, 12, 26), today))
+        assertEquals(Reminders.Bucket.THIS_MONTH, Reminders.bucket(d(2027, 1, 19), today))
+        assertEquals(Reminders.Bucket.LATER, Reminders.bucket(d(2027, 1, 20), today))
+        assertEquals(Reminders.Bucket.DONE, Reminders.bucket(null, today))
+    }
+}
+
+class VCardTest {
+    private val sample = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:42\r\nFN:Ana Pérez\\, PhD\r\nN:Pérez;Ana;;;\r\n" +
+        "item1.TEL;TYPE=CELL,PREF:+34 600 000 000\r\nEMAIL;TYPE=\"work\":ana@example.org\r\nBDAY:--0517\r\n" +
+        "X-CUSTOM;X-PARAM=\"a:b\":keep me\r\nNOTE:line one\\nline two that is long enough to be folded when it is written back out again\r\nEND:VCARD\r\n"
+
+    @Test
+    fun readsTheUsualFields() {
+        val c = VCard.parse(sample)
+        assertEquals("42", c.uid)
+        assertEquals("Ana Pérez, PhD", c.formattedName)
+        assertEquals(listOf("+34 600 000 000"), c.phones)
+        assertEquals(listOf("cell", "pref"), c.first("TEL")!!.types)
+        assertEquals("item1", c.first("TEL")!!.group)
+        assertEquals(Triple(null, 5, 17), c.birthday)
+        assertEquals("keep me", c.first("X-CUSTOM")!!.value)
+        assertTrue(c.note!!.contains("\n"))
+    }
+
+    @Test
+    fun editKeepsEverythingElseAndFoldsLongLines() {
+        val c = VCard.parse(sample).set("EMAIL", "new@example.org")
+        val out = c.write()
+        assertTrue(out.lines().all { it.encodeToByteArray().size <= 76 }, out)
+        val again = VCard.parse(out)
+        assertEquals(listOf("new@example.org"), again.emails)
+        assertEquals("keep me", again.first("X-CUSTOM")!!.value)
+        assertEquals(VCard.parse(sample).note, again.note)
+        // EMAIL stayed in its place, after TEL.
+        assertEquals(listOf("VERSION", "UID", "FN", "N", "TEL", "EMAIL"), again.properties.take(6).map { it.name })
+    }
+
+    @Test
+    fun createAndDates() {
+        val c = VCard.parse(VCard.create("u1", "José Luis García").write())
+        assertEquals("José Luis García", c.formattedName)
+        assertEquals(listOf("García", "José Luis", "", "", ""), VCard.splitStructured(c.first("N")!!.value))
+        assertEquals(Triple(1980, 5, 17), VCard.parseDate("19800517"))
+        assertEquals(Triple(1980, 5, 17), VCard.parseDate("1980-05-17T00:00:00Z"))
+        assertNull(VCard.parseDate("--0230"))
+    }
+}
+
+class DavXmlTest {
+    @Test
+    fun readsASyncCollectionAnswer() {
+        val xml = """<?xml version="1.0"?>
+<multistatus xmlns="DAV:" xmlns:CR="urn:ietf:params:xml:ns:carddav">
+ <response><href>/carddav/ana/c/a.vcf</href><propstat><prop><getetag>"e1"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+ <response><href>https://cloud.example.org/carddav/ana/c/b%20x.vcf</href><propstat><prop><getetag>"e2"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+ <response><href>/carddav/ana/c/gone.vcf</href><status>HTTP/1.1 404 Not Found</status></response>
+ <response><href>/carddav/ana/c/</href><propstat><prop><getetag/></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+ <sync-token>http://radicale.org/ns/sync/abc&amp;1</sync-token>
+</multistatus>"""
+        val sync = DavXml.toSync(DavXml.parse(xml))
+        assertEquals(listOf(DavRef("/carddav/ana/c/a.vcf", "\"e1\""), DavRef("/carddav/ana/c/b%20x.vcf", "\"e2\"")), sync.changed)
+        assertEquals(listOf("/carddav/ana/c/gone.vcf"), sync.removed)
+        assertEquals("http://radicale.org/ns/sync/abc&1", sync.token)
+    }
+
+    @Test
+    fun readsAMultigetWithEscapedAndCdataCards() {
+        val xml = """<d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">
+<d:response><d:href>/b/a.vcf</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag><card:address-data>BEGIN:VCARD&#13;
+FN:Ana &amp; Bea&#13;
+END:VCARD</card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+<d:propstat><d:prop><card:x-missing/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>
+<d:response><d:href>/b/c.vcf</d:href><d:propstat><d:prop><d:getetag>"2"</d:getetag><card:address-data><![CDATA[BEGIN:VCARD
+FN:Carla <c>
+END:VCARD]]></card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>"""
+        val r = DavXml.parse(xml).responses
+        assertEquals(2, r.size)
+        assertEquals("\"1\"", r[0].etag)
+        assertEquals("Ana & Bea", VCard.parse(r[0].addressData!!).formattedName)
+        assertEquals("Carla <c>", VCard.parse(r[1].addressData!!).formattedName)
+        assertTrue(DavXml.multigetBody(listOf("/b/a&b.vcf")).contains("<d:href>/b/a&amp;b.vcf</d:href>"))
+    }
+}
+
+class FeedTest {
+    private val today = CivilDate(2026, 12, 19)
+    private val now = today.toEpochDay() * 86_400 + 3600
+    private var n = 0
+    private fun item(kind: Kind, contact: String?, vararg f: Pair<String, Any?>) =
+        Item("L${++n}", n.toLong(), kind, "/b/", contact, jsonObj(*f), 0)
+    private fun day(d: CivilDate) = d.toEpochDay() * 86_400
+
+    @Test
+    fun attentionOrdersRemindersTasksThenTheLongestSilences() {
+        val items = listOf(
+            item(Kind.REMINDER, "a", "next_at" to day(today.plusDays(3))),
+            item(Kind.REMINDER, "a", "next_at" to day(today.plusDays(-2))),
+            item(Kind.REMINDER, "a", "next_at" to day(today.plusDays(20))),
+            item(Kind.TASK, "b", "due_at" to day(today.plusDays(1))),
+            item(Kind.TASK, "b", "due_at" to day(today), "completed_at" to 1),
+            item(Kind.ACTIVITY, "c", "happened_at" to now - 200 * 86_400),
+            item(Kind.ACTIVITY, "d", "happened_at" to now - 40 * 86_400),
+            item(Kind.ACTIVITY, "d", "happened_at" to now - 5 * 86_400),
+            item(Kind.ACTIVITY, "e", "happened_at" to now - 90 * 86_400),
+            item(Kind.NOTE, "f", "created_at" to 0),
+        )
+        val people = listOf(Feed.Person("c", "Carla"), Feed.Person("e", "Eva"), Feed.Person("f", "Fran"))
+        val a = Feed.attention(items, people, today, now, staleDays = 60)
+        assertEquals(listOf(-2L, 1L, 3L, 200L, 90L), a.map {
+            when (it) {
+                is Feed.Attention.Reminder -> it.days
+                is Feed.Attention.Task -> it.days
+                is Feed.Attention.Stale -> it.days
+            }
+        })
+        assertEquals("Carla", (a[3] as Feed.Attention.Stale).person.name)
+    }
+
+    @Test
+    fun remindersAreBucketedAndTimelineGroupedByYear() {
+        val items = listOf(
+            item(Kind.REMINDER, "a", "next_at" to day(today.plusDays(40))),
+            item(Kind.REMINDER, "a", "next_at" to day(today)),
+            item(Kind.REMINDER, "a", "next_at" to null),
+            item(Kind.ACTIVITY, "a", "happened_at" to day(CivilDate(2025, 3, 1))),
+            item(Kind.NOTE, "a", "created_at" to day(CivilDate(2026, 1, 1))),
+        )
+        assertEquals(listOf(Reminders.Bucket.THIS_WEEK, Reminders.Bucket.LATER), Feed.reminders(items, today).map { it.first })
+        assertEquals(listOf(2026, 2025), Feed.timeline(items).map { it.first })
+    }
+}

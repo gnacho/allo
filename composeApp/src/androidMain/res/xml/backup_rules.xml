@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The connection secret is bound to this device's Keystore and the
+     database is a copy of the server: neither goes into backups. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="ocrm.secret.xml" />
+    <exclude domain="database" path="ocrm.db" />
+</full-backup-content>

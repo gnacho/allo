@@ -1,0 +1,213 @@
+package dev.ocrm.core
+
+/**
+ * A vCard (3.0 or 4.0) kept as its list of properties, so a card edited on the
+ * phone goes back with everything it came with - photos, custom X- fields,
+ * properties this app has no screen for - and only the touched lines change.
+ */
+class VCard private constructor(private val props: MutableList<Property>) {
+
+    data class Property(val group: String?, val name: String, val params: List<Pair<String, String>>, val value: String) {
+        fun param(key: String): List<String> =
+            params.filter { it.first.equals(key, ignoreCase = true) }.flatMap { it.second.split(',') }
+
+        /** TYPE values, lower case (`cell`, `work`, `pref`…). */
+        val types: List<String> get() = param("TYPE").map { it.trim('"').lowercase() }
+    }
+
+    val properties: List<Property> get() = props.toList()
+
+    fun all(name: String) = props.filter { it.name.equals(name, ignoreCase = true) }
+    fun first(name: String) = all(name).firstOrNull()
+
+    val uid: String? get() = first("UID")?.value?.removePrefix("urn:uuid:")
+    val formattedName: String get() = first("FN")?.let { unescape(it.value) }?.takeIf { it.isNotBlank() } ?: nameFromN() ?: ""
+    val phones: List<String> get() = all("TEL").map { unescape(it.value).removePrefix("tel:") }
+    val emails: List<String> get() = all("EMAIL").map { unescape(it.value) }
+    val organization: String? get() = first("ORG")?.value?.let { splitStructured(it).firstOrNull() }?.takeIf { it.isNotBlank() }
+    val note: String? get() = first("NOTE")?.let { unescape(it.value) }
+    val isGroup: Boolean get() = first("KIND")?.value.equals("group", true) || first("X-ADDRESSBOOKSERVER-KIND")?.value.equals("group", true)
+
+    /** BDAY as month/day and, when known, year. `--MMDD` has no year. */
+    val birthday: Triple<Int?, Int, Int>? get() = first("BDAY")?.value?.let(::parseDate)
+
+    private fun nameFromN(): String? {
+        val parts = first("N")?.value?.let(::splitStructured) ?: return null
+        // N: family;given;additional;prefix;suffix
+        return listOfNotNull(parts.getOrNull(1), parts.getOrNull(0))
+            .filter { it.isNotBlank() }.joinToString(" ").takeIf { it.isNotBlank() }
+    }
+
+    /** Replaces every [name] property with one per value (none removes it). */
+    fun set(name: String, vararg values: String, params: List<Pair<String, String>> = emptyList()): VCard {
+        // Keep the property where it was, so a diff of the card stays small.
+        val at = props.indexOfFirst { it.name.equals(name, true) }
+        props.removeAll { it.name.equals(name, true) }
+        val insertAt = if (at < 0) props.size else minOf(at, props.size)
+        props.addAll(insertAt, values.map { Property(null, name.uppercase(), params, escape(it)) })
+        return this
+    }
+
+    fun setStructured(name: String, parts: List<String>): VCard {
+        props.removeAll { it.name.equals(name, true) }
+        props += Property(null, name.uppercase(), emptyList(), parts.joinToString(";") { escape(it) })
+        return this
+    }
+
+    fun write(): String = buildString {
+        append("BEGIN:VCARD\r\n")
+        for (p in props) {
+            val line = buildString {
+                if (p.group != null) append(p.group).append('.')
+                append(p.name)
+                for ((k, v) in p.params) append(';').append(k).append('=').append(v)
+                append(':').append(p.value)
+            }
+            append(fold(line))
+        }
+        append("END:VCARD\r\n")
+    }
+
+    companion object {
+        fun parse(text: String): VCard {
+            val props = mutableListOf<Property>()
+            for (line in unfold(text)) {
+                if (line.isBlank()) continue
+                val colon = valueColon(line)
+                if (colon < 0) continue
+                val head = line.substring(0, colon)
+                val value = line.substring(colon + 1)
+                val segments = splitParams(head)
+                var name = segments.first()
+                var group: String? = null
+                val dot = name.indexOf('.')
+                if (dot > 0) {
+                    group = name.substring(0, dot)
+                    name = name.substring(dot + 1)
+                }
+                if (name.equals("BEGIN", true) || name.equals("END", true)) continue
+                val params = segments.drop(1).map {
+                    val eq = it.indexOf('=')
+                    if (eq < 0) "TYPE" to it else it.substring(0, eq) to it.substring(eq + 1)
+                }
+                props += Property(group, name.uppercase(), params, value)
+            }
+            return VCard(props)
+        }
+
+        /** A new card, version 3.0 (what Radicale and most phones read). */
+        fun create(uid: String, name: String): VCard = VCard(
+            mutableListOf(
+                Property(null, "VERSION", emptyList(), "3.0"),
+                Property(null, "UID", emptyList(), uid),
+                Property(null, "FN", emptyList(), escape(name)),
+            ),
+        ).also { c ->
+            val space = name.trim().lastIndexOf(' ')
+            val given = if (space > 0) name.trim().substring(0, space) else name.trim()
+            val family = if (space > 0) name.trim().substring(space + 1) else ""
+            c.setStructured("N", listOf(family, given, "", "", ""))
+        }
+
+        private fun unfold(text: String): List<String> {
+            val out = mutableListOf<String>()
+            for (raw in text.replace("\r\n", "\n").replace('\r', '\n').split('\n')) {
+                if ((raw.startsWith(" ") || raw.startsWith("\t")) && out.isNotEmpty()) {
+                    out[out.size - 1] = out.last() + raw.substring(1)
+                } else {
+                    out += raw
+                }
+            }
+            return out
+        }
+
+        /** Lines of at most 75 octets, continuation lines starting with a space,
+         *  never splitting a multi-byte character. */
+        private fun fold(line: String): String = buildString {
+            var used = 0
+            for (ch in line) {
+                val size = ch.toString().encodeToByteArray().size
+                if (used + size > 75) {
+                    append("\r\n ")
+                    used = 1
+                }
+                append(ch)
+                used += size
+            }
+            append("\r\n")
+        }
+
+        /** The colon that starts the value: the first one outside a quoted parameter. */
+        private fun valueColon(line: String): Int {
+            var quoted = false
+            for ((i, c) in line.withIndex()) {
+                if (c == '"') quoted = !quoted
+                if (c == ':' && !quoted) return i
+            }
+            return -1
+        }
+
+        private fun splitParams(head: String): List<String> {
+            val out = mutableListOf<String>()
+            val cur = StringBuilder()
+            var quoted = false
+            for (c in head) {
+                when {
+                    c == '"' -> { quoted = !quoted; cur.append(c) }
+                    c == ';' && !quoted -> { out += cur.toString(); cur.clear() }
+                    else -> cur.append(c)
+                }
+            }
+            out += cur.toString()
+            return out
+        }
+
+        fun escape(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
+
+        fun unescape(s: String): String = buildString {
+            var i = 0
+            while (i < s.length) {
+                val c = s[i]
+                if (c == '\\' && i + 1 < s.length) {
+                    when (val n = s[i + 1]) {
+                        'n', 'N' -> append('\n')
+                        else -> append(n)
+                    }
+                    i += 2
+                } else {
+                    append(c)
+                    i++
+                }
+            }
+        }
+
+        /** Splits a structured value on unescaped `;` and unescapes each part. */
+        fun splitStructured(v: String): List<String> {
+            val out = mutableListOf<String>()
+            val cur = StringBuilder()
+            var i = 0
+            while (i < v.length) {
+                val c = v[i]
+                if (c == '\\' && i + 1 < v.length) {
+                    cur.append(c).append(v[i + 1]); i += 2; continue
+                }
+                if (c == ';') { out += unescape(cur.toString()); cur.clear() } else cur.append(c)
+                i++
+            }
+            out += unescape(cur.toString())
+            return out
+        }
+
+        /** `1980-05-17`, `19800517`, `--0517`, `--05-17`; time parts ignored. */
+        fun parseDate(raw: String): Triple<Int?, Int, Int>? {
+            val v = raw.substringBefore('T').trim()
+            val noYear = Regex("^--(\\d{2})-?(\\d{2})$").find(v)
+            if (noYear != null) return Triple(null, noYear.groupValues[1].toInt(), noYear.groupValues[2].toInt()).takeIf { valid(null, it.second, it.third) }
+            val full = Regex("^(\\d{4})-?(\\d{2})-?(\\d{2})$").find(v) ?: return null
+            val (y, m, d) = full.destructured
+            return Triple(y.toInt(), m.toInt(), d.toInt()).takeIf { valid(it.first, it.second, it.third) }
+        }
+
+        private fun valid(y: Int?, m: Int, d: Int) = m in 1..12 && d in 1..CivilDate.daysInMonth(y ?: 2000, m)
+    }
+}
