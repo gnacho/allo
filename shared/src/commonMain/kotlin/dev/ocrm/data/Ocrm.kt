@@ -12,6 +12,7 @@ import dev.ocrm.core.Item
 import dev.ocrm.core.Json
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
+import dev.ocrm.core.LocalBook
 import dev.ocrm.core.OfflineException
 import dev.ocrm.core.PrmSync
 import dev.ocrm.core.ServerException
@@ -86,9 +87,21 @@ class Ocrm(
     val version: StateFlow<Long> = _version.asStateFlow()
     private fun changed() { _version.update { it + 1 }; _sync.update { it.copy(pending = store.pendingCount()) } }
 
-    private val _book = MutableStateFlow(_connection.value?.books?.firstOrNull() ?: "")
+    /**
+     * The book the screens read and write.
+     *
+     * With no account that is this phone's own book, not an empty string: the
+     * app is a personal CRM that can be connected to OpenCloud, so there is
+     * always somewhere for a contact or a note to go. An account's first book
+     * takes over once one is connected, because that is what somebody who just
+     * paired a phone expects to see.
+     */
+    private val _book = MutableStateFlow(_connection.value?.books?.firstOrNull() ?: LocalBook.ID)
     val book: StateFlow<String> = _book.asStateFlow()
     fun selectBook(b: String) { _book.value = b; changed() }
+
+    /** Every book the app can show: the phone's own, then the account's. */
+    fun books(): List<String> = listOf(LocalBook.ID) + (_connection.value?.books ?: emptyList())
 
     // --- Connection ----------------------------------------------------------
 
@@ -121,13 +134,21 @@ class Ocrm(
         return ConnectResult.Ok
     }
 
-    /** Forgets the token and wipes the phone's copy. Unsent changes are lost,
-     *  which the settings screen says before asking. */
+    /**
+     * Forgets the token and wipes the copy of what the account holds. Unsent
+     * changes to it are lost, which the settings screen says before asking.
+     *
+     * What is **not** wiped is this phone's own book: those rows were written
+     * here, by somebody who may never have had an account at all, so deleting
+     * them because a different thing was signed out of would be deleting the
+     * user's own notebook. The app falls back to that book, which is also where
+     * it starts when there has never been an account.
+     */
     fun disconnect() {
         secrets.clear()
         store.wipe()
         _connection.value = null
-        _book.value = ""
+        _book.value = LocalBook.ID
         _sync.value = SyncState()
         changed()
     }
@@ -224,6 +245,25 @@ class Ocrm(
     fun edit(localId: String, input: JsonValue.Obj): Item = crm.update(localId, input).also { changed() }
     fun remove(localId: String) { crm.delete(localId); changed() }
     fun dismiss(localId: String) { crm.dismissReminder(localId, today()); changed() }
+
+    /** How much is waiting in the phone's own book, for a screen that offers to
+     *  move it into a connected account. */
+    fun localCounts(): Pair<Long, Long> = store.localCounts(LocalBook.ID)
+
+    /**
+     * Move what was written before there was an account into one of its books,
+     * and show that book. The rows are sent by the ordinary sync afterwards;
+     * nothing is uploaded from here, so this works offline and the upload
+     * happens whenever the network next does.
+     */
+    fun adoptLocal(into: String): SqlStore.Adoption {
+        require(!LocalBook.isLocal(into)) { "a local book cannot adopt itself" }
+        require(_connection.value?.books?.contains(into) == true) { "not a book of this account" }
+        return store.adoptLocalInto(LocalBook.ID, into).also {
+            _book.value = into
+            changed()
+        }
+    }
 
     fun newContact(name: String): StoredContact = contacts.create(_book.value, name).also { changed() }
     fun editContact(href: String, change: (VCard) -> Unit) { contacts.edit(href, change); changed() }

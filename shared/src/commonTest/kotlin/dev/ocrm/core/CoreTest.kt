@@ -61,6 +61,20 @@ class ConnectionCodeTest {
         assertEquals(CodeResult.Reason.INSECURE_SERVER, reason(http))
         assertIs<CodeResult.Ok>(ConnectionCode.decode(http, allowHttp = true))
     }
+
+    @Test
+    fun keepsOnlyCollectionPathsAsBooks() {
+        // A book is resolved against the server origin and is the key every
+        // table is stored under, so anything that is not a collection path is
+        // dropped: a relative name would become a URL nobody meant to build,
+        // and a `local:` string would land on the rows that belong to the phone
+        // and survive disconnecting. Neither can arrive from outside.
+        val code = webCode(
+            """{"v":1,"server":"https://a","user":"u","token":"t","books":["/carddav/u/c/","contacts","local:default/","https://evil.example/x/"]}""",
+        )
+        val ok = assertIs<CodeResult.Ok>(ConnectionCode.decode(code))
+        assertEquals(listOf("/carddav/u/c/"), ok.connection.books)
+    }
 }
 
 class RemindersTest {

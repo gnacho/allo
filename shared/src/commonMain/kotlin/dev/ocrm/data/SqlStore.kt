@@ -112,6 +112,43 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         q.wipeContacts(); q.wipeItems(); q.wipeOps(); q.wipeBooks()
     } }
 
+    /** What moving a local book into an account's book did. */
+    data class Adoption(val contacts: Long, val items: Long, val skipped: Long)
+
+    /** Contacts and relationship rows sitting in a book, to offer moving them. */
+    fun localCounts(book: String): Pair<Long, Long> =
+        q.localContactCount(book).executeAsOne() to q.localItemCount(book).executeAsOne()
+
+    /**
+     * Move everything in a local book into one of the account's books.
+     *
+     * Nothing is uploaded here. The rows are re-keyed and left in exactly the
+     * state the sync already knows how to drain: contacts keep their vCard and
+     * their uid but lose their etag and become `is_new` and dirty, so the next
+     * sync PUTs them with `If-None-Match: *`; relationship rows already have a
+     * queued `create` each - the outbox has been filling up since before there
+     * was an account - so pointing those operations at the new book is all that
+     * is needed for them to be sent.
+     *
+     * A uid that already exists in the destination keeps the row where it is
+     * rather than overwriting what the server has: the local copy stays visible
+     * under the local book, which is worth a duplicate the user can see and
+     * merge over a silent overwrite of the account's version. `skipped` counts
+     * those, so the screen can say so instead of claiming everything moved.
+     */
+    fun adoptLocalInto(from: String, into: String): Adoption = db.transactionWithResult {
+        val contacts = q.localContactCount(from).executeAsOne()
+        val items = q.localItemCount(from).executeAsOne()
+        q.moveLocalContacts(into, from)
+        q.moveLocalItems(into, from)
+        q.moveLocalOps(into, from)
+        // Whatever a uid collision left behind, counted after the fact rather
+        // than predicted: the UPDATE decides, not a query run before it.
+        val skipped = q.localContactCount(from).executeAsOne()
+        if (skipped == 0L) q.dropLocalBookState(from)
+        Adoption(contacts - skipped, items, skipped)
+    }
+
     private fun Boolean.toLong() = if (this) 1L else 0L
 
     companion object {
