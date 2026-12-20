@@ -252,6 +252,49 @@ class VCardTest {
         assertEquals(Triple(1980, 5, 17), VCard.parseDate("1980-05-17T00:00:00Z"))
         assertNull(VCard.parseDate("--0230"))
     }
+
+    /**
+     * The case from issue #47: a contact created here and then renamed went out
+     * with FN saying one name and N still saying the old one, which the web
+     * client of the same address book shows as the first and last name fields
+     * and writes back out as fact.
+     */
+    @Test
+    fun renamingKeepsTheStructuredNameInStep() {
+        val c = VCard.parse(VCard.create("u1", "Mary Somerville").write()).rename("Mary Fairfax")
+        assertEquals("Mary Fairfax", c.formattedName)
+        assertEquals(listOf("Fairfax", "Mary", "", "", ""), VCard.splitStructured(c.first("N")!!.value))
+        // One N, where it was, and nothing else disturbed.
+        assertEquals(1, c.all("N").size)
+        assertEquals(listOf("VERSION", "UID", "FN", "N"), c.properties.map { it.name })
+    }
+
+    @Test
+    fun renamingKeepsThePartsAOneLineFieldCannotSay() {
+        val card = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u2\r\nFN:Dr. John Q. Public Jr.\r\nN:Public;John;Q.;Dr.;Jr.\r\n" +
+            "EMAIL:j@example.org\r\nEND:VCARD\r\n"
+        val c = VCard.parse(VCard.parse(card).rename("John Smith").write())
+        assertEquals("John Smith", c.formattedName)
+        assertEquals(listOf("Smith", "John", "Q.", "Dr.", "Jr."), VCard.splitStructured(c.first("N")!!.value))
+        assertEquals(listOf("j@example.org"), c.emails)
+    }
+
+    @Test
+    fun renamingLeavesACardThatAlreadySaysThisName() {
+        // The split would turn a right answer into a wrong one: everything up to
+        // the last space is the given name, so "van Gogh" would lose its "van".
+        val card = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u3\r\nFN:V. van Gogh\r\nN:van Gogh;Vincent;;;\r\nEND:VCARD\r\n"
+        val c = VCard.parse(card).rename("Vincent van Gogh")
+        assertEquals("Vincent van Gogh", c.formattedName)
+        assertEquals(listOf("van Gogh", "Vincent", "", "", ""), VCard.splitStructured(c.first("N")!!.value))
+    }
+
+    @Test
+    fun renamingInventsNoStructuredNameForACardWithout() {
+        val c = VCard.parse("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u4\r\nFN:Prince\r\nEND:VCARD\r\n").rename("Prince Rogers")
+        assertEquals("Prince Rogers", c.formattedName)
+        assertNull(c.first("N"))
+    }
 }
 
 class DavXmlTest {

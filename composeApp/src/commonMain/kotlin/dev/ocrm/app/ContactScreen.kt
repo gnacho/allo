@@ -270,7 +270,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             text = { OutlinedTextField(name, { name = it }, singleLine = true) },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
-                    ocrm.editContact(href) { it.set("FN", name.trim()) }
+                    ocrm.editContact(href) { it.rename(name) }
                     renaming = false
                 }) { Text(stringResource(Res.string.action_save)) }
             },
