@@ -101,7 +101,7 @@ fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifie
 }
 
 @Composable
-fun MoreScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
+fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, modifier: Modifier) {
     val sync by ocrm.sync.collectAsState()
     val connection by ocrm.connection.collectAsState()
     val book by ocrm.book.collectAsState()
@@ -127,6 +127,11 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             // The journal belongs to the book rather than to anybody in it, so
             // this is the only way in: there is no sheet to hang it off.
             item { ListItem(headlineContent = { Text(stringResource(Res.string.more_journal)) }, modifier = Modifier.clickable { nav.go(Screen.Journal) }) }
+        }
+        // Next to the things rather than to the settings: copying people in is
+        // something somebody does once, on purpose, not a preference.
+        if (platform.canImportContacts) {
+            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_import)) }, modifier = Modifier.clickable { nav.go(Screen.Import) }) }
         }
         item { SectionTitle(stringResource(Res.string.more_settings)) }
         item {

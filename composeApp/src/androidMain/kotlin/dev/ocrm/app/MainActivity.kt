@@ -26,8 +26,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import dev.ocrm.app.resources.*
 import dev.ocrm.core.ConnectionCode
+import dev.ocrm.core.Import
 import dev.ocrm.data.AndroidPlatform
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -76,6 +79,38 @@ class MainActivity : FragmentActivity() {
             }
 
         override fun askNotify() = requestNotifications()
+
+        override val canImportContacts = true
+
+        override fun readSystemContacts(onResult: (List<Import.Person>?) -> Unit) {
+            if (ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.READ_CONTACTS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                readContacts(onResult)
+            } else {
+                pendingContacts = onResult
+                contactsPermission.launch(android.Manifest.permission.READ_CONTACTS)
+            }
+        }
+    }
+
+    private var pendingContacts: ((List<Import.Person>?) -> Unit)? = null
+
+    private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val waiting = pendingContacts
+        pendingContacts = null
+        if (granted) readContacts(waiting ?: return@registerForActivityResult) else waiting?.invoke(null)
+    }
+
+    /** Off the main thread: an address book of a few hundred people is a few
+     *  thousand rows of a content provider. */
+    private fun readContacts(onResult: (List<Import.Person>?) -> Unit) {
+        lifecycleScope.launch {
+            val people = withContext(Dispatchers.IO) {
+                runCatching { SystemContacts.read(this@MainActivity) }.getOrNull()
+            }
+            onResult(people)
+        }
     }
 
     private val settings by lazy { Settings(this) }

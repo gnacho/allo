@@ -54,6 +54,7 @@ Reminders use the server's rules, ported line by line from `recur.go`, so they s
 - The app refuses `http://` servers except in debug builds, and it never follows redirects, so the `Authorization` header is never resent to another host.
 - An `ocrm1:` link only connects when the app is not connected yet; a link cannot swap the account.
 - Optional fingerprint or PIN lock.
+- `READ_CONTACTS` is asked for only when the importer is started, never at install, and the app carries on without it. It reads the phone's address book and never writes to it; nothing is sent anywhere that the contacts of the book were not already sent to.
 - "Desconectar" deletes the token and the local copy. The screen reminds you to revoke the token on the web too.
 
 ## Requirements on the server

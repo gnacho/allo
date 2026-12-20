@@ -48,6 +48,25 @@ class VCard private constructor(private val props: MutableList<Property>) {
         return this
     }
 
+    /**
+     * Adds one more [name] property, keeping the ones already there.
+     *
+     * [set] cannot do this: it replaces every property of that name and gives
+     * them all the same parameters, which is right for `FN` and wrong for the
+     * properties a person has several of. Two phone numbers are two `TEL`
+     * lines with their own `TYPE`, and writing them with [set] would either
+     * lose one or label a mobile as a landline.
+     *
+     * The new line goes after the last of its kind rather than at the end of
+     * the card, so numbers stay next to numbers.
+     */
+    fun add(name: String, value: String, params: List<Pair<String, String>> = emptyList()): VCard {
+        val last = props.indexOfLast { it.name.equals(name, true) }
+        val at = if (last < 0) props.size else last + 1
+        props.add(at, Property(null, name.uppercase(), params, escape(value)))
+        return this
+    }
+
     fun setStructured(name: String, parts: List<String>): VCard {
         // Same as [set]: the property stays where it was, so a diff of the card
         // stays small.

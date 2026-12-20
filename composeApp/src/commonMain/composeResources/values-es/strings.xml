@@ -453,4 +453,33 @@
     <string name="jr_error_empty">Una entrada necesita un título o algo escrito.</string>
     <string name="jr_error_date">Esa fecha no existe.</string>
     <string name="more_journal">Diario</string>
+    <string name="more_import">Importar del móvil</string>
+    <string name="import_title">Importar contactos</string>
+    <string name="import_into">Se copiarán a %1$s.</string>
+    <string name="import_all">Todos</string>
+    <string name="import_none">Ninguno</string>
+    <string name="import_section_new">Todavía no están aquí</string>
+    <string name="import_section_complete">Ya están, les falta algo</string>
+    <string name="import_section_done">Ya están, no hay nada que añadir</string>
+    <string name="import_adds">Añade %1$s</string>
+    <string name="import_nothing_to_add">Ya tiene todo lo que sabe el móvil</string>
+    <string name="import_field_birthday">cumpleaños</string>
+    <string name="import_field_org">organización</string>
+    <string name="import_field_note">nota</string>
+    <string name="import_action">Importar</string>
+    <string name="import_refused">Sin permiso no hay nada que enseñar</string>
+    <string name="import_refused_hint">Esta app solo puede copiar personas de la agenda del móvil si se le deja leerla. Nunca escribe nada en ella, y el permiso no se usa en ningún otro sitio.</string>
+    <string name="import_ask_again">Pedirlo otra vez</string>
+    <string name="import_nobody">No hay nadie en la agenda del móvil</string>
+    <string name="import_nobody_hint">No hay nada que copiar. Añade personas con el botón +.</string>
+    <plurals name="import_action_n">
+        <item quantity="one">Importar %1$d</item>
+        <item quantity="other">Importar %1$d</item>
+    </plurals>
+    <plurals name="import_done">
+        <item quantity="one">%1$d contacto copiado</item>
+        <item quantity="other">%1$d contactos copiados</item>
+    </plurals>
+    <string name="import_section_maybe">Puede que sea la misma persona</string>
+    <string name="import_section_maybe_hint">Mismo nombre, y la ficha que ya hay no tiene ningún teléfono ni correo con el que comprobarlo. Si marcas a alguien, se completa esa ficha en vez de copiarla otra vez.</string>
 </resources>

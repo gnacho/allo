@@ -1,0 +1,225 @@
+package dev.ocrm.core
+
+/**
+ * Copying people from the phone's own address book into this app.
+ *
+ * The reading of the system address book is Android's business and lives in the
+ * app; what is decided here is everything that can be got wrong without a
+ * device being involved: whether somebody is already here, and what the phone
+ * knows about them that this app does not.
+ *
+ * Two rules it keeps to:
+ *
+ * - **Nobody is matched by name.** Two people genuinely share a name - a father
+ *   and a son, two Marías in the same family - and merging them would be the
+ *   one mistake an import cannot undo. A number or an address is a person.
+ * - **Nothing already here is overwritten.** What the app holds was put there
+ *   on purpose, possibly corrected by hand; the phone's copy is only ever
+ *   offered for what is missing.
+ */
+object Import {
+
+    /** A value with the kind of value it is (`cell`, `home`, `work`…). */
+    data class Entry(val value: String, val type: String? = null)
+
+    /** A person as the phone's address book has them. */
+    data class Person(
+        /** The provider's own key, so a pick on screen survives a redraw. */
+        val id: String,
+        val name: String,
+        val phones: List<Entry> = emptyList(),
+        val emails: List<Entry> = emptyList(),
+        val birthday: Triple<Int?, Int, Int>? = null,
+        val organization: String? = null,
+        val note: String? = null,
+    )
+
+    /** A card this app already has, to compare against. */
+    data class Known(val uid: String, val card: VCard)
+
+    /**
+     * What importing one person would do.
+     *
+     * Either a new card ([match] is null) or an offer to complete one that is
+     * already here, in which case the lists hold only what is missing.
+     */
+    data class Plan(
+        val person: Person,
+        val match: String?,
+        val phones: List<Entry> = emptyList(),
+        val emails: List<Entry> = emptyList(),
+        val birthday: Triple<Int?, Int, Int>? = null,
+        val organization: String? = null,
+        val note: String? = null,
+        /**
+         * The match is a guess from the name alone, to be shown and not acted
+         * on. See [plan] for when this happens and why it is not a merge.
+         */
+        val uncertain: Boolean = false,
+    ) {
+        val isNew: Boolean get() = match == null
+
+        /** How many things this would add to an existing card. */
+        val additions: Int
+            get() = phones.size + emails.size +
+                (if (birthday != null) 1 else 0) +
+                (if (organization != null) 1 else 0) +
+                (if (note != null) 1 else 0)
+
+        /** Already here with nothing to add: importing would do nothing at all. */
+        val isNoop: Boolean get() = !isNew && additions == 0
+    }
+
+    /**
+     * Two numbers as the same number.
+     *
+     * Written out rather than compared as strings because the same person is
+     * saved as `+34 600 123 456` on the phone and `600123456` in the app, and
+     * an import that treats those as two people has failed at its one job.
+     * Everything that is not a digit goes, a leading international `00` goes
+     * with it, and then one has to end with the other: a number stored with its
+     * country code contains the same number stored without it.
+     *
+     * The tail has to be at least [SIGNIFICANT] digits long for that to count.
+     * Short numbers are compared whole, because `112` ending `900112` is a
+     * coincidence, not a person.
+     */
+    fun sameNumber(a: String, b: String): Boolean {
+        val x = digits(a)
+        val y = digits(b)
+        if (x.isEmpty() || y.isEmpty()) return false
+        val short = if (x.length <= y.length) x else y
+        val long = if (x.length <= y.length) y else x
+        return if (short.length < SIGNIFICANT) short == long else long.endsWith(short)
+    }
+
+    /** Enough digits to identify a person rather than a service. */
+    const val SIGNIFICANT = 7
+
+    private fun digits(raw: String): String {
+        val only = raw.filter { it.isDigit() }
+        return if (only.startsWith("00") && only.length > 2) only.drop(2) else only
+    }
+
+    /** An address compared the way a mail server compares it: case does not count. */
+    fun sameEmail(a: String, b: String): Boolean =
+        a.trim().lowercase() == b.trim().lowercase() && a.isNotBlank()
+
+    /**
+     * What to do with one person from the phone.
+     *
+     * The match is the first card sharing a number or an address. First rather
+     * than best: a person who shares a number with two cards is a sign that the
+     * app already holds a duplicate, and picking one of the two at random is
+     * not a decision this should be making quietly - the screen shows which
+     * card was matched, and whoever is importing can see it.
+     */
+    fun plan(person: Person, known: List<Known>): Plan {
+        val card = known.firstOrNull { k ->
+            person.phones.any { p -> k.card.phones.any { sameNumber(it, p.value) } } ||
+                person.emails.any { e -> k.card.emails.any { sameEmail(it, e.value) } }
+        } ?: nameOnly(person, known)?.let { guess ->
+            // Nothing to compare and nothing to contradict: the guess is shown
+            // and left for somebody to agree with.
+            return fill(person, guess, uncertain = true)
+        } ?: return Plan(
+            person = person,
+            match = null,
+            phones = person.phones,
+            emails = person.emails,
+            birthday = person.birthday,
+            organization = person.organization,
+            note = person.note,
+        )
+        return fill(person, card, uncertain = false)
+    }
+
+    /**
+     * The one card that might be this person, going by the name alone.
+     *
+     * Only ever when the card holds **no** number and **no** address at all,
+     * which is the one case where matching by name is not a guess over
+     * evidence but a guess in the absence of any. It happens for real: a card
+     * typed into this app before it could write a phone number has nothing in
+     * it but a name, so an import would otherwise duplicate every single
+     * person somebody entered by hand.
+     *
+     * And only when exactly one card has that name. Two cards called the same
+     * thing, both empty, is the ambiguity this cannot resolve quietly; those
+     * come through as new, which at worst adds a row and at best is right.
+     *
+     * Even then the answer is a proposal: [Plan.uncertain] says so, the screen
+     * shows it apart and unticked, and nothing is written without a tap. The
+     * rule that nobody is merged by name holds - the name proposes, the person
+     * importing decides.
+     */
+    private fun nameOnly(person: Person, known: List<Known>): Known? {
+        val name = person.name.trim()
+        if (name.isBlank()) return null
+        val empty = known.filter { it.card.phones.isEmpty() && it.card.emails.isEmpty() }
+        val same = empty.filter { it.card.formattedName?.trim().equals(name, ignoreCase = true) }
+        return same.singleOrNull()
+    }
+
+    private fun fill(person: Person, card: Known, uncertain: Boolean): Plan {
+        return Plan(
+            person = person,
+            match = card.uid,
+            phones = person.phones.filter { p -> card.card.phones.none { sameNumber(it, p.value) } },
+            emails = person.emails.filter { e -> card.card.emails.none { sameEmail(it, e.value) } },
+            // A field the card already fills is left alone, whatever the phone
+            // says: the card is the copy somebody has been looking at.
+            birthday = person.birthday?.takeIf { card.card.birthday == null },
+            organization = person.organization?.takeIf { card.card.organization == null },
+            note = person.note?.takeIf { card.card.note == null },
+            uncertain = uncertain,
+        )
+    }
+
+    /** The same, for a whole address book, in the order it was read. */
+    fun plans(people: List<Person>, known: List<Known>): List<Plan> = people.map { plan(it, known) }
+
+    /**
+     * Writes what [plan] holds onto [card].
+     *
+     * Only ever adds, and says so twice: [plan] already dropped the fields the
+     * card fills, and this checks again before writing a one-line field. Those
+     * are written with `set` rather than `add`, because a card with two `BDAY`
+     * lines is a card no client reads straight, and `set` on a card that
+     * already has one would replace it. The guard is what keeps that from
+     * being one careless call away - a plan built against a different card, or
+     * reused after an edit, cannot blank a note somebody typed.
+     */
+    fun apply(card: VCard, plan: Plan): VCard {
+        for (p in plan.phones) if (card.phones.none { sameNumber(it, p.value) }) card.add("TEL", p.value, typeParam(p.type))
+        for (e in plan.emails) if (card.emails.none { sameEmail(it, e.value) }) card.add("EMAIL", e.value, typeParam(e.type))
+        plan.birthday?.let { (y, m, d) -> if (card.birthday == null) card.set("BDAY", bday(y, m, d)) }
+        plan.organization?.let { if (card.organization == null) card.set("ORG", it) }
+        plan.note?.let { if (card.note == null) card.set("NOTE", it) }
+        return card
+    }
+
+    /**
+     * A new card for somebody the app does not have.
+     *
+     * A person with no name gets their first number or address as one: `FN` is
+     * what every screen shows and a card without it reads as a blank row, which
+     * is worse than a row called `600123456`.
+     */
+    fun card(uid: String, person: Person): VCard {
+        val name = person.name.trim().ifBlank {
+            person.phones.firstOrNull()?.value ?: person.emails.firstOrNull()?.value ?: ""
+        }
+        return apply(VCard.create(uid, name), Plan(person, null, person.phones, person.emails, person.birthday, person.organization, person.note))
+    }
+
+    private fun typeParam(type: String?): List<Pair<String, String>> =
+        type?.takeIf { it.isNotBlank() }?.let { listOf("TYPE" to it.uppercase()) } ?: emptyList()
+
+    /** `1980-05-17`, or `--05-17` when the year is unknown, as [VCard.parseDate] reads them. */
+    internal fun bday(year: Int?, month: Int, day: Int): String {
+        val mm = month.toString().padStart(2, '0')
+        val dd = day.toString().padStart(2, '0')
+        return if (year == null) "--$mm-$dd" else "${year.toString().padStart(4, '0')}-$mm-$dd"
+    }
+}

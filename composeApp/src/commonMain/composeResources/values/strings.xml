@@ -452,4 +452,33 @@
     <string name="jr_error_empty">An entry needs a title or something written in it.</string>
     <string name="jr_error_date">That date does not exist.</string>
     <string name="more_journal">Journal</string>
+    <string name="more_import">Import from the phone</string>
+    <string name="import_title">Import contacts</string>
+    <string name="import_into">They will be copied to %1$s.</string>
+    <string name="import_all">All</string>
+    <string name="import_none">None</string>
+    <string name="import_section_new">Not here yet</string>
+    <string name="import_section_complete">Already here, missing something</string>
+    <string name="import_section_done">Already here, nothing to add</string>
+    <string name="import_adds">Adds %1$s</string>
+    <string name="import_nothing_to_add">Already has everything the phone knows</string>
+    <string name="import_field_birthday">birthday</string>
+    <string name="import_field_org">organisation</string>
+    <string name="import_field_note">note</string>
+    <string name="import_action">Import</string>
+    <string name="import_refused">Without permission there is nothing to show</string>
+    <string name="import_refused_hint">This app can only copy people out of the phone's address book if it is allowed to read it. It never writes anything back, and the permission is used nowhere else.</string>
+    <string name="import_ask_again">Ask again</string>
+    <string name="import_nobody">Nobody in the phone's address book</string>
+    <string name="import_nobody_hint">There is nothing to copy from. Add people with the + button instead.</string>
+    <plurals name="import_action_n">
+        <item quantity="one">Import %1$d</item>
+        <item quantity="other">Import %1$d</item>
+    </plurals>
+    <plurals name="import_done">
+        <item quantity="one">%1$d contact copied</item>
+        <item quantity="other">%1$d contacts copied</item>
+    </plurals>
+    <string name="import_section_maybe">Might be the same person</string>
+    <string name="import_section_maybe_hint">Same name, and the card already here holds no number and no address to check it against. Tick one and it is completed instead of copied again.</string>
 </resources>

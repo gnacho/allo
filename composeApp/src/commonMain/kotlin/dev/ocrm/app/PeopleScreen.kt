@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -36,7 +37,7 @@ import dev.ocrm.data.SqlStore
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
+fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (String) -> Unit, modifier: Modifier) {
     var query by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     val rows = load(ocrm, query, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactList(query) }
@@ -63,6 +64,15 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
                         stringResource(if (connection != null) Res.string.people_empty_hint else Res.string.people_empty_hint_no_account)
                     else stringResource(Res.string.people_no_match_hint),
                 )
+                // An empty list is when somebody needs this most: they have
+                // just arrived and the alternative is typing their address book
+                // in by hand. Not offered while searching, where an empty list
+                // means the search found nothing, not that there is nobody.
+                if (query.isBlank() && platform.canImportContacts) {
+                    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                        Button(onClick = { nav.go(Screen.Import) }) { Text(stringResource(Res.string.more_import)) }
+                    }
+                }
             }
             LazyColumn {
                 var lastLetter = ""
