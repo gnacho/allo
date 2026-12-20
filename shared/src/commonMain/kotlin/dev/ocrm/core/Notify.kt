@@ -51,11 +51,9 @@ object Notify {
             }
 
             Kind.DATE -> {
-                val month = i.data.long("month")?.toInt() ?: continue
-                val day = i.data.long("day")?.toInt() ?: continue
-                // The same recurrence the server uses, so 29 February lands on
-                // the 28th in ordinary years instead of being skipped.
-                val next = Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, null, month, day, today) ?: continue
+                // Feed.upcomingAt, so the notification and the screens cannot
+                // drift apart about when an anniversary falls.
+                val next = Feed.upcomingAt(i, today) ?: continue
                 if (next == today) {
                     out += Due(
                         i.localId, i.kind, i.contact, i.data.string("label").orEmpty(), 0,

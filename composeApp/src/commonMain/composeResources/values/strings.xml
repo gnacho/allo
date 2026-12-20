@@ -5,7 +5,7 @@
     <!-- Tabs (App.kt) -->
     <string name="tab_home">Home</string>
     <string name="tab_contacts">Contacts</string>
-    <string name="tab_reminders">Reminders</string>
+    <string name="tab_upcoming">Upcoming</string>
     <string name="tab_more">More</string>
 
     <!-- Kinds (Labels.kt) -->
@@ -151,13 +151,13 @@
     <string name="home_offline_changes">Offline · %1$s</string>
     <string name="home_synced">Synced %1$s</string>
     <string name="home_people">People</string>
-    <string name="home_reminders_30d">Reminders · 30 days</string>
+    <string name="home_upcoming_30d">Coming up · 30 days</string>
     <string name="home_open_tasks">Open tasks</string>
     <string name="home_favorites">Favorites</string>
     <string name="home_recent">Recently viewed</string>
     <string name="home_attention">Needs attention</string>
     <string name="home_all_clear">All caught up</string>
-    <string name="home_all_clear_hint">No reminders or tasks for this week.</string>
+    <string name="home_all_clear_hint">Nothing coming up this week.</string>
     <string name="home_task_due">Task · %1$s</string>
     <string name="home_stale_title">You haven't talked to %1$s in a while</string>
     <string name="home_this_person">this person</string>
@@ -236,9 +236,9 @@
     <string name="item_unsynced">not synced</string>
 
     <!-- Reminders (OtherScreens.kt) -->
-    <string name="reminders_title">Reminders</string>
-    <string name="reminders_empty">No reminders</string>
-    <string name="reminders_empty_hint">Create them from a person's card: birthdays, call every month…</string>
+    <string name="upcoming_title">Upcoming</string>
+    <string name="upcoming_empty">Nothing coming up</string>
+    <string name="upcoming_empty_hint">Birthdays and reminders show up here. Add them from a person's card.</string>
     <string name="bucket_overdue">Overdue</string>
     <string name="bucket_this_week">This week</string>
     <string name="bucket_this_month">This month</string>

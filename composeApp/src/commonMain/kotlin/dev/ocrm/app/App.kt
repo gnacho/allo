@@ -34,7 +34,7 @@ import org.jetbrains.compose.resources.stringResource
 sealed interface Screen {
     data object Home : Screen
     data object People : Screen
-    data object Reminders : Screen
+    data object Upcoming : Screen
     data object More : Screen
     data class Contact(val href: String) : Screen
     data object Pets : Screen
@@ -52,7 +52,7 @@ private data class Tab(val screen: Screen, val label: StringResource, val icon: 
 private val TABS = listOf(
     Tab(Screen.Home, Res.string.tab_home, Icons.Filled.Home),
     Tab(Screen.People, Res.string.tab_contacts, Icons.Filled.Person),
-    Tab(Screen.Reminders, Res.string.tab_reminders, Icons.Filled.Notifications),
+    Tab(Screen.Upcoming, Res.string.tab_upcoming, Icons.Filled.Notifications),
     Tab(Screen.More, Res.string.tab_more, Icons.Filled.Menu),
 )
 
@@ -116,7 +116,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
             when (screen) {
                 Screen.Home -> HomeScreen(ocrm, nav, m)
                 Screen.People -> PeopleScreen(ocrm, nav, notify, m)
-                Screen.Reminders -> RemindersScreen(ocrm, nav, notify, m)
+                Screen.Upcoming -> UpcomingScreen(ocrm, nav, notify, m)
                 Screen.More -> MoreScreen(ocrm, nav, m)
                 is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
