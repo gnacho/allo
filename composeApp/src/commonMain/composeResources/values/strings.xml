@@ -347,6 +347,7 @@
     <string name="notify_channel_name">Reminders</string>
     <string name="notify_channel_desc">What is due today, once a day.</string>
     <string name="notify_action_done">Done</string>
+    <string name="notify_action_later">Tomorrow</string>
     <plurals name="notify_summary">
         <item quantity="one">1 thing due</item>
         <item quantity="other">%1$d things due</item>

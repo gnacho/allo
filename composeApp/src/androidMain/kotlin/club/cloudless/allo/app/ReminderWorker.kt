@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Notify
+import club.cloudless.allo.core.Snooze
 import club.cloudless.allo.data.AndroidPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,7 +46,15 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         val ocrm = AndroidPlatform.ocrm(applicationContext, BuildConfig.ALLOW_HTTP)
         val today = ocrm.today().toEpochDay()
-        val due = withContext(Dispatchers.IO) { ocrm.dueToday() }
+        val all = withContext(Dispatchers.IO) { ocrm.dueToday() }
+
+        // Things put off yesterday are not announced again until the morning
+        // they were promised for. The filter is here rather than in `dueToday`
+        // on purpose: the lists inside the app go on showing everything that
+        // is due, because somebody who opened the app is already looking.
+        val snoozed = settings.snoozed
+        val due = all.filter { !snoozed.hidden(it.localId, today) }
+        settings.snoozed = snoozed.pruned(today, all.map { it.localId }.toSet())
 
         // One announcement per thing per day. Without this, every run after the
         // first would buzz the phone again for the same overdue reminder.
@@ -65,6 +74,14 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 Notifications.post(
                     applicationContext, d.localId, d.kind, title, detail(d, who),
                     done = if (d.kind == Kind.DATE) null else getString(Res.string.notify_action_done),
+                    // A date cannot be put off - tomorrow it is not their
+                    // birthday any more - and neither can something that has
+                    // already been put off as often as the app will take.
+                    later = if (d.kind == Kind.DATE || !snoozed.canPutOff(d.localId)) {
+                        null
+                    } else {
+                        getString(Res.string.notify_action_later)
+                    },
                 )
                 lines += title
             }
@@ -160,11 +177,21 @@ class Settings(context: Context) {
         get() = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty()
         set(v) = prefs.edit().putStringSet(KEY_IDS, v).apply()
 
+    /**
+     * What has been put off until tomorrow. Here rather than in the database
+     * for the same reason as the line above: "not this morning" is a thing
+     * this phone was told, not a thing the server and the phone agree on.
+     */
+    var snoozed: Snooze.State
+        get() = Snooze.decode(prefs.getStringSet(KEY_SNOOZED, emptySet()).orEmpty())
+        set(v) = prefs.edit().putStringSet(KEY_SNOOZED, Snooze.encode(v)).apply()
+
     private companion object {
         const val KEY_ENABLED = "notify"
         const val KEY_HOUR = "notify_hour"
         const val KEY_ASKED = "notify_asked"
         const val KEY_DAY = "notified_day"
         const val KEY_IDS = "notified_ids"
+        const val KEY_SNOOZED = "snoozed"
     }
 }

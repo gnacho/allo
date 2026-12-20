@@ -41,5 +41,6 @@
         <!-- The "Done" button on a notification. Not exported: only this app's
              own notifications are allowed to finish somebody's reminders. -->
         <receiver android:name=".DoneReceiver" android:exported="false" />
+        <receiver android:name=".SnoozeReceiver" android:exported="false" />
     </application>
 </manifest>
