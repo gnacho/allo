@@ -10,6 +10,7 @@ import club.cloudless.allo.core.JsonValue
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LifeEvents
 import club.cloudless.allo.core.Relationships
+import club.cloudless.allo.core.Titles
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -201,12 +202,13 @@ fun moodLabel(mood: String?): String = when (mood) {
  * as a date somebody gave.
  */
 @Composable
-fun eventDate(d: JsonValue.Obj?): String {
-    val year = d?.long("year") ?: return ""
-    val month = d.long("month")?.toInt() ?: return "$year"
-    val day = d.long("day")?.toInt()
-        ?: return stringResource(Res.string.date_month_year, longMonth(month), year.toInt())
-    return stringResource(Res.string.date_day_month_year, day, longMonth(month), year.toInt())
+fun eventDate(d: JsonValue.Obj?): String = when (val when_ = Titles.eventDate(d)) {
+    Titles.EventDate.None -> ""
+    is Titles.EventDate.Year -> "${when_.year}"
+    is Titles.EventDate.MonthYear ->
+        stringResource(Res.string.date_month_year, longMonth(when_.month), when_.year)
+    is Titles.EventDate.DayMonthYear ->
+        stringResource(Res.string.date_day_month_year, when_.day, longMonth(when_.month), when_.year)
 }
 
 @Composable
@@ -219,68 +221,63 @@ fun relationshipGroupLabel(group: String): String = when (group) {
 }
 
 /**
- * A one-line title for any row.
+ * A one-line title for any row, in this phone's language.
  *
- * [nameOf] resolves a vCard UID to a name. A relationship stores the other end
- * as a UID when that person has a contact sheet, and a UID is not a title:
- * without this the row showed the slug instead of the person.
+ * The rule - which field wins, and what a blank one falls back to - is
+ * `Titles.of`, in `shared`, where a test can reach it. This is the part that
+ * needs resources, and it is all this is: #51 happened because the two were
+ * the same function and only the drawing half was ever looked at.
  */
 @Composable
 fun itemTitle(i: Item, nameOf: (String) -> String? = { null }): String {
-    val d = i.data
-    val raw = when (i.kind) {
-        Kind.NOTE -> d.string("title")?.ifBlank { null } ?: d.string("body").orEmpty().lineSequence().firstOrNull().orEmpty()
-        Kind.ACTIVITY -> d.string("summary")?.ifBlank { null } ?: activityLabel(d.string("kind"))
-        Kind.TASK -> d.string("title").orEmpty()
-        Kind.DATE, Kind.REMINDER -> d.string("label").orEmpty()
-        Kind.GIFT -> d.string("name").orEmpty()
-        Kind.DEBT -> listOf(money(d.long("amount"), d.string("currency")), d.string("reason").orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
-        Kind.PET -> d.string("name").orEmpty()
-        // The other person, which is what the row is about. The type goes in
-        // the subtitle, except when there is no person to pair it with at all,
-        // where it is better than an empty line.
-        Kind.RELATIONSHIP -> when (val end = Relationships.otherEnd(d, nameOf)) {
-            is Relationships.OtherEnd.Named -> end.name
-            // A UID this phone cannot resolve. Saying so keeps the row about a
-            // person; falling back to the type makes "sibling" read as if the
-            // sibling were the subject of the row rather than its other end.
-            Relationships.OtherEnd.Unnamed -> stringResource(Res.string.rel_unknown_end)
-            Relationships.OtherEnd.Missing -> relationshipLabel(d.string("type"))
-        }
-        // A title is optional on both: "Moved house" or the day it is about
-        // says more than the word "life event" repeated down a list.
-        Kind.LIFE_EVENT -> d.string("title")?.ifBlank { null } ?: eventTypeLabel(d.string("type"))
-        Kind.JOURNAL_ENTRY -> d.string("title")?.ifBlank { null }
-            ?: d.string("body").orEmpty().lineSequence().firstOrNull().orEmpty()
+    val slugs = slugLabels()
+    val unknownEnd = stringResource(Res.string.rel_unknown_end)
+    val name = { fallback: String ->
+        Titles.of(i, nameOf = nameOf, slug = { slugs[it] ?: it }, unknownEnd = unknownEnd, fallback = fallback)
     }
-    return if (raw.isBlank()) kindLabel(i.kind) else raw
+    // A debt is read for its amount before anything else, and the subtitle
+    // underneath carries the direction rather than the money, so the title is
+    // the only place it appears in a list. The export puts it in a field of
+    // its own instead, where there is room.
+    if (i.kind != Kind.DEBT) return name(kindLabel(i.kind))
+    val amount = money(i.data.long("amount"), i.data.string("currency"))
+    return listOf(amount, name("")).filter { it.isNotBlank() }
+        .joinToString(" · ").ifBlank { kindLabel(i.kind) }
+}
+
+/**
+ * Every slug the server uses, named, in one map.
+ *
+ * A map rather than a function because the answer is needed from inside plain
+ * lambdas - `Titles.of` takes one - and `stringResource` can only be read
+ * while there is a composition to read it in. Built from the same catalogues
+ * the forms offer, so a type somebody can record is a type that can be named,
+ * and an unknown slug comes back as itself rather than as a blank.
+ */
+@Composable
+fun slugLabels(): Map<String, String> = buildMap {
+    ACTIVITY_KINDS.forEach { put(it.first, stringResource(it.second)) }
+    SPECIES.forEach { put(it.first, stringResource(it.second)) }
+    FREQUENCIES.forEach { put(it.first, stringResource(it.second)) }
+    Relationships.catalogue.forEach { put(it.slug, relationshipLabel(it.slug)) }
+    LifeEvents.catalogue.forEach { put(it.slug, eventTypeLabel(it.slug)) }
+    for (slug in listOf("birthday", "anniversary", "deceased", "custom")) put(slug, dateKindLabel(slug))
+    put("idea", stringResource(Res.string.gift_status_idea))
+    put("given", stringResource(Res.string.gift_status_given))
+    put("received", stringResource(Res.string.gift_status_received))
+    put("they_owe", stringResource(Res.string.debt_they_owe))
+    put("i_owe", stringResource(Res.string.debt_i_owe))
 }
 
 /**
  * Every word the export needs, in this phone's language.
  *
  * The document's structure lives in `core/Export.kt`, which is where it can be
- * tested; the wording lives here, which is where the resources are. The slug
- * table is built from the same catalogues the forms offer, so a type somebody
- * can record is a type the export can name - and a slug that is not in them
- * still comes out as itself rather than as a blank, because an unknown word is
- * worth more to a reader than no word.
+ * tested; the wording lives here, which is where the resources are.
  */
 @Composable
 fun exportWords(): Export.Words {
-    val slugs = buildMap {
-        ACTIVITY_KINDS.forEach { put(it.first, stringResource(it.second)) }
-        SPECIES.forEach { put(it.first, stringResource(it.second)) }
-        FREQUENCIES.forEach { put(it.first, stringResource(it.second)) }
-        Relationships.catalogue.forEach { put(it.slug, relationshipLabel(it.slug)) }
-        LifeEvents.catalogue.forEach { put(it.slug, eventTypeLabel(it.slug)) }
-        for (slug in listOf("birthday", "anniversary", "deceased", "custom")) put(slug, dateKindLabel(slug))
-        put("idea", stringResource(Res.string.gift_status_idea))
-        put("given", stringResource(Res.string.gift_status_given))
-        put("received", stringResource(Res.string.gift_status_received))
-        put("they_owe", stringResource(Res.string.debt_they_owe))
-        put("i_owe", stringResource(Res.string.debt_i_owe))
-    }
+    val slugs = slugLabels()
     return Export.Words(
         title = stringResource(Res.string.app_name),
         exportedOn = stringResource(Res.string.export_made_on),
@@ -300,6 +297,7 @@ fun exportWords(): Export.Words {
         repeats = stringResource(Res.string.export_repeats),
         about = stringResource(Res.string.export_about),
         nobody = stringResource(Res.string.export_no_name),
+        unknownEnd = stringResource(Res.string.rel_unknown_end),
         kinds = Kind.entries.associateWith { kindLabel(it) },
         slug = { slugs[it] ?: it },
     )

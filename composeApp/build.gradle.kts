@@ -23,6 +23,17 @@ kotlin {
             implementation(libs.material.icons.core)
             implementation(libs.kotlinx.coroutines.core)
         }
+        /**
+         * There was no test source set here at all, which is what #69 was
+         * about: half the Kotlin in the repository was reached by nothing but
+         * `compileKotlinDesktop` and `assembleDebug`, and those only prove it
+         * compiles. Most of this module is composables and will stay untested
+         * on purpose, but the rules mixed in among them now have somewhere to
+         * be tested from.
+         */
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.work)

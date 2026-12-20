@@ -30,6 +30,7 @@ class ExportTest {
         repeats = "Repetición",
         about = "Sobre esta persona",
         nobody = "Sin nombre",
+        unknownEnd = "Alguien que no está en esta libreta",
         kinds = Kind.entries.associateWith { it.wire },
         slug = { "<$it>" },
     )

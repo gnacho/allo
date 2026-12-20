@@ -70,8 +70,12 @@ jobs:
 
       # Compiling the UI for the JVM catches what `shared` alone cannot, and
       # does it without an Android SDK, so a broken screen fails here in a
-      # minute rather than in the slower job below.
-      - run: ./gradlew :composeApp:compileKotlinDesktop --console=plain
+      # minute rather than in the slower job below. It runs the app module's
+      # own tests in the same command: most of that module is composables and
+      # is checked by compiling, but the plain rules mixed in among them - what
+      # a row is called, what colour and letters somebody's circle gets - were
+      # for a long time checked by nothing at all, which is #69.
+      - run: ./gradlew :composeApp:compileKotlinDesktop :composeApp:desktopTest --console=plain
 
       # The report is what makes a red run readable; without it the log is all
       # there is, and Gradle only prints the first failure in full.
@@ -79,7 +83,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: shared/build/reports/tests/
+          path: |
+            shared/build/reports/tests/
+            composeApp/build/reports/tests/
           retention-days: 7
 
   android:
