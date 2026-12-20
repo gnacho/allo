@@ -177,10 +177,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                     items(detailRows) { (label, value) -> ListItem(overlineContent = { Text(label) }, headlineContent = { Text(value) }) }
                 }
                 else -> {
-                    val shown = items.filter { it.kind in shownTab.kinds }.sortedWith(
-                        compareBy<Item> { if (it.kind == Kind.REMINDER) Feed.nextAt(it)?.toEpochDay() ?: Long.MAX_VALUE else 0 }
-                            .thenByDescending { it.data.long("happened_at") ?: it.data.long("created_at") ?: it.updatedAt },
-                    )
+                    val shown = Feed.inOrder(items.filter { it.kind in shownTab.kinds })
                     if (shown.isEmpty()) item { EmptyState(stringResource(Res.string.contact_nothing), stringResource(Res.string.contact_nothing_hint)) }
                     items(shown, key = { it.localId }) { i ->
                         ItemRow(i, now, today, onClick = { editing = i }, onToggle = if (i.kind == Kind.TASK) {
