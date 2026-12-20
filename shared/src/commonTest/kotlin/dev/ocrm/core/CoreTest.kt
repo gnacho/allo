@@ -262,3 +262,45 @@ class FeedTest {
         assertEquals(listOf(2026, 2025), Feed.timeline(items).map { it.first })
     }
 }
+
+/**
+ * Which books a screen offers a choice between. The rule used to live inside
+ * one screen, and the other screen had its own, older answer.
+ */
+class BookChoiceTest {
+    private val mine = LocalBook.ID
+    private val work = "/carddav/u/work/"
+    private val home = "/carddav/u/home/"
+
+    @Test
+    fun `with no account there is nothing to choose`() {
+        // One option is not a choice, and the screens hide the picker at one.
+        assertEquals(listOf(mine), LocalBook.listed(listOf(mine), mine, localHasRows = true))
+    }
+
+    @Test
+    fun `an account owner who never used the phone's own book does not see it`() {
+        assertEquals(
+            listOf(work, home),
+            LocalBook.listed(listOf(mine, work, home), work, localHasRows = false),
+        )
+    }
+
+    @Test
+    fun `the phone's own book is listed once it holds something`() {
+        assertEquals(
+            listOf(mine, work, home),
+            LocalBook.listed(listOf(mine, work, home), work, localHasRows = true),
+        )
+    }
+
+    @Test
+    fun `the book being read is always listed, empty or not`() {
+        // Otherwise reading it would mean reading a book the picker says is not
+        // there, and there would be no way back to it.
+        assertEquals(
+            listOf(mine, work),
+            LocalBook.listed(listOf(mine, work), mine, localHasRows = false),
+        )
+    }
+}

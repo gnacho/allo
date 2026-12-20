@@ -45,4 +45,20 @@ object LocalBook {
      * that would otherwise become a request to a URL nobody meant to build.
      */
     fun isServerCollection(book: String): Boolean = book.startsWith("/")
+
+    /**
+     * Which books are worth offering a choice between.
+     *
+     * The phone's own is always there to be written to, but it is only worth
+     * naming when it holds something or is the one being read: an account owner
+     * who never used it should not have to look at it, and somebody without an
+     * account has nothing to choose from, so the picker disappears rather than
+     * showing a single option.
+     *
+     * Here rather than in a screen because two screens ask the same question
+     * and had drifted apart: one of them was still reading the account's books
+     * directly and so could never offer this one at all.
+     */
+    fun listed(all: List<String>, current: String, localHasRows: Boolean): List<String> =
+        all.filter { !isLocal(it) || it == current || localHasRows }
 }

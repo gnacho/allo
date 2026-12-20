@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ocrm.app.resources.*
-import dev.ocrm.core.LocalBook
 import dev.ocrm.data.Ocrm
 import dev.ocrm.data.SqlStore
 import org.jetbrains.compose.resources.stringResource
@@ -43,12 +42,7 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
     val rows = load(ocrm, query, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactList(query) }
     val book by ocrm.book.collectAsState()
     val version by ocrm.version.collectAsState()
-    // The phone's own book is worth listing only when it holds something or is
-    // the one being read: an account owner who never used it should not have to
-    // look at it, and somebody without an account has nothing to choose from.
-    val books = remember(version, book) {
-        ocrm.books().filter { !LocalBook.isLocal(it) || it == book || ocrm.localCounts().let { (c, i) -> c > 0 || i > 0 } }
-    }
+    val books = remember(version, book) { ocrm.visibleBooks() }
 
     Box(modifier.fillMaxSize()) {
         Column {
