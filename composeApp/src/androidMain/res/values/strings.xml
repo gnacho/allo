@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<resources>
+    <!-- The launcher name and the header of every notification. An Android
+         resource rather than a Compose one, because the manifest is read by
+         the system long before any of the app's own code runs.
+
+         English is the base here, as it is for the interface strings: a phone
+         set to a language this app does not speak gets English, not Spanish. -->
+    <string name="app_name">Contacts</string>
+</resources>
