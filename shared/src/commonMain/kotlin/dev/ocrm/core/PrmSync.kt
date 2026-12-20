@@ -19,7 +19,9 @@ package dev.ocrm.core
  * Failures: a network failure ([OfflineException]) or a 5xx stops the run with
  * everything still queued. A 4xx other than 404 means the server will never
  * accept the op; it is dropped and reported, and for edits the book is read
- * again from the start so the phone shows the server's truth.
+ * again from the start so the phone shows the server's truth. An answer that
+ * is not the row that was written stops the run the same way a 5xx does, with
+ * the op still queued: see [written].
  */
 class PrmSync(
     private val remote: PrmRemote,
@@ -86,10 +88,43 @@ class PrmSync(
         return report
     }
 
+    /**
+     * The answer to a write, once it is known to be the row that was written.
+     *
+     * Every row the module returns carries its `id` (`internal/prm/store`), so
+     * an answer without one is not a row, whatever its status code said. The
+     * phone used to store it as the row anyway: a 200 carrying some other JSON
+     * object replaced a record somebody typed with that object and took the
+     * queued op away as done, leaving no copy of it anywhere. Found with a
+     * stub server that answered the change feed to everything, which turned a
+     * stored relationship into `{"changes":[],"next":0,"more":false}`.
+     *
+     * A self-hosted deployment has more than the server in the path, and these
+     * are its normal failures: a proxy answering 200 with a maintenance page,
+     * an auth gateway returning a JSON error with a 200, a misrouted vhost. In
+     * all of them the write never reached the module, so this is treated as
+     * exactly that - [UnreadableException], the same as a body that would not
+     * parse at all. The run stops, the op stays queued and is sent again, and
+     * the screen already has the words for it: "the server answered with
+     * something this app cannot read, your data on this phone is untouched".
+     *
+     * An edit is a PUT and a repeat is harmless. A create and a dismiss are
+     * not idempotent, and retrying them is still the right bet: the answer did
+     * not come from the module, so the write it describes did not happen.
+     */
+    private fun written(what: String, answer: JsonValue.Obj, id: Long?): JsonValue.Obj {
+        val got = answer.long("id")
+        if (got == null || got <= 0 || (id != null && got != id)) {
+            val keys = answer.fields.keys.take(6).joinToString(", ").ifEmpty { "nothing" }
+            throw UnreadableException("$what answered with $keys, not the row" + if (id != null) " $id" else "")
+        }
+        return answer
+    }
+
     private suspend fun send(op: PendingOp, item: Item?) {
         when (op) {
             is PendingOp.Create -> {
-                val row = remote.create(op.kind, op.book, op.contact, op.input)
+                val row = written("create ${op.kind.wire}", remote.create(op.kind, op.book, op.contact, op.input), null)
                 store.transaction {
                     val current = store.item(op.localId)
                     if (current != null) {
@@ -100,7 +135,7 @@ class PrmSync(
             }
             is PendingOp.Update -> {
                 val id = item?.serverId ?: return store.removeOp(op.opId)
-                val row = remote.update(op.kind, id, op.input)
+                val row = written("update ${op.kind.wire}", remote.update(op.kind, id, op.input), id)
                 store.transaction {
                     // Only the server's answer to the last queued edit should
                     // land; a later edit queued meanwhile keeps the local row.
@@ -112,7 +147,7 @@ class PrmSync(
             }
             is PendingOp.Dismiss -> {
                 val id = item?.serverId ?: return store.removeOp(op.opId)
-                val row = remote.dismissReminder(id)
+                val row = written("dismiss reminder", remote.dismissReminder(id), id)
                 store.transaction {
                     if (store.pendingOps().none { it.localId == op.localId && it.opId != op.opId }) {
                         store.upsertItem(item.copy(data = row, updatedAt = now()))
