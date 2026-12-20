@@ -13,6 +13,7 @@ import dev.ocrm.core.Json
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
 import dev.ocrm.core.LocalBook
+import dev.ocrm.core.Notify
 import dev.ocrm.core.OfflineException
 import dev.ocrm.core.PrmSync
 import dev.ocrm.core.ServerException
@@ -254,6 +255,22 @@ class Ocrm(
 
     fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name) }
     fun nameOf(uid: String?): String = uid?.let { u -> q.visibleContacts(_book.value).executeAsList().firstOrNull { it.uid == u }?.name } ?: ""
+
+    /**
+     * What today's notification should say, across every book.
+     *
+     * Not `itemsOfKind`, which answers for the book on screen: what is due
+     * does not depend on what somebody was last looking at, and a phone with
+     * an account also keeps its own book, so one book is never the answer.
+     */
+    fun dueToday(): List<Notify.Due> = Notify.due(
+        q.itemsOfKindEverywhere(listOf(Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire))
+            .executeAsList().mapNotNull { it.toItem() },
+        today(),
+    )
+
+    /** The person a notification is about, whichever book they live in. */
+    fun nameAnywhere(uid: String?): String = uid?.let { q.contactNameByUid(it).executeAsOneOrNull() } ?: ""
 
     fun today(): CivilDate = CivilDate.ofEpochSecond(now())
     fun nowSeconds() = now()

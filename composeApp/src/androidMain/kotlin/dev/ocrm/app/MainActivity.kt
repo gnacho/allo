@@ -3,6 +3,7 @@ package dev.ocrm.app
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -54,6 +55,41 @@ class MainActivity : FragmentActivity() {
         override var lockEnabled: Boolean
             get() = prefs().getBoolean("lock", false)
             set(v) { prefs().edit().putBoolean("lock", v).apply() }
+
+        override val canNotify = true
+        override val notifyAllowed: Boolean
+            get() = Notifications.allowed(this@MainActivity)
+        override var notifyEnabled: Boolean
+            get() = settings.notifyEnabled
+            set(v) {
+                settings.notifyEnabled = v
+                // Switching it on has to take effect now, not at the next run
+                // of a job that was cancelled when it was switched off.
+                if (v) ReminderWorker.schedule(this@MainActivity) else ReminderWorker.cancel(this@MainActivity)
+            }
+        override var notifyHour: Int
+            get() = settings.notifyHour
+            set(v) {
+                settings.notifyHour = v
+                if (settings.notifyEnabled) ReminderWorker.schedule(this@MainActivity)
+            }
+
+        override fun askNotify() = requestNotifications()
+    }
+
+    private val settings by lazy { Settings(this) }
+
+    private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        // Either answer is final enough: Android stops showing the dialog after
+        // two refusals, and the settings screen says so when it is blocked.
+        settings.notifyAsked = true
+    }
+
+    /** Android 13 and later need asking; before that the manifest is enough. */
+    private fun requestNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        settings.notifyAsked = true
+        notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun prefs() = getSharedPreferences("ocrm.settings", Context.MODE_PRIVATE)
@@ -66,7 +102,13 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         val ocrm = AndroidPlatform.ocrm(this, BuildConfig.ALLOW_HTTP)
         SyncWorker.schedule(this)
+        if (settings.notifyEnabled) ReminderWorker.schedule(this)
+        // Asked on the first run rather than buried in settings, because a
+        // reminder app that never asked is a reminder app that never reminds.
+        // Once only: after that it is the switch in settings that asks.
+        if (settings.notifyEnabled && !settings.notifyAsked && !Notifications.allowed(this)) requestNotifications()
         incomingCode = codeFrom(intent)
+        openScreen(intent)
         unlocked = !actions.lockEnabled
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -92,6 +134,12 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         codeFrom(intent)?.let { incomingCode = it }
+        openScreen(intent)
+    }
+
+    /** A notification was tapped: show the list it was talking about. */
+    private fun openScreen(i: Intent?) {
+        if (i?.getStringExtra(Notifications.EXTRA_SCREEN) == Notifications.SCREEN_REMINDERS) nav.go(Screen.Reminders)
     }
 
     /** An `ocrm1:` code opened from a link. Only honoured when not connected:

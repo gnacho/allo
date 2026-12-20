@@ -26,6 +26,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.work)
+            implementation(libs.androidx.core)
             implementation(libs.androidx.biometric)
             implementation(libs.androidx.fragment)
             implementation(libs.kotlinx.coroutines.android)

@@ -117,6 +117,17 @@ SELECT * FROM item WHERE book = ? AND contact = ? ORDER BY updated_at DESC;
 itemsOfKind:
 SELECT * FROM item WHERE book = ? AND kind = ? ORDER BY updated_at DESC;
 
+-- Every book at once, for the daily notification. What is due does not depend
+-- on which book happens to be open on screen, and a phone with an account also
+-- has its own book, so asking for one book would drop half the answer.
+itemsOfKindEverywhere:
+SELECT * FROM item WHERE kind IN ? ORDER BY updated_at DESC;
+
+-- A person's name without caring which book they are in, so a notification can
+-- say who it is about.
+contactNameByUid:
+SELECT name FROM contact WHERE uid = ? AND deleted = 0 ORDER BY is_new LIMIT 1;
+
 remindersByNext:
 SELECT * FROM item WHERE book = ? AND kind = 'reminder' ORDER BY next_at IS NULL, next_at;
 
