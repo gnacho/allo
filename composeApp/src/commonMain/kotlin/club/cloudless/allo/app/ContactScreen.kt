@@ -54,6 +54,7 @@ import club.cloudless.allo.core.JsonValue
 import club.cloudless.allo.core.Journal
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LifeEvents
+import club.cloudless.allo.core.Relationships
 import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.data.Ocrm
 import org.jetbrains.compose.resources.StringResource
@@ -340,9 +341,15 @@ fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onCli
         }
         Kind.RELATIONSHIP -> {
             // The type, which is the half the title does not carry. Dropped
-            // when there is no name to pair it with, since the title is then
-            // showing the type itself.
-            val type = if (otherEnd(d, nameOf) != null) relationshipLabel(d.string("type")) else ""
+            // only when the title is showing the type itself, which is the row
+            // with no other end recorded at all: a UID this phone cannot
+            // resolve still needs its type here, since the title now says the
+            // person cannot be named rather than naming the relationship.
+            val type = if (Relationships.otherEnd(d, nameOf) is Relationships.OtherEnd.Missing) {
+                ""
+            } else {
+                relationshipLabel(d.string("type"))
+            }
             listOf(type, d.string("note").orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
         }
         Kind.LIFE_EVENT -> {

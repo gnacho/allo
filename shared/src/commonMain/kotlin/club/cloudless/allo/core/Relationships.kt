@@ -190,4 +190,51 @@ object Relationships {
         )
         return JsonValue.Obj(raw.fields.filterValues { it != JsonValue.Null })
     }
+
+    /**
+     * Who a relationship row is about, as far as this phone can tell.
+     *
+     * The other end is named either by UID, when that person has a contact
+     * sheet, or by free text when they do not. A UID is resolved against the
+     * address book when the row is read, and that resolution can come back with
+     * nothing for three reasons: the contact was deleted, it lives in another
+     * address book, or this phone has not synced it yet.
+     *
+     * Those three are **indistinguishable here**, and no amount of care makes
+     * them distinguishable: a deleted contact keeps its row only until the
+     * deletion reaches the server, at which point `ContactSync` drops the
+     * tombstone, so there is no name left to tell a deletion from an absence.
+     * Hence one answer for all three, saying what is true - this phone cannot
+     * name them - rather than guessing which of the three happened.
+     */
+    sealed interface OtherEnd {
+        /** Somebody this phone can name: a resolved UID, or a free text name. */
+        data class Named(val name: String) : OtherEnd
+
+        /**
+         * A UID that resolves to nobody. The row is still about a person, and
+         * saying so is the point: dropping to the relationship type alone makes
+         * a sibling read as if the sibling were the subject.
+         */
+        data object Unnamed : OtherEnd
+
+        /** Neither end recorded. The server refuses this, so only a broken row arrives here. */
+        data object Missing : OtherEnd
+    }
+
+    /**
+     * Resolve [data]'s other end with [nameOf], the address book lookup.
+     *
+     * Free text wins over an unresolvable UID rather than being ignored: the
+     * server refuses a row carrying both, but a row that somehow has both says
+     * more with the name than without it.
+     */
+    fun otherEnd(data: JsonValue.Obj, nameOf: (String) -> String?): OtherEnd {
+        val uid = data.string("other")?.trim().orEmpty()
+        val resolved = if (uid.isEmpty()) "" else nameOf(uid)?.trim().orEmpty()
+        if (resolved.isNotEmpty()) return OtherEnd.Named(resolved)
+        val free = data.string("other_name")?.trim().orEmpty()
+        if (free.isNotEmpty()) return OtherEnd.Named(free)
+        return if (uid.isNotEmpty()) OtherEnd.Unnamed else OtherEnd.Missing
+    }
 }

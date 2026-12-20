@@ -236,9 +236,16 @@ fun itemTitle(i: Item, nameOf: (String) -> String? = { null }): String {
         Kind.DEBT -> listOf(money(d.long("amount"), d.string("currency")), d.string("reason").orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
         Kind.PET -> d.string("name").orEmpty()
         // The other person, which is what the row is about. The type goes in
-        // the subtitle; when there is no name to show at all - a UID whose
-        // contact has not synced yet - the type is better than nothing.
-        Kind.RELATIONSHIP -> otherEnd(d, nameOf) ?: relationshipLabel(d.string("type"))
+        // the subtitle, except when there is no person to pair it with at all,
+        // where it is better than an empty line.
+        Kind.RELATIONSHIP -> when (val end = Relationships.otherEnd(d, nameOf)) {
+            is Relationships.OtherEnd.Named -> end.name
+            // A UID this phone cannot resolve. Saying so keeps the row about a
+            // person; falling back to the type makes "sibling" read as if the
+            // sibling were the subject of the row rather than its other end.
+            Relationships.OtherEnd.Unnamed -> stringResource(Res.string.rel_unknown_end)
+            Relationships.OtherEnd.Missing -> relationshipLabel(d.string("type"))
+        }
         // A title is optional on both: "Moved house" or the day it is about
         // says more than the word "life event" repeated down a list.
         Kind.LIFE_EVENT -> d.string("title")?.ifBlank { null } ?: eventTypeLabel(d.string("type"))
@@ -247,15 +254,6 @@ fun itemTitle(i: Item, nameOf: (String) -> String? = { null }): String {
     }
     return if (raw.isBlank()) kindLabel(i.kind) else raw
 }
-
-/**
- * The person at the other end of a relationship row: the name of the contact
- * it points at, or the free text name for somebody with no contact sheet.
- * Null when neither can be shown.
- */
-fun otherEnd(d: JsonValue.Obj, nameOf: (String) -> String?): String? =
-    d.string("other")?.takeIf { it.isNotBlank() }?.let(nameOf)?.takeIf { it.isNotBlank() }
-        ?: d.string("other_name")?.takeIf { it.isNotBlank() }
 
 /** `{year, month, day}` objects the server uses for pets' and events' dates. */
 fun civilObj(year: Int?, month: Int, day: Int): JsonValue.Obj =

@@ -114,7 +114,10 @@ fun RelationshipForm(
                 if (editing) {
                     // Shown, not offered: see [editing] above.
                     Text(
-                        otherEnd(d!!) { uid -> book.firstOrNull { it.uid == uid }?.name } ?: stringResource(Res.string.rel_unknown_end),
+                        when (val end = Relationships.otherEnd(d!!) { uid -> book.firstOrNull { it.uid == uid }?.name }) {
+                            is Relationships.OtherEnd.Named -> end.name
+                            else -> stringResource(Res.string.rel_unknown_end)
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 } else {
