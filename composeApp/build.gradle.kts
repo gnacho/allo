@@ -97,3 +97,37 @@ compose.desktop {
         }
     }
 }
+
+// The window background Android paints before Compose runs has to be a
+// resource, so the surface colour exists twice: once in core/Palette.kt, where
+// a test can check it reads, and once in res/values*/colors.xml. Two copies of
+// a number drift. This fails the build when they do.
+val checkSurfaceColors by tasks.registering {
+    val palette = rootProject.file("shared/src/commonMain/kotlin/dev/ocrm/core/Palette.kt")
+    val resources = mapOf(
+        "light" to file("src/androidMain/res/values/colors.xml"),
+        "dark" to file("src/androidMain/res/values-night/colors.xml"),
+    )
+    inputs.file(palette)
+    inputs.files(resources.values)
+    outputs.upToDateWhen { false }
+    doLast {
+        val text = palette.readText()
+        for ((scheme, xml) in resources) {
+            // `val light = Scheme(` ... `surface = 0xFFFAFBFF,`
+            val block = Regex("""val $scheme = Scheme\(([^)]*)\)""", RegexOption.DOT_MATCHES_ALL)
+                .find(text)?.groupValues?.get(1)
+                ?: error("no $scheme scheme in ${palette.name}")
+            val kotlin = Regex("""\bsurface\s*=\s*0x(\w{8})""").find(block)?.groupValues?.get(1)?.lowercase()
+                ?: error("no surface in the $scheme scheme")
+            val res = Regex("""name="surface">#(\w+)<""").find(xml.readText())?.groupValues?.get(1)?.lowercase()
+                ?: error("no surface colour in ${xml.path}")
+            val expected = kotlin.removePrefix("ff")
+            if (res.removePrefix("ff") != expected) {
+                error("$scheme surface is #$res in ${xml.name} and #$expected in Palette.kt - they are the same colour or neither is")
+            }
+        }
+    }
+}
+
+tasks.named("check") { dependsOn(checkSurfaceColors) }

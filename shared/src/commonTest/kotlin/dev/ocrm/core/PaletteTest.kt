@@ -1,0 +1,75 @@
+package dev.ocrm.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * A palette has one job it can fail at silently: text nobody can read. Taste
+ * is not testable, contrast is, so contrast is what is tested.
+ *
+ * The thresholds are WCAG's: 4.5 for body text, 3.0 for large text and for
+ * things that are shapes rather than words. Material's own palettes are built
+ * to clear them, which is the point of staying inside its tones rather than
+ * picking colours by eye.
+ */
+class PaletteTest {
+    private fun check(name: String, scheme: Palette.Scheme) {
+        for ((what, fg, bg) in scheme.pairs) {
+            val r = Contrast.ratio(fg, bg)
+            assertTrue(r >= 4.5, "$name: $what is ${fmt(r)}:1, needs 4.5")
+        }
+    }
+
+    private fun fmt(r: Double): String = ((r * 10).toInt() / 10.0).toString()
+
+    @Test
+    fun `the light palette can be read`() = check("light", Palette.light)
+
+    @Test
+    fun `the dark palette can be read`() {
+        // The one that did not exist until now, and the one most likely to be
+        // written by eye at midnight.
+        check("dark", Palette.dark)
+    }
+
+    @Test
+    fun `dark is dark and light is light`() {
+        // Cheap, but it is the mistake worth catching: a dark scheme whose
+        // surface was copied from the light one and never changed.
+        assertTrue(Contrast.luminance(Palette.light.surface) > 0.8, "light surface should be near white")
+        assertTrue(Contrast.luminance(Palette.dark.surface) < 0.05, "dark surface should be near black")
+    }
+
+    @Test
+    fun `the accent keeps its hue between the two`() {
+        // Same blue, different tone: if the dark accent drifted to another hue
+        // the app would look like a different app at night.
+        assertEquals(hue(Palette.light.primary), hue(Palette.dark.primary), absoluteTolerance = 12.0)
+    }
+
+    /** Degrees on the colour wheel, which is all that is compared here. */
+    private fun hue(argb: Long): Double {
+        val r = ((argb shr 16) and 0xFF) / 255.0
+        val g = ((argb shr 8) and 0xFF) / 255.0
+        val b = (argb and 0xFF) / 255.0
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val d = max - min
+        if (d == 0.0) return 0.0
+        val h = when (max) {
+            r -> 60 * (((g - b) / d) % 6)
+            g -> 60 * (((b - r) / d) + 2)
+            else -> 60 * (((r - g) / d) + 4)
+        }
+        return if (h < 0) h + 360 else h
+    }
+
+    @Test
+    fun `contrast is the WCAG one`() {
+        // Black on white is 21:1 and a colour against itself is 1:1. If these
+        // two move, the thresholds above stop meaning anything.
+        assertEquals(21.0, Contrast.ratio(0xFF000000, 0xFFFFFFFF), 0.01)
+        assertEquals(1.0, Contrast.ratio(0xFF0B57D0, 0xFF0B57D0), 0.001)
+    }
+}

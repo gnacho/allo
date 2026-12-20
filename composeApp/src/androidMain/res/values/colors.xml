@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the one colour the platform needs before Compose runs. The rest
+         of the palette lives in core/Palette.kt, in one place, where a test
+         can check it reads. These two have to agree with Palette.light.surface
+         and Palette.dark.surface. -->
+    <color name="surface">#FAFBFF</color>
+</resources>

@@ -1,6 +1,7 @@
 package dev.ocrm.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -37,30 +39,61 @@ import androidx.compose.ui.unit.sp
 import dev.ocrm.app.resources.*
 import dev.ocrm.core.CivilDate
 import dev.ocrm.core.LocalBook
+import dev.ocrm.core.Palette
 import dev.ocrm.data.Ocrm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The mockup's palette (Material 3, blue accent). */
-val OcrmColors: ColorScheme = lightColorScheme(
-    primary = Color(0xFF0B57D0),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E3FF),
-    onPrimaryContainer = Color(0xFF0B4A8F),
-    secondaryContainer = Color(0xFFC4EED0),
-    onSecondaryContainer = Color(0xFF0F5223),
-    tertiary = Color(0xFF8C5000),
-    surface = Color(0xFFFAFBFF),
-    surfaceVariant = Color(0xFFECEEF3),
-    onSurfaceVariant = Color(0xFF44474E),
-    outline = Color(0xFFC4C6D0),
-    outlineVariant = Color(0xFFE1E3EA),
+/**
+ * The palette, as Material sees it. The numbers are in `core/Palette.kt`,
+ * where they can be held to a contrast ratio by a test; this only shapes them
+ * into the two schemes.
+ */
+private fun Palette.Scheme.light(): ColorScheme = lightColorScheme(
+    primary = Color(primary),
+    onPrimary = Color(onPrimary),
+    primaryContainer = Color(primaryContainer),
+    onPrimaryContainer = Color(onPrimaryContainer),
+    secondaryContainer = Color(secondaryContainer),
+    onSecondaryContainer = Color(onSecondaryContainer),
+    tertiary = Color(tertiary),
+    surface = Color(surface),
+    onSurface = Color(onSurface),
+    surfaceVariant = Color(surfaceVariant),
+    onSurfaceVariant = Color(onSurfaceVariant),
+    outline = Color(outline),
+    outlineVariant = Color(outlineVariant),
 )
 
+private fun Palette.Scheme.dark(): ColorScheme = darkColorScheme(
+    primary = Color(primary),
+    onPrimary = Color(onPrimary),
+    primaryContainer = Color(primaryContainer),
+    onPrimaryContainer = Color(onPrimaryContainer),
+    secondaryContainer = Color(secondaryContainer),
+    onSecondaryContainer = Color(onSecondaryContainer),
+    tertiary = Color(tertiary),
+    surface = Color(surface),
+    onSurface = Color(onSurface),
+    surfaceVariant = Color(surfaceVariant),
+    onSurfaceVariant = Color(onSurfaceVariant),
+    outline = Color(outline),
+    outlineVariant = Color(outlineVariant),
+)
+
+val OcrmColors: ColorScheme = Palette.light.light()
+val OcrmColorsDark: ColorScheme = Palette.dark.dark()
+
+/**
+ * Follows the system, which is the only setting nobody has to be told about.
+ * A phone left on dark stays dark here too: this is an app people open at
+ * night to check a birthday, and it used to answer with a white screen.
+ */
 @Composable
-fun OcrmTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = OcrmColors, content = content)
+fun OcrmTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = if (dark) OcrmColorsDark else OcrmColors, content = content)
 
 /** Things only the platform can do. Desktop leaves most of them out. */
 interface PlatformActions {

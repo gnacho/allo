@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same window, at night. Without this the activity's background stays
+         Material.Light and the app opens with a white flash on a phone that
+         asked for dark. -->
+    <style name="Theme.Ocrm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+</resources>
