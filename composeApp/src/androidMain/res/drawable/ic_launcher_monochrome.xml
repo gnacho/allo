@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What a themed launcher draws: one shape, tinted by the system, where only the
+  alpha survives. The card behind is dropped on purpose - with a single colour
+  the two cards merge into one blob, and the holes punched for the person and
+  the lines would be filled in by the card underneath. One card with a person
+  in it still reads as this app at 48dp, which is the whole job.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M34.56,44.16 H73.2 A4.56,4.56 0 0 1 77.76,48.72 V73.2 A4.56,4.56 0 0 1 73.2,77.76 H34.56 A4.56,4.56 0 0 1 30.0,73.2 V48.72 A4.56,4.56 0 0 1 34.56,44.16 Z M37.74,57.72 a5.16,5.16 0 1 1 10.32,0 a5.16,5.16 0 1 1 -10.32,0 Z M34.74,70.56 A8.16,6.48 0 0 1 51.06,70.56 Z M58.56,55.2 H69.36 A1.44,1.44 0 0 1 70.8,56.64 V56.64 A1.44,1.44 0 0 1 69.36,58.08 H58.56 A1.44,1.44 0 0 1 57.12,56.64 V56.64 A1.44,1.44 0 0 1 58.56,55.2 Z M58.68,63.12 H63.96 A1.56,1.56 0 0 1 65.52,64.68 V64.68 A1.56,1.56 0 0 1 63.96,66.24 H58.68 A1.56,1.56 0 0 1 57.12,64.68 V64.68 A1.56,1.56 0 0 1 58.68,63.12 Z" />
+</vector>
