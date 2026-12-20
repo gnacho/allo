@@ -133,7 +133,9 @@ fun ItemForm(kind: Kind, existing: Item?, onDismiss: () -> Unit, onDelete: (() -
                     OutlinedTextField(
                         date, { date = it },
                         label = { Text(when (kind) { Kind.PET -> stringResource(Res.string.form_born); Kind.TASK -> stringResource(Res.string.form_due); else -> stringResource(Res.string.form_date) }) },
-                        placeholder = { Text(stringResource(Res.string.form_date_placeholder)) },
+                        // Built by the formatter: 17 May reads one way round
+                        // or the other, and the field has to say which.
+                        placeholder = { Text(stringResource(Res.string.form_date_placeholder, dayExample(withYear = true), dayExample(withYear = false))) },
                         isError = dateBad || (kind == Kind.REMINDER && choice == "once" && parsedDate != null && parsedDate.first == null),
                         supportingText = { if (kind == Kind.REMINDER && choice == "once") Text(stringResource(Res.string.form_once_needs_year)) },
                         singleLine = true,

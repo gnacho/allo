@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ocrm.app.resources.*
 import dev.ocrm.core.Feed
+import dev.ocrm.core.Formats
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.LifeEvents
@@ -63,6 +64,7 @@ fun LifeEventForm(
     var title by remember { mutableStateOf(d?.string("title").orEmpty()) }
     var place by remember { mutableStateOf(d?.string("place").orEmpty()) }
     var description by remember { mutableStateOf(d?.string("description").orEmpty()) }
+    val style = formats()
     var whenText by remember { mutableStateOf(initialWhen(d)) }
     var query by remember { mutableStateOf("") }
     var guest by remember { mutableStateOf("") }
@@ -77,7 +79,7 @@ fun LifeEventForm(
         }
     }
 
-    val parsed = LifeEvents.parseWhen(whenText)
+    val parsed = LifeEvents.parseWhen(whenText, style)
     val problem = LifeEvents.check(type, parsed?.first, parsed?.second, parsed?.third, people)
     val nameOf = { uid: String -> book.firstOrNull { it.uid == uid }?.name }
     val matches = remember(query, book, people.size) {
@@ -122,7 +124,9 @@ fun LifeEventForm(
                 OutlinedTextField(
                     whenText, { whenText = it },
                     label = { Text(stringResource(Res.string.ev_when)) },
-                    supportingText = { Text(stringResource(Res.string.ev_when_hint)) },
+                    // The examples come from the formatter, so the field
+                    // cannot promise an order the parser does not read.
+                    supportingText = { Text(stringResource(Res.string.ev_when_hint, "1998", Formats.formatWhen(1998, 6, null, style), Formats.formatWhen(1998, 6, 5, style))) },
                     isError = whenText.isNotBlank() && parsed == null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -187,7 +191,7 @@ fun LifeEventForm(
 private fun initialWhen(d: JsonValue.Obj?): String {
     val date = d?.obj("date") ?: return ""
     val year = date.long("year") ?: return ""
-    val month = date.long("month") ?: return "$year"
-    val day = date.long("day") ?: return "$month/$year"
-    return "$day/$month/$year"
+    // Written back the way this reader types it, which is also the way the
+    // field will read it again when the event is saved unchanged.
+    return Formats.formatWhen(year.toInt(), date.long("month")?.toInt(), date.long("day")?.toInt(), formats())
 }

@@ -153,8 +153,13 @@ fun JournalForm(
     val d = item?.data
     var dayText by remember {
         mutableStateOf(
-            d?.obj("date")?.let { "${it.long("day")}/${it.long("month")}/${it.long("year")}" }
-                ?: "${today.day}/${today.month}/${today.year}",
+            // An entry is about a whole day, so all three parts are there; a
+            // row missing one is a broken row, not a reason to crash the form.
+            d?.obj("date")?.let { o ->
+                val month = o.long("month")?.toInt()
+                val day = o.long("day")?.toInt()
+                if (month != null && day != null) formatDayInput(o.long("year")?.toInt(), month, day) else null
+            } ?: formatDayInput(today.year, today.month, today.day),
         )
     }
     var title by remember { mutableStateOf(d?.string("title").orEmpty()) }
