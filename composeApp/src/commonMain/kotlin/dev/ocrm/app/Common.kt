@@ -9,14 +9,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ocrm.app.resources.*
 import dev.ocrm.core.CivilDate
+import dev.ocrm.core.LocalBook
 import dev.ocrm.data.Ocrm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -171,5 +181,50 @@ fun ago(seconds: Long, now: Long): String {
         d < 30 -> pluralStringResource(Res.plurals.date_days_ago, d.toInt(), d.toInt())
         d < 365 -> pluralStringResource(Res.plurals.date_months_ago, (d / 30).toInt(), (d / 30).toInt())
         else -> pluralStringResource(Res.plurals.date_years_ago, (d / 365).toInt(), (d / 365).toInt())
+    }
+}
+
+/**
+ * A book as somebody would say it. The phone's own has a name; an account's is
+ * a collection path, which is genuinely the only name it has - inventing a
+ * prettier one would hide which of several books a contact is actually in.
+ */
+@Composable
+fun bookName(book: String): String =
+    if (LocalBook.isLocal(book)) stringResource(Res.string.book_local_name) else book
+
+/**
+ * Which book is being read, when there is more than one to read.
+ *
+ * Shown only when the choice exists, because a picker with one option is a
+ * control that teaches nothing and still has to be ignored.
+ */
+@Composable
+fun BookPicker(books: List<String>, current: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(start = 8.dp, top = 4.dp)) {
+        TextButton(onClick = { open = true }) {
+            Text(bookName(current))
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (b in books) {
+                DropdownMenuItem(
+                    text = { Text(bookName(b)) },
+                    onClick = { open = false; onPick(b) },
+                )
+            }
+        }
+    }
+    // Said where the rows are, not in a settings screen somebody has to go
+    // looking for: a contact typed into this book exists on one device, and the
+    // moment to know that is while looking at it.
+    if (LocalBook.isLocal(current)) {
+        Text(
+            stringResource(Res.string.book_local_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
     }
 }

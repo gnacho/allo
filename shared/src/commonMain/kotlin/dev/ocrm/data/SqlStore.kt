@@ -120,6 +120,22 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         q.localContactCount(book).executeAsOne() to q.localItemCount(book).executeAsOne()
 
     /**
+     * Whether a book has been opened on this phone before.
+     *
+     * This is how "I chose to use the app without an account" is remembered,
+     * and it is remembered here rather than in a preference because this row
+     * already survives everything it has to survive: it is created the first
+     * time the local book is used and `wipe` spares it on disconnect, so
+     * somebody who starts without an account is not asked to pair again on
+     * every launch, and somebody who connects and later signs out lands back
+     * in their own book instead of at the pairing screen.
+     */
+    fun hasBook(book: String): Boolean = q.bookState(book).executeAsOneOrNull() != null
+
+    /** Remembers that this book is in use. */
+    fun openBook(book: String) { q.ensureBook(book) }
+
+    /**
      * Move everything in a local book into one of the account's books.
      *
      * Nothing is uploaded here. The rows are re-keyed and left in exactly the

@@ -125,6 +125,25 @@
     <string name="connect_error_unreachable">No se pudo contactar con el servidor. Revisa la conexión e inténtalo de nuevo.</string>
     <string name="connect_error_no_books">El código no incluye ninguna libreta de direcciones.</string>
     <string name="connect_token_note">El token solo da acceso a tus contactos y al CRM. Puedes revocarlo cuando quieras desde la web.</string>
+    <string name="connect_skip">Usar sin cuenta</string>
+    <string name="connect_skip_hint">Todo se queda en este móvil. Puedes conectar una cuenta cuando quieras y llevarte lo que hayas escrito.</string>
+
+    <!-- La libreta de este móvil (OtherScreens.kt, PeopleScreen.kt) -->
+    <string name="book_local_name">Este móvil</string>
+    <string name="book_local_notice">Solo en este móvil. Nada de esto se envía a ningún sitio.</string>
+    <string name="sync_no_account">Sin cuenta conectada</string>
+    <string name="sync_no_account_hint">Tus contactos y tus notas están en este móvil y en ningún sitio más. Conectar una cuenta te permite verlos también en la web, y tener una copia fuera del bolsillo.</string>
+    <string name="sync_connect_account">Conectar una cuenta de OpenCloud</string>
+    <string name="local_move_title">Llévatelo a la cuenta</string>
+    <string name="local_move_counts">Escrito en este móvil: %1$d contactos, %2$d apuntes.</string>
+    <string name="local_move_action">Mover a la cuenta</string>
+    <string name="local_move_pick">¿A qué libreta?</string>
+    <string name="local_move_note">Ahora no se sube nada: queda en cola y lo envía la siguiente sincronización, así que esto funciona sin conexión.</string>
+    <string name="local_move_done">Movido. Lo enviará la siguiente sincronización.</string>
+    <plurals name="local_move_skipped">
+        <item quantity="one">%1$d contacto se queda en el móvil: la cuenta ya tiene a alguien con el mismo id. Únelos a mano.</item>
+        <item quantity="other">%1$d contactos se quedan en el móvil: la cuenta ya tiene a alguien con el mismo id. Únelos a mano.</item>
+    </plurals>
 
     <!-- Inicio (HomeScreen.kt) -->
     <string name="home_title">Inicio</string>
@@ -201,6 +220,7 @@
     <string name="contact_name">Nombre</string>
     <string name="action_save">Guardar</string>
     <string name="action_cancel">Cancelar</string>
+    <string name="action_ok">Vale</string>
     <string name="contact_delete_confirm">¿Eliminar a %1$s?</string>
     <string name="contact_delete_confirm_hint">Se borrará también del servidor en la próxima sincronización.</string>
     <string name="contact_deleted">Contacto eliminado</string>
@@ -255,9 +275,9 @@
     <string name="sync_token_expires">El token caduca</string>
     <string name="sync_lock">Bloquear con huella o PIN</string>
     <string name="sync_lock_hint">Pide desbloquear al abrir la app.</string>
-    <string name="sync_disconnect_action">Desconectar y borrar los datos de este teléfono</string>
+    <string name="sync_disconnect_action">Desconectar la cuenta</string>
     <string name="disconnect_confirm_title">¿Desconectar?</string>
-    <string name="disconnect_confirm_body">Se borrará la copia local y el token de este teléfono.</string>
+    <string name="disconnect_confirm_body">Se borrará el token y la copia de la cuenta que hay en este móvil. Lo que hayas escrito en la libreta de este móvil se queda.</string>
     <string name="disconnect_confirm_revoke">Para invalidar el token también en el servidor, revócalo en la web (Ajustes → Conectar la app móvil).</string>
     <string name="action_disconnect">Desconectar</string>
     <plurals name="changes_pending_send">
