@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Two contact cards, one behind the other, with a person and two lines of
+  detail on the front one. A card rather than an address book or a heart: the
+  app is about the people you keep, and a card is the one object that means a
+  person's details in every culture that has printing.
+
+  Everything sits inside the 66dp safe zone of the 108dp canvas, so no launcher
+  mask can clip a corner off a card.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:rotation="-11.9" android:pivotX="54" android:pivotY="51.6">
+        <path android:fillColor="#FFDDD6FE" android:pathData="M38.88,34.32 H73.44 A4.56,4.56 0 0 1 78.0,38.88 V63.36 A4.56,4.56 0 0 1 73.44,67.92 H38.88 A4.56,4.56 0 0 1 34.32,63.36 V38.88 A4.56,4.56 0 0 1 38.88,34.32 Z" />
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M34.56,44.16 H73.2 A4.56,4.56 0 0 1 77.76,48.72 V73.2 A4.56,4.56 0 0 1 73.2,77.76 H34.56 A4.56,4.56 0 0 1 30.0,73.2 V48.72 A4.56,4.56 0 0 1 34.56,44.16 Z" />
+    <path android:fillColor="#FF5B21B6" android:pathData="M37.74,57.72 a5.16,5.16 0 1 1 10.32,0 a5.16,5.16 0 1 1 -10.32,0 Z" />
+    <path android:fillColor="#FF5B21B6" android:pathData="M34.74,70.56 A8.16,6.48 0 0 1 51.06,70.56 Z" />
+    <path android:fillColor="#FFC4B5FD" android:pathData="M58.56,55.2 H69.36 A1.44,1.44 0 0 1 70.8,56.64 V56.64 A1.44,1.44 0 0 1 69.36,58.08 H58.56 A1.44,1.44 0 0 1 57.12,56.64 V56.64 A1.44,1.44 0 0 1 58.56,55.2 Z" />
+    <path android:fillColor="#FFEDE9FE" android:pathData="M58.68,63.12 H63.96 A1.56,1.56 0 0 1 65.52,64.68 V64.68 A1.56,1.56 0 0 1 63.96,66.24 H58.68 A1.56,1.56 0 0 1 57.12,64.68 V64.68 A1.56,1.56 0 0 1 58.68,63.12 Z" />
+</vector>

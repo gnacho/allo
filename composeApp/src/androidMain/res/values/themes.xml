@@ -6,7 +6,7 @@
          values-night for the other half. windowBackground is set explicitly
          so that instant matches the app's own surface rather than the
          platform's idea of white. -->
-    <style name="Theme.Ocrm" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Allo" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/surface</item>
     </style>
