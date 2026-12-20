@@ -12,11 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,12 +37,25 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * First run: the person pastes or scans the code from the web app
- * (Ajustes → Conectar la app móvil). Nothing is stored until the server has
- * accepted the token.
+ * Pairing with an OpenCloud account: the person pastes or scans the code from
+ * the web app (Settings → Connect the mobile app). Nothing is stored until the
+ * server has accepted the token.
+ *
+ * This is the first thing shown on a phone that has never been used, and from
+ * then on it is reachable from Sync. The difference is [onSkip], which is what
+ * says the app can be used without any of this: it is offered on the way in and
+ * is pointless afterwards, when there is already a notebook to go back to.
+ * [onBack] is the mirror image, present only when there is somewhere to return
+ * to.
  */
 @Composable
-fun ConnectScreen(ocrm: Ocrm, platform: PlatformActions, incomingCode: String?) {
+fun ConnectScreen(
+    ocrm: Ocrm,
+    platform: PlatformActions,
+    incomingCode: String?,
+    onSkip: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+) {
     var code by remember { mutableStateOf(incomingCode.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<StringResource?>(null) }
@@ -64,6 +79,12 @@ fun ConnectScreen(ocrm: Ocrm, platform: PlatformActions, incomingCode: String?) 
                 Ocrm.ConnectResult.Unreachable -> Res.string.connect_error_unreachable
                 Ocrm.ConnectResult.NoBooks -> Res.string.connect_error_no_books
             }
+            // Opened from inside the app, this screen is a detour: once the
+            // account is connected it has nothing left to say, and leaving it
+            // on screen would make the person dismiss a form that already
+            // worked. On first run there is nowhere to go back to, and the
+            // account appearing is itself the transition.
+            if (r == Ocrm.ConnectResult.Ok) onBack?.invoke()
         }
     }
 
@@ -106,6 +127,28 @@ fun ConnectScreen(ocrm: Ocrm, platform: PlatformActions, incomingCode: String?) 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // The way past this screen, on a phone that has never been used.
+            // Below the code and quieter than it, because connecting is still
+            // the better answer for somebody who has an account - but an answer
+            // they get to decline, which is the whole point of the app working
+            // on its own.
+            onSkip?.let { skip ->
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                TextButton(onClick = skip, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.connect_skip))
+                }
+                Text(
+                    stringResource(Res.string.connect_skip_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            onBack?.let { back ->
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                TextButton(onClick = back, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.action_back))
+                }
+            }
         }
     }
 }

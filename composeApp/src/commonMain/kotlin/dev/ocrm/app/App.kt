@@ -37,6 +37,9 @@ sealed interface Screen {
     data class Contact(val href: String) : Screen
     data object Pets : Screen
     data object Sync : Screen
+
+    /** Pairing an account from inside the app, once it is already in use. */
+    data object Connect : Screen
 }
 
 private data class Tab(val screen: Screen, val label: StringResource, val icon: ImageVector)
@@ -61,8 +64,13 @@ class Navigator {
 fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navigator() }, incomingCode: String? = null) {
     OcrmTheme {
         val connection by ocrm.connection.collectAsState()
-        if (connection == null) {
-            ConnectScreen(ocrm, platform, incomingCode)
+        val standalone by ocrm.standalone.collectAsState()
+        // The pairing screen is the way in only until there is a way in: an
+        // account, or the decision to use the app without one. After that this
+        // is a notebook that happens to sync, and a notebook does not ask who
+        // you are before opening.
+        if (connection == null && !standalone) {
+            ConnectScreen(ocrm, platform, incomingCode, onSkip = ocrm::useWithoutAccount)
             return@OcrmTheme
         }
         val snackbar = remember { SnackbarHostState() }
@@ -100,6 +108,10 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
                 Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
+                // Connecting after the fact: the same screen, without the
+                // offer to carry on without an account, since the person is
+                // already doing exactly that.
+                Screen.Connect -> ConnectScreen(ocrm, platform, incomingCode = null, onBack = { nav.back() })
             }
         }
     }

@@ -103,6 +103,25 @@ class Ocrm(
     /** Every book the app can show: the phone's own, then the account's. */
     fun books(): List<String> = listOf(LocalBook.ID) + (_connection.value?.books ?: emptyList())
 
+    /**
+     * Whether the app opens on itself rather than on the pairing screen.
+     *
+     * True once somebody has either connected an account or chosen to use the
+     * app on its own - and it stays true after disconnecting, because by then
+     * they have a notebook here and being sent back to a QR scanner to reach
+     * it would be absurd.
+     */
+    private val _standalone = MutableStateFlow(store.hasBook(LocalBook.ID))
+    val standalone: StateFlow<Boolean> = _standalone.asStateFlow()
+
+    /** Starts using the app with no account. Nothing is contacted. */
+    fun useWithoutAccount() {
+        store.openBook(LocalBook.ID)
+        _book.value = LocalBook.ID
+        _standalone.value = true
+        changed()
+    }
+
     // --- Connection ----------------------------------------------------------
 
     sealed interface ConnectResult {
@@ -147,8 +166,10 @@ class Ocrm(
     fun disconnect() {
         secrets.clear()
         store.wipe()
+        store.openBook(LocalBook.ID)
         _connection.value = null
         _book.value = LocalBook.ID
+        _standalone.value = true
         _sync.value = SyncState()
         changed()
     }

@@ -169,8 +169,14 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     val connection by ocrm.connection.collectAsState()
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var skipped by remember { mutableStateOf<Int?>(null) }
     var lock by remember { mutableStateOf(platform.lockEnabled) }
     val now = ocrm.nowSeconds()
+    val version by ocrm.version.collectAsState()
+    // Recomputed whenever anything is written, so the offer to move disappears
+    // the moment there is nothing left to move.
+    val local = remember(version) { ocrm.localCounts() }
 
     val syncOfflineMsg = stringResource(Res.string.sync_offline)
     val syncFailedMsg = stringResource(Res.string.sync_failed)
@@ -179,34 +185,60 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     Column(modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(Res.string.sync_title)) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } })
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val syncError = sync.error
-            val state = when {
-                sync.running -> stringResource(Res.string.sync_syncing)
-                syncError == "unauthorized" -> stringResource(Res.string.sync_unauthorized)
-                syncError != null -> stringResource(Res.string.sync_error, syncError)
-                sync.offline -> stringResource(Res.string.sync_offline_full)
-                sync.lastSyncAt != null -> stringResource(Res.string.sync_up_to_date, ago(sync.lastSyncAt!!, now))
-                else -> stringResource(Res.string.sync_never)
-            }
-            Text(state, style = MaterialTheme.typography.bodyLarge)
-            Text(pluralStringResource(Res.plurals.changes_pending_send, sync.pending.toInt(), sync.pending.toInt()), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (sync.conflicts > 0) Text(pluralStringResource(Res.plurals.contacts_conflict, sync.conflicts, sync.conflicts), color = MaterialTheme.colorScheme.tertiary)
-            if (sync.rejected > 0) Text(pluralStringResource(Res.plurals.changes_rejected, sync.rejected, sync.rejected), color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(enabled = !sync.running, onClick = {
-                    scope.launch {
-                        val r = ocrm.syncNow()
-                        notify(if (r.offline) syncOfflineMsg else if (r.error != null) syncFailedMsg else syncDoneMsg)
-                    }
-                }) {
-                    if (sync.running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(Res.string.sync_now))
+            // With no account there is nothing to say about syncing, and a
+            // "Sync now" button would be a button that does nothing: `syncNow`
+            // returns immediately without a connection.
+            if (connection != null) {
+                val syncError = sync.error
+                val state = when {
+                    sync.running -> stringResource(Res.string.sync_syncing)
+                    syncError == "unauthorized" -> stringResource(Res.string.sync_unauthorized)
+                    syncError != null -> stringResource(Res.string.sync_error, syncError)
+                    sync.offline -> stringResource(Res.string.sync_offline_full)
+                    sync.lastSyncAt != null -> stringResource(Res.string.sync_up_to_date, ago(sync.lastSyncAt!!, now))
+                    else -> stringResource(Res.string.sync_never)
                 }
+                Text(state, style = MaterialTheme.typography.bodyLarge)
+                Text(pluralStringResource(Res.plurals.changes_pending_send, sync.pending.toInt(), sync.pending.toInt()), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (sync.conflicts > 0) Text(pluralStringResource(Res.plurals.contacts_conflict, sync.conflicts, sync.conflicts), color = MaterialTheme.colorScheme.tertiary)
+                if (sync.rejected > 0) Text(pluralStringResource(Res.plurals.changes_rejected, sync.rejected, sync.rejected), color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(enabled = !sync.running, onClick = {
+                        scope.launch {
+                            val r = ocrm.syncNow()
+                            notify(if (r.offline) syncOfflineMsg else if (r.error != null) syncFailedMsg else syncDoneMsg)
+                        }
+                    }) {
+                        if (sync.running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(Res.string.sync_now))
+                    }
+                }
+                HorizontalDivider()
             }
-            HorizontalDivider()
             connection?.let { c ->
                 ListItem(overlineContent = { Text(stringResource(Res.string.sync_server)) }, headlineContent = { Text(c.server) })
                 ListItem(overlineContent = { Text(stringResource(Res.string.sync_user)) }, headlineContent = { Text(c.user) })
                 c.expires?.let { ListItem(overlineContent = { Text(stringResource(Res.string.sync_token_expires)) }, headlineContent = { Text(it.substringBefore('T')) }) }
+                // Only worth offering while there is something to offer, and
+                // only with an account to offer it to.
+                if (local.first > 0 || local.second > 0) {
+                    ListItem(
+                        overlineContent = { Text(stringResource(Res.string.local_move_title)) },
+                        headlineContent = { Text(stringResource(Res.string.local_move_counts, local.first, local.second)) },
+                        supportingContent = { Text(stringResource(Res.string.local_move_note)) },
+                        trailingContent = {
+                            TextButton(onClick = { moving = true }) { Text(stringResource(Res.string.local_move_action)) }
+                        },
+                    )
+                }
+            }
+            if (connection == null) {
+                ListItem(
+                    overlineContent = { Text(stringResource(Res.string.sync_no_account)) },
+                    headlineContent = { Text(stringResource(Res.string.sync_no_account_hint)) },
+                )
+                Button(onClick = { nav.go(Screen.Connect) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.sync_connect_account))
+                }
             }
             if (platform.canLock) {
                 ListItem(
@@ -215,9 +247,11 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     trailingContent = { Switch(checked = lock, onCheckedChange = { lock = it; platform.lockEnabled = it }) },
                 )
             }
-            HorizontalDivider()
-            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(Res.string.sync_disconnect_action), color = MaterialTheme.colorScheme.error)
+            if (connection != null) {
+                HorizontalDivider()
+                OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.sync_disconnect_action), color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }
@@ -238,4 +272,44 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
+    if (moving) {
+        val movedMsg = stringResource(Res.string.local_move_done)
+        // Which book, asked only because an account can have several and the
+        // app has no business guessing which one somebody's own notes belong
+        // in. With one book there is still a tap, but it is a tap that shows
+        // where things are about to go.
+        AlertDialog(
+            onDismissRequest = { moving = false },
+            title = { Text(stringResource(Res.string.local_move_pick)) },
+            text = {
+                Column {
+                    for (b in ocrm.books().filter { !dev.ocrm.core.LocalBook.isLocal(it) }) {
+                        ListItem(
+                            headlineContent = { Text(bookName(b)) },
+                            modifier = Modifier.clickable {
+                                moving = false
+                                val r = ocrm.adoptLocal(b)
+                                notify(movedMsg)
+                                if (r.skipped > 0) skipped = r.skipped.toInt()
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { moving = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    // Said in its own dialog rather than in the snackbar, because "two contacts
+    // did not move and here is why" is not a sentence anybody reads in two
+    // seconds at the bottom of a screen.
+    skipped?.let { n ->
+        AlertDialog(
+            onDismissRequest = { skipped = null },
+            title = { Text(stringResource(Res.string.local_move_title)) },
+            text = { Text(pluralStringResource(Res.plurals.local_move_skipped, n, n)) },
+            confirmButton = { TextButton(onClick = { skipped = null }) { Text(stringResource(Res.string.action_ok)) } },
+        )
+    }
 }
+

@@ -11,6 +11,7 @@ import dev.ocrm.core.jsonObj
 import dev.ocrm.db.OcrmDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -130,6 +131,24 @@ class LocalBookTest {
         // ...and the local one is still there, as a duplicate its owner can see
         // and merge, which beats a silent overwrite of the account's copy.
         assertEquals("Ada typed here", nameOf(store.contact(LocalBook.ID + "ada.vcf")))
+    }
+
+    @Test
+    fun `the phone remembers it was used without an account`() {
+        val store = store()
+        // Nothing has happened yet, so the app has no reason to skip pairing.
+        assertFalse(store.hasBook(LocalBook.ID))
+
+        store.openBook(LocalBook.ID)
+        assertTrue(store.hasBook(LocalBook.ID))
+
+        // And it still knows after an account is connected and then dropped,
+        // which is the case that matters: being sent back to a QR scanner to
+        // reach a notebook that is sitting right there would be absurd.
+        store.openBook(account)
+        store.wipe()
+        assertTrue(store.hasBook(LocalBook.ID))
+        assertFalse(store.hasBook(account))
     }
 
     @Test
