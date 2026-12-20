@@ -37,8 +37,43 @@ sealed interface CodeResult {
     enum class Reason { NOT_A_CODE, UNREADABLE, UNSUPPORTED_VERSION, INCOMPLETE, INSECURE_SERVER }
 }
 
+/**
+ * What to do with a code that arrives from outside - a link, a scan - given
+ * what the app is already doing.
+ *
+ * Three states, three answers, and the interesting one is the middle: a phone
+ * that chose to carry on without an account is the case the link is most
+ * useful in, and it used to be the case where nothing happened at all.
+ */
+enum class CodeAction {
+    /** There is no way in yet: the pairing screen is already the whole app. */
+    PAIR,
+
+    /** The app is in use without an account: open pairing on top of it. */
+    PAIR_FROM_INSIDE,
+
+    /** Already connected. A link must not be able to swap the account. */
+    IGNORE,
+}
+
 object ConnectionCode {
     const val PREFIX = "ocrm1:"
+
+    /**
+     * Where a code should land. [connected] is whether there is an account
+     * already; [standalone] whether the person chose to do without one.
+     *
+     * Refusing a code on a connected phone is deliberate, not an oversight: a
+     * link is something anyone can send, and swapping the server and token of
+     * a configured app from a link is how an address book ends up somewhere
+     * else. Disconnecting first is a decision taken in the app, by hand.
+     */
+    fun action(code: String?, connected: Boolean, standalone: Boolean): CodeAction = when {
+        code.isNullOrBlank() -> CodeAction.IGNORE
+        connected -> CodeAction.IGNORE
+        standalone -> CodeAction.PAIR_FROM_INSIDE
+        else -> CodeAction.PAIR
+    }
 
     @OptIn(ExperimentalEncodingApi::class)
     private val base64Url = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)

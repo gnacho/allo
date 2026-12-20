@@ -23,6 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.ocrm.app.resources.*
+import dev.ocrm.core.CodeAction
+import dev.ocrm.core.ConnectionCode
 import dev.ocrm.data.Ocrm
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -38,8 +40,10 @@ sealed interface Screen {
     data object Pets : Screen
     data object Sync : Screen
 
-    /** Pairing an account from inside the app, once it is already in use. */
-    data object Connect : Screen
+    /** Pairing an account from inside the app, once it is already in use.
+     *  [code] is filled in when a link brought one, so the field is not empty
+     *  in front of somebody who just tapped a link that had the code in it. */
+    data class Connect(val code: String? = null) : Screen
 }
 
 private data class Tab(val screen: Screen, val label: StringResource, val icon: ImageVector)
@@ -69,9 +73,17 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
         // account, or the decision to use the app without one. After that this
         // is a notebook that happens to sync, and a notebook does not ask who
         // you are before opening.
+        val action = ConnectionCode.action(incomingCode, connected = connection != null, standalone = standalone)
         if (connection == null && !standalone) {
             ConnectScreen(ocrm, platform, incomingCode, onSkip = ocrm::useWithoutAccount)
             return@OcrmTheme
+        }
+        // A link arriving while the app is in use without an account: the
+        // pairing screen goes on top, with the code already in the field.
+        // Keyed on the code so a second link opens it again, and going back
+        // does not reopen the one just dismissed.
+        LaunchedEffect(incomingCode) {
+            if (action == CodeAction.PAIR_FROM_INSIDE) nav.go(Screen.Connect(incomingCode))
         }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -111,7 +123,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 // Connecting after the fact: the same screen, without the
                 // offer to carry on without an account, since the person is
                 // already doing exactly that.
-                Screen.Connect -> ConnectScreen(ocrm, platform, incomingCode = null, onBack = { nav.back() })
+                is Screen.Connect -> ConnectScreen(ocrm, platform, incomingCode = screen.code, onBack = { nav.back() })
             }
         }
     }

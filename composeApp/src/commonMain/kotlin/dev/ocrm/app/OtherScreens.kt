@@ -243,7 +243,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     overlineContent = { Text(stringResource(Res.string.sync_no_account)) },
                     headlineContent = { Text(stringResource(Res.string.sync_no_account_hint)) },
                 )
-                Button(onClick = { nav.go(Screen.Connect) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { nav.go(Screen.Connect()) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(Res.string.sync_connect_account))
                 }
             }
