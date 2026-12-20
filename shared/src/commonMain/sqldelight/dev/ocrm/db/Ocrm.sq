@@ -117,11 +117,28 @@ SELECT * FROM item WHERE book = ? AND contact = ? ORDER BY updated_at DESC;
 itemsOfKind:
 SELECT * FROM item WHERE book = ? AND kind = ? ORDER BY updated_at DESC;
 
+-- Every row in the book, whatever kind, for the one question that is about
+-- rows rather than about a kind: which of them point at a contact the phone no
+-- longer has.
+itemsOfBook:
+SELECT * FROM item WHERE book = ? ORDER BY updated_at DESC;
+
 -- Every book at once, for the daily notification. What is due does not depend
 -- on which book happens to be open on screen, and a phone with an account also
 -- has its own book, so asking for one book would drop half the answer.
 itemsOfKindEverywhere:
 SELECT * FROM item WHERE kind IN ? ORDER BY updated_at DESC;
+
+-- The UIDs a row may point at: every contact the phone still has, groups
+-- included, because what makes a row an orphan is that its card is gone, not
+-- which kind of card it was. A tombstone (deleted = 1) is on its way out and
+-- its rows are already orphans.
+contactUids:
+SELECT uid FROM contact WHERE book = ? AND deleted = 0;
+
+-- The same, for the notification, which reads every book at once.
+contactUidsEverywhere:
+SELECT uid FROM contact WHERE deleted = 0;
 
 -- A person's name without caring which book they are in, so a notification can
 -- say who it is about.

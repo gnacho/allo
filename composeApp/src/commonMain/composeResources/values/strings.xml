@@ -45,6 +45,10 @@
     <string name="frequency_weekly">Weekly</string>
     <string name="frequency_monthly">Monthly</string>
     <string name="frequency_yearly">Yearly</string>
+    <plurals name="orphans_found">
+        <item quantity="one">One thing belongs to somebody who is gone</item>
+        <item quantity="other">%1$d things belong to somebody who is gone</item>
+    </plurals>
     <plurals name="every_n_days">
         <item quantity="one">Every day</item>
         <item quantity="other">Every %1$d days</item>
@@ -158,6 +162,11 @@
     <string name="home_attention">Needs attention</string>
     <string name="home_all_clear">All caught up</string>
     <string name="home_all_clear_hint">Nothing coming up this week.</string>
+    <string name="orphans_hint">Their contact is no longer in this address book</string>
+    <string name="orphans_title">Rows with nobody to belong to</string>
+    <string name="orphans_body">These were stored against a contact that is no longer here, deleted somewhere else and the deletion arrived by sync. Removing them deletes them on the server too.</string>
+    <string name="orphans_and_more">· and %1$d more</string>
+    <string name="orphans_keep">Keep them</string>
     <string name="home_task_due">Task · %1$s</string>
     <string name="home_stale_title">You haven't talked to %1$s in a while</string>
     <string name="home_this_person">this person</string>
@@ -223,7 +232,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_ok">OK</string>
     <string name="contact_delete_confirm">Delete %1$s?</string>
-    <string name="contact_delete_confirm_hint">It will also be deleted from the server on the next sync.</string>
+    <string name="contact_delete_confirm_hint">Everything stored against them goes too. Both are deleted from the server on the next sync.</string>
     <string name="contact_deleted">Contact deleted</string>
     <string name="item_due">Due %1$s</string>
     <string name="item_finished">Finished</string>
