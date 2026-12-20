@@ -183,6 +183,20 @@ interface PlatformActions {
     /** Ask for the call permissions, which are only ever asked for here. */
     fun askCalls() {}
 
+    /**
+     * Whether this platform can hand a file to somebody, which is the only
+     * part of exporting that is not already written.
+     */
+    val canSaveFile: Boolean get() = false
+
+    /**
+     * Offers [content] to be saved wherever this person keeps their own files,
+     * suggesting [name]. Answers whether it was written, so the screen can say
+     * so rather than guess: somebody who cancels the picker must not be told
+     * their data was exported.
+     */
+    fun saveText(name: String, content: String, onResult: (Boolean) -> Unit) = onResult(false)
+
     /** Whether this platform has an address book of its own to copy from. */
     val canImportContacts: Boolean get() = false
 

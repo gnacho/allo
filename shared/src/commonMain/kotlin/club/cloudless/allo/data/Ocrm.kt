@@ -8,6 +8,7 @@ import club.cloudless.allo.core.ConnectionCode
 import club.cloudless.allo.core.ContactSync
 import club.cloudless.allo.core.Contacts
 import club.cloudless.allo.core.Crm
+import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Import
 import club.cloudless.allo.core.Item
@@ -342,6 +343,31 @@ class Ocrm(
      */
     fun orphans(): List<Item> =
         Orphans.of(q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }, aliveUids())
+
+    /**
+     * Everything in this book, for writing it out as a file.
+     *
+     * Deliberately not [allItems], which hides orphans because the screens
+     * that use it are about people who are here. An export is the one place
+     * where a row pointing at a card this phone no longer has still has to
+     * appear: somebody typed it, and a file that quietly leaves it out is
+     * worse than no file, because it will be trusted.
+     */
+    fun everything(): Pair<List<Export.Person>, List<Item>> {
+        val people = q.visibleContacts(_book.value).executeAsList().map { row ->
+            val card = runCatching { VCard.parse(row.vcard) }.getOrNull()
+            Export.Person(
+                uid = row.uid,
+                name = row.name,
+                phones = card?.phones.orEmpty(),
+                emails = card?.emails.orEmpty(),
+                organization = card?.organization,
+                note = card?.note,
+            )
+        }
+        val items = q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }
+        return people to items
+    }
 
     /** Removes the rows in [orphans], each the way deleting it by hand would. */
     fun removeOrphans() {

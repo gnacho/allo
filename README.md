@@ -60,6 +60,22 @@ Reminders use the server's rules, ported line by line from `recur.go`, so they s
 - `READ_PHONE_STATE` and `READ_CALL_LOG` are asked for only when "Tell me who is ringing" is switched on, never at install, and the receiver does nothing at all while it is off. Nothing about a call leaves the phone unless you tap to record it, and nothing is recorded for a number that is not already somebody's card, so a stranger's number is never written down. The second permission is not for mining the log: since Android 9 it is what the number in the ringing broadcast is gated on, and only the most recent row is ever read.
 - "Desconectar" deletes the token and the local copy. The screen reminds you to revoke the token on the web too.
 
+## Export
+
+"Exportar todo", under "Más", writes everything the app holds as one Markdown file, saved wherever the system picker is pointed - your own backup folder, an SD card, a cloud folder.
+
+The format is deliberately plain, because an export nobody can read without this exact version of this app does not solve the problem it is for:
+
+- One `##` heading per person, in name order, with their phone numbers, emails and organisation as `- Label: value` lines, and the card's own note under "About this person".
+- Under each person, one `###` heading per kind - interactions, notes, tasks, reminders, dates, life events, journal entries, relationships, gifts, debts, pets - and one `####` heading per row, most recent first, reading `YYYY-MM-DD · title`.
+- Short fields are `- Label: value` lines under the row; the long text of a note, an interaction or a journal entry follows as paragraphs, **exactly as it was written**. Only headings are flattened to one line, because a heading with a newline in it is not a heading.
+- Dates are always `YYYY-MM-DD`, so 03/04 cannot be read two ways, and a birthday with no year is written as `MM-DD` rather than invented.
+- Rows whose contact is no longer on this phone are written under "Without a person" rather than left out. An export that quietly drops rows is worse than no export, because it will be trusted.
+
+Headings, rather than bullet lists, because a note with two paragraphs in it ends a list and silently reparents everything after it.
+
+Reading an export back in is not implemented yet, and is tracked separately: a backup without a restore is misleading, so the two belong together rather than half each.
+
 ## Requirements on the server
 
 - opencloud-contacts with the mobile-link patch (it generates the code).
