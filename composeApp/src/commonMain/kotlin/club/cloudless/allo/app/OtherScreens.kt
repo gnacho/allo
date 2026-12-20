@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
+import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Reminders
@@ -148,6 +149,10 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
         // something somebody does on purpose, not a setting they leave on.
         if (platform.canSaveFile) {
             item { ExportRow(ocrm, platform, notify) }
+            item { BackupRow(ocrm, platform, notify) }
+        }
+        if (platform.canReadFile) {
+            item { RestoreRow(ocrm, platform, notify) }
         }
         item { SectionTitle(stringResource(Res.string.more_settings)) }
         item { AccentRow(accent) }
@@ -517,9 +522,92 @@ private fun ExportRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) ->
             val today = ocrm.today()
             // Said honestly either way: somebody who backs out of the picker
             // must not be told their data is safely exported.
-            platform.saveText(Export.fileName(today), Export.markdown(people, items, today, words)) { written ->
+            platform.saveText(Export.fileName(today), Export.markdown(people, items, today, words), "text/markdown") { written ->
                 notify(if (written) done else failed)
             }
         },
     )
+}
+
+/**
+ * The copy that can be put back, next to the one that can be read.
+ *
+ * Two rows rather than one file doing both jobs: the Markdown export is for a
+ * person to read in ten years, this is for the app to restore onto a new
+ * phone, and a format that tried to be both would be bad at both.
+ */
+@Composable
+private fun BackupRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -> Unit) {
+    val done = stringResource(Res.string.backup_done)
+    val failed = stringResource(Res.string.export_failed)
+    ListItem(
+        headlineContent = { Text(stringResource(Res.string.more_backup)) },
+        supportingContent = { Text(stringResource(Res.string.more_backup_hint)) },
+        modifier = Modifier.clickable {
+            platform.saveText(Backup.fileName(ocrm.today()), Backup.write(ocrm.backup()), "application/json") { written ->
+                notify(if (written) done else failed)
+            }
+        },
+    )
+}
+
+/**
+ * Putting a backup back.
+ *
+ * Asked about first, because this is the one row on the screen somebody taps
+ * while already panicking, and because what it does needs saying in advance:
+ * it adds and it skips, and it never deletes. Afterwards it reports counts -
+ * a restore that says "done" and nothing else is a restore nobody can check.
+ */
+@Composable
+private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<Backup.Plan?>(null) }
+    val notBackup = stringResource(Res.string.restore_not_a_backup)
+    val cancelled = stringResource(Res.string.restore_nothing_chosen)
+    ListItem(
+        headlineContent = { Text(stringResource(Res.string.more_restore)) },
+        supportingContent = { Text(stringResource(Res.string.more_restore_hint)) },
+        modifier = Modifier.clickable { asking = true },
+    )
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(Res.string.restore_confirm_title)) },
+            text = { Text(stringResource(Res.string.restore_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    platform.readTextFile("application/json") { text ->
+                        if (text == null) {
+                            notify(cancelled)
+                        } else {
+                            val content = Backup.read(text)
+                            // Told apart on purpose: "you picked the wrong
+                            // file" and "nothing happened" are different
+                            // things to have just done.
+                            if (content == null) notify(notBackup) else result = ocrm.restore(content)
+                        }
+                    }
+                }) { Text(stringResource(Res.string.action_restore)) }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    result?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { result = null },
+            title = { Text(stringResource(Res.string.restore_done_title)) },
+            text = {
+                Text(
+                    listOfNotNull(
+                        stringResource(Res.string.restore_done_added, plan.contacts.size, plan.items.size),
+                        stringResource(Res.string.restore_done_kept, plan.contactsKept + plan.itemsKept),
+                        plan.orphans.takeIf { it > 0 }?.let { stringResource(Res.string.restore_done_orphans, it) },
+                    ).joinToString(" "),
+                )
+            },
+            confirmButton = { TextButton(onClick = { result = null }) { Text(stringResource(Res.string.action_ok)) } },
+        )
+    }
 }

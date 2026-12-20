@@ -109,12 +109,25 @@ class MainActivity : FragmentActivity() {
 
         override val canSaveFile = true
 
-        override fun saveText(name: String, content: String, onResult: (Boolean) -> Unit) {
+        override fun saveText(name: String, content: String, mime: String, onResult: (Boolean) -> Unit) {
             pendingSave = content to onResult
             // The system picker, so the file lands wherever this person keeps
             // their own backups - including a cloud folder or an SD card -
             // instead of somewhere inside this app that a reinstall deletes.
-            saveFile.launch(name)
+            //
+            // Two launchers because the type is fixed in the contract's
+            // constructor, not at launch: asked to write a .json as
+            // text/markdown, the picker renames it.
+            if (mime == "application/json") saveJson.launch(name) else saveFile.launch(name)
+        }
+
+        override val canReadFile = true
+
+        override fun readTextFile(mime: String, onResult: (String?) -> Unit) {
+            pendingRead = onResult
+            // Read-only and one file: this asks for a backup to restore, not
+            // for standing access to a folder.
+            openFile.launch(arrayOf(mime, "text/plain", "*/*"))
         }
 
         override val canImportContacts = true
@@ -143,16 +156,41 @@ class MainActivity : FragmentActivity() {
      * than reported as a success.
      */
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
-        val (content, onResult) = pendingSave ?: return@registerForActivityResult
+        writeSaved(uri)
+    }
+
+    private val saveJson = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        writeSaved(uri)
+    }
+
+    private fun writeSaved(uri: android.net.Uri?) {
+        val (content, onResult) = pendingSave ?: return
         pendingSave = null
         if (uri == null) {
             onResult(false)
-            return@registerForActivityResult
+            return
         }
-        val written = runCatching {
-            contentResolver.openOutputStream(uri)?.use { it.write(content.encodeToByteArray()) } ?: error("no stream")
-        }.isSuccess
-        onResult(written)
+        onResult(
+            runCatching {
+                contentResolver.openOutputStream(uri)?.use { it.write(content.encodeToByteArray()) } ?: error("no stream")
+            }.isSuccess
+        )
+    }
+
+    private var pendingRead: ((String?) -> Unit)? = null
+
+    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val onResult = pendingRead ?: return@registerForActivityResult
+        pendingRead = null
+        // Null for both "nothing was chosen" and "it could not be read": the
+        // screen says the same thing either way, and the difference is between
+        // a cancelled picker and an unreadable file rather than between two
+        // different things to do about it.
+        onResult(
+            uri?.let {
+                runCatching { contentResolver.openInputStream(it)?.use { s -> s.readBytes().decodeToString() } }.getOrNull()
+            }
+        )
     }
 
     private var pendingContacts: ((List<Import.Person>?) -> Unit)? = null

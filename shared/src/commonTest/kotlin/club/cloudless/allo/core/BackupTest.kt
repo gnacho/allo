@@ -1,0 +1,238 @@
+package club.cloudless.allo.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * A backup is read by whatever version is installed on the day the phone was
+ * lost, onto a phone that is not the one it came from. Both of those are the
+ * reason these tests exist: the round trip is the easy half, and the rules
+ * about what a restore may and may not do are the half that matters.
+ */
+class BackupTest {
+    private fun card(uid: String, name: String = "Ana Ruiz") =
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:$uid\r\nFN:$name\r\nTEL:+34600123456\r\nEND:VCARD\r\n"
+
+    private fun stored(href: String, uid: String, dirty: Boolean = false) =
+        StoredContact(href = href, book = "local:default/", etag = "\"e1\"", vcard = card(uid), dirty = dirty)
+
+    private fun row(id: String, uid: String?, at: Long, summary: String = "Una charla") =
+        Item(id, 7, Kind.ACTIVITY, "local:default/", uid, jsonObj("summary" to summary, "happened_at" to at), at)
+
+    private fun content(
+        contacts: List<StoredContact> = emptyList(),
+        items: List<Item> = emptyList(),
+        pending: List<PendingOp> = emptyList(),
+    ) = Backup.Content(1_700_000_000, contacts, items, pending)
+
+    @Test
+    fun `a whole file goes out and comes back the same`() {
+        val c = content(
+            contacts = listOf(stored("/b/ana.vcf", "ana-1", dirty = true)),
+            items = listOf(row("L1", "ana-1", 100)),
+            pending = listOf(PendingOp.Update(0, "L1", Kind.ACTIVITY, jsonObj("summary" to "editada"))),
+        )
+        val back = Backup.read(Backup.write(c))!!
+        assertEquals(c.contacts, back.contacts)
+        assertEquals(c.items, back.items)
+        assertEquals(c.pending, back.pending)
+        assertEquals(c.exportedAt, back.exportedAt)
+    }
+
+    @Test
+    fun `the sync bookkeeping survives, because a restore has to put a phone back as it was`() {
+        val c = content(contacts = listOf(StoredContact("/b/x.vcf", "local:default/", "\"etag-7\"", card("x-1"), dirty = true, isNew = true, deleted = false, conflict = card("x-1", "Antigua"))))
+        val back = Backup.read(Backup.write(c))!!.contacts.single()
+        assertEquals("\"etag-7\"", back.etag)
+        assertTrue(back.dirty && back.isNew)
+        assertEquals(card("x-1", "Antigua"), back.conflict)
+        // The server id of a row is the same promise on the other table: without
+        // it a restore re-uploads everything the server already has.
+        assertEquals(7, Backup.read(Backup.write(content(items = listOf(row("L1", "ana-1", 1)))))!!.items.single().serverId)
+    }
+
+    @Test
+    fun `every kind of queued operation keeps what it needs to be sent`() {
+        val ops = listOf(
+            PendingOp.Create(3, "L1", Kind.NOTE, "local:default/", "ana-1", jsonObj("body" to "hola")),
+            PendingOp.Update(4, "L2", Kind.TASK, jsonObj("title" to "llamar")),
+            PendingOp.Delete(5, "L3", Kind.REMINDER, 42, "local:default/"),
+            PendingOp.Dismiss(6, "L4", Kind.REMINDER),
+        )
+        val back = Backup.read(Backup.write(content(pending = ops)))!!.pending
+        assertEquals(4, back.size)
+        assertEquals(PendingOp.Create(0, "L1", Kind.NOTE, "local:default/", "ana-1", jsonObj("body" to "hola")), back[0])
+        assertEquals(PendingOp.Update(0, "L2", Kind.TASK, jsonObj("title" to "llamar")), back[1])
+        assertEquals(42, (back[2] as PendingOp.Delete).serverId)
+        assertTrue(back[3] is PendingOp.Dismiss)
+        // The ids are not in the file: a queue restored onto a phone with a
+        // queue of its own would collide with it.
+        assertTrue(back.all { it.opId == 0L }, "$back")
+        assertTrue("\"op_id\"" !in Backup.write(content(pending = ops)))
+    }
+
+    @Test
+    fun `a file that is not ours is refused rather than half read`() {
+        // A mis-tap in a file picker must not restore an arbitrary JSON file
+        // that happens to have the right-looking keys.
+        assertNull(Backup.read("""{"contacts":[],"items":[]}"""))
+        assertNull(Backup.read(""))
+        assertNull(Backup.read("not json at all"))
+        assertNull(Backup.read("[]"))
+        // Written by a version that knows something this one does not.
+        assertNull(Backup.read("""{"allo":99,"contacts":[]}"""))
+    }
+
+    @Test
+    fun `a row this version cannot read is dropped, and the rest of the file still restores`() {
+        val text = """{"allo":1,"exported_at":1,
+            "contacts":[{"href":"/b/a.vcf","vcard":"BEGIN:VCARD\r\nUID:a-1\r\nEND:VCARD\r\n"},{"book":"x"},{"href":"/b/b.vcf"}],
+            "items":[{"local_id":"L1","kind":"note","updated_at":5},{"local_id":"L2","kind":"telepathy"},{"kind":"note"}],
+            "pending":[{"op":"create","local_id":"L1","kind":"note"},{"op":"telepathy","local_id":"L9","kind":"note"},{"op":"delete","local_id":"L8","kind":"note"}]}"""
+        val c = Backup.read(text)!!
+        // A card with no href or no vcard is not a card; a row with no id or a
+        // kind this version does not have could not be shown, let alone synced.
+        assertEquals(listOf("/b/a.vcf"), c.contacts.map { it.href })
+        assertEquals(listOf("L1"), c.items.map { it.localId })
+        // The delete has no server id, so it could not be sent.
+        assertEquals(listOf("L1"), c.pending.map { it.localId })
+    }
+
+    @Test
+    fun `restoring onto a phone used since adds and keeps, and deletes nothing`() {
+        val here = listOf(stored("/b/ana.vcf", "ana-1"))
+        val mine = listOf(row("L1", "ana-1", 100), row("L-new", "ana-1", 500, "escrita después del backup"))
+        val file = content(
+            contacts = listOf(stored("/b/ana.vcf", "ana-1"), stored("/b/luis.vcf", "luis-2")),
+            items = listOf(row("L1", "ana-1", 100), row("L2", "ana-1", 50)),
+        )
+        val plan = Backup.plan(file, here, mine)
+        assertEquals(listOf("/b/luis.vcf"), plan.contacts.map { it.href })
+        assertEquals(1, plan.contactsKept)
+        assertEquals(listOf("L2"), plan.items.map { it.localId })
+        assertEquals(1, plan.itemsKept)
+        // Nothing in the plan can remove L-new, which is not in the file at
+        // all: the weeks between the backup and the restore are not wiped.
+        assertTrue(plan.items.none { it.localId == "L-new" })
+    }
+
+    @Test
+    fun `restoring the same file twice changes nothing the second time`() {
+        val file = content(contacts = listOf(stored("/b/ana.vcf", "ana-1")), items = listOf(row("L1", "ana-1", 100)))
+        val after = Backup.plan(file, emptyList(), emptyList())
+        val again = Backup.plan(file, after.contacts, after.items)
+        assertTrue(again.contacts.isEmpty() && again.items.isEmpty(), "$again")
+        assertEquals(1, again.contactsKept)
+        assertEquals(1, again.itemsKept)
+    }
+
+    @Test
+    fun `a newer row here wins, and a newer row in the file is written`() {
+        val here = listOf(stored("/b/ana.vcf", "ana-1"))
+        val edited = listOf(row("L1", "ana-1", 900, "editada en el móvil"))
+        // The backup is older than what is here: it must not undo the edit.
+        assertTrue(Backup.plan(content(items = listOf(row("L1", "ana-1", 100))), here, edited).items.isEmpty())
+        // And the other way round, which is the whole point of a backup.
+        assertEquals(1, Backup.plan(content(items = listOf(row("L1", "ana-1", 1000))), here, edited).items.size)
+    }
+
+    @Test
+    fun `a card already here is left exactly as it is`() {
+        // The address book is the live copy and syncs on its own, so the
+        // backup's idea of somebody's phone number is older by definition.
+        val here = listOf(StoredContact("/b/ana.vcf", "local:default/", "\"nuevo\"", card("ana-1", "Ana Ruiz Gómez")))
+        val plan = Backup.plan(content(contacts = listOf(stored("/b/ana.vcf", "ana-1"))), here, emptyList())
+        assertTrue(plan.contacts.isEmpty())
+        assertEquals(1, plan.contactsKept)
+    }
+
+    @Test
+    fun `a delete is never queued again`() {
+        // It would delete from the server a row that may be alive on this
+        // phone - the one thing a restore must not do.
+        val file = content(
+            items = listOf(row("L1", "ana-1", 100)),
+            pending = listOf(
+                PendingOp.Delete(0, "L1", Kind.ACTIVITY, 42, "local:default/"),
+                PendingOp.Update(0, "L1", Kind.ACTIVITY, jsonObj("summary" to "editada")),
+            ),
+        )
+        val plan = Backup.plan(file, emptyList(), emptyList())
+        assertEquals(1, plan.pending.size)
+        assertTrue(plan.pending.single() is PendingOp.Update)
+    }
+
+    @Test
+    fun `an upload is only queued for a row that will be in the database`() {
+        // Queued for a row that was dropped or skipped, it would be sent with
+        // nothing to send: the sync would read a row that is not there.
+        val file = content(
+            items = listOf(row("L1", "ana-1", 100)),
+            pending = listOf(
+                PendingOp.Create(0, "L1", Kind.ACTIVITY, "local:default/", "ana-1", jsonObj("summary" to "sin subir")),
+                PendingOp.Create(0, "L-gone", Kind.ACTIVITY, "local:default/", "ana-1", jsonObj("summary" to "huérfana")),
+            ),
+        )
+        assertEquals(listOf("L1"), Backup.plan(file.copy(items = file.items.map { it.copy(serverId = null) }), emptyList(), emptyList()).pending.map { it.localId })
+        // An upload for a row this phone already has is still queued: the row
+        // is there to be sent.
+        val mine = listOf(row("L1", "ana-1", 100).copy(serverId = null))
+        assertEquals(listOf("L1"), Backup.plan(content(pending = file.pending), emptyList(), mine).pending.map { it.localId })
+    }
+
+    @Test
+    fun `an upload already in the queue is not queued a second time`() {
+        // Found by restoring the same file twice on a device: the second
+        // restore queued the same create again, and two creates of one row
+        // are two rows on the server.
+        val file = content(
+            items = listOf(row("L1", "ana-1", 100)),
+            pending = listOf(PendingOp.Create(0, "L1", Kind.ACTIVITY, "local:default/", "ana-1", jsonObj("summary" to "sin subir"))),
+        )
+        val mine = listOf(row("L1", "ana-1", 100).copy(serverId = null))
+        val queued = listOf(PendingOp.Create(1, "L1", Kind.ACTIVITY, "local:default/", "ana-1", jsonObj("summary" to "sin subir")))
+        assertTrue(Backup.plan(file, emptyList(), mine, queued).pending.isEmpty())
+        // An operation of a different kind on the same row is still queued:
+        // what must not be repeated is the same instruction, not the row.
+        val dismiss = content(items = file.items, pending = listOf(PendingOp.Dismiss(0, "L1", Kind.REMINDER)))
+        assertEquals(1, Backup.plan(dismiss, emptyList(), mine, queued).pending.size)
+    }
+
+    @Test
+    fun `a row the server already has is not created again`() {
+        // A backup restored onto a phone that has since synced: the create in
+        // the file was carried out, and sending it again would duplicate the
+        // row rather than restore it.
+        val file = content(
+            items = listOf(row("L1", "ana-1", 100)),
+            pending = listOf(PendingOp.Create(0, "L1", Kind.ACTIVITY, "local:default/", "ana-1", jsonObj("summary" to "ya subida"))),
+        )
+        // row() carries a server id, so the restored row is already up there.
+        assertTrue(Backup.plan(file, emptyList(), emptyList()).pending.isEmpty())
+        // An update of a row the server has is exactly what should be sent.
+        val update = content(items = file.items, pending = listOf(PendingOp.Update(0, "L1", Kind.ACTIVITY, jsonObj("summary" to "editada"))))
+        assertEquals(1, Backup.plan(update, emptyList(), emptyList()).pending.size)
+    }
+
+    @Test
+    fun `an entry whose person is on no card is counted, not dropped`() {
+        val file = content(
+            contacts = listOf(stored("/b/ana.vcf", "ana-1")),
+            items = listOf(row("L1", "ana-1", 100), row("L2", "quien-sea", 100), row("L3", null, 100)),
+        )
+        val plan = Backup.plan(file, emptyList(), emptyList())
+        // All three are restored - a row dropped from a restore is lost twice.
+        assertEquals(listOf("L1", "L2", "L3"), plan.items.map { it.localId })
+        // Only the one with a person nobody has: a book-scoped row has no
+        // person by design and is not an orphan.
+        assertEquals(1, plan.orphans)
+    }
+
+    @Test
+    fun `the file is named by its date, so a folder of them sorts`() {
+        assertEquals("allo-backup-2026-01-05.json", Backup.fileName(CivilDate(2026, 1, 5)))
+        assertEquals("allo-backup-2026-12-20.json", Backup.fileName(CivilDate(2026, 12, 20)))
+    }
+}

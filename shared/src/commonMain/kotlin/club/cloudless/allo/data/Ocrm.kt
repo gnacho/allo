@@ -1,6 +1,7 @@
 package club.cloudless.allo.data
 
 import club.cloudless.allo.core.Names
+import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Calls
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.CodeResult
@@ -20,6 +21,7 @@ import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LifeEvents
 import club.cloudless.allo.core.LocalBook
 import club.cloudless.allo.core.Notify
+import club.cloudless.allo.core.PendingOp
 import club.cloudless.allo.core.OfflineException
 import club.cloudless.allo.core.Orphans
 import club.cloudless.allo.core.PrmSync
@@ -376,6 +378,60 @@ class Ocrm(
         }
         val items = q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }
         return people to items
+    }
+
+    /**
+     * Everything the phone holds, for the file that can put it back.
+     *
+     * Every book, not the one on screen: a phone with an account also has its
+     * own local book, and a backup of whichever happened to be open is a
+     * backup somebody only finds out was half a backup when they need it.
+     *
+     * Tombstones and dirty cards included, verbatim. A card deleted here and
+     * not yet deleted on the server is part of what this phone was, and
+     * dropping it would make the restore bring the person back.
+     */
+    fun backup(): Backup.Content = Backup.Content(
+        exportedAt = nowSeconds(),
+        contacts = books().flatMap { store.contacts(it) },
+        items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
+        pending = store.pendingOps(),
+    )
+
+    /**
+     * Puts a backup back, and says what it did.
+     *
+     * The rules are [Backup.plan]'s; this only writes what it decided, in one
+     * transaction, so a restore interrupted halfway does not leave the rows of
+     * one person without the person. Queued uploads are given ids from this
+     * phone's own sequence rather than the ones in the file, which belonged to
+     * a queue that no longer exists.
+     */
+    fun restore(content: Backup.Content): Backup.Plan {
+        val plan = Backup.plan(
+            content,
+            books().flatMap { store.contacts(it) },
+            books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
+            store.pendingOps(),
+        )
+        store.transaction {
+            plan.contacts.forEach { store.upsertContact(it) }
+            plan.items.forEach { store.upsertItem(it) }
+            var id = store.nextOpId()
+            plan.pending.forEach { op ->
+                store.enqueue(
+                    when (op) {
+                        is PendingOp.Create -> op.copy(opId = id)
+                        is PendingOp.Update -> op.copy(opId = id)
+                        is PendingOp.Dismiss -> op.copy(opId = id)
+                        is PendingOp.Delete -> return@forEach
+                    }
+                )
+                id++
+            }
+        }
+        changed()
+        return plan
     }
 
     /** Removes the rows in [orphans], each the way deleting it by hand would. */
