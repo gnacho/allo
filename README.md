@@ -74,7 +74,37 @@ The format is deliberately plain, because an export nobody can read without this
 
 Headings, rather than bullet lists, because a note with two paragraphs in it ends a list and silently reparents everything after it.
 
-Reading an export back in is not implemented yet, and is tracked separately: a backup without a restore is misleading, so the two belong together rather than half each.
+## Backup and restore
+
+The export above is for reading. "Hacer una copia" writes the other kind: one JSON file that this app can put back, and the row under it, "Restaurar una copia", is what puts it back. Two files rather than one doing both jobs, because a format that has to be readable in ten years cannot also carry etags and a queue of pending uploads without becoming unreadable.
+
+It matters most in the configuration this app allows and most of its rivals do not: no account, no server, nothing synced anywhere. There the phone holds the only copy of your own record of your own relationships.
+
+What goes in: every address book the phone has (not only the one on screen), every entry, and the sync bookkeeping - `href`, `etag`, `server_id`, the dirty flags and the uploads not yet sent. That last part is the one worth explaining: a phone with an edit it has not uploaded yet is part of what that phone was, and a restore without server identity would re-upload everything the server already has.
+
+What does not: the app token. It lives in the Keystore, is revocable from the web, and belongs to a phone rather than to a backup. A restored phone is paired again, once.
+
+Restoring has one rule above the others: **it can only put things back, never take things away.**
+
+- Entries are matched on their local id, and the newer version wins, so restoring the same file twice changes nothing the second time.
+- Cards are matched on their href, and one already here is left exactly as it is: the address book is the live copy and syncs on its own, so the backup is older by definition.
+- Nothing is ever deleted, including entries that are here and not in the file. A backup from last month restored onto a phone used since cannot wipe the weeks in between.
+- An entry whose person is on no card is restored and counted, not dropped, and shows up under entries without a person. A row dropped from a restore is lost twice.
+- Queued deletes are not queued again, because the row they would delete may be alive on this phone.
+- An upload is queued only once: not if the same one is already waiting, and not to create a row the server already has. Restoring the same file twice would otherwise upload the same entry twice, which is a duplicate on the server rather than a restore.
+
+Afterwards it says what it did: people and entries added, how many were already here, how many belong to nobody on this phone. A restore that says "done" and nothing else is a restore nobody can check.
+
+The format, so it is not only this version that can read it:
+
+```json
+{"allo": 1, "exported_at": 1766200000,
+ "contacts": [{"href": "...", "book": "...", "etag": "...", "vcard": "BEGIN:VCARD...", "dirty": false, "new": false, "deleted": false, "conflict": null}],
+ "items": [{"local_id": "...", "server_id": 7, "kind": "activity", "book": "...", "contact": "uid", "updated_at": 1766200000, "data": {}}],
+ "pending": [{"op": "create", "local_id": "...", "kind": "note", "book": "...", "contact": "uid", "input": {}}]}
+```
+
+`data` is the server's own JSON for that row, unknown fields included. A row whose `kind` this version does not have, or a card with no `vcard`, is dropped rather than failing the whole file: a backup is read by whatever version is installed on the day the phone was lost. A file without the `allo` marker is refused outright, so a mis-tap in the picker cannot restore something that is not a backup.
 
 ## Keeping in touch
 

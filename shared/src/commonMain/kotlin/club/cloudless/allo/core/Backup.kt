@@ -1,0 +1,244 @@
+package club.cloudless.allo.core
+
+/**
+ * Everything held here, as one file that can be put back.
+ *
+ * The sibling of [Export], and deliberately a different file for a different
+ * job: that one is Markdown for a person to read, this one is JSON for the app
+ * to restore. One file trying to be both would be bad at both - a format
+ * readable in ten years cannot also carry etags and pending operations without
+ * becoming unreadable.
+ *
+ * It exists for the configuration this app allows and most of its rivals do
+ * not: no account, no server, nothing synced anywhere. In that configuration
+ * the phone holds the only copy of somebody's record of their own
+ * relationships, and losing the phone loses the lot.
+ *
+ * Three decisions, each the reason the format looks like this:
+ *
+ * - **One JSON file, not an archive.** Everything here is already text -
+ *   vCards and the server's own JSON - so a single file can be read with `jq`,
+ *   opened in an editor and diffed. An archive would add a format to document
+ *   and a zip reader to carry, for nothing.
+ * - **The sync bookkeeping goes in**, hrefs and etags and server ids and the
+ *   queue of operations not yet pushed. Calling it "internal" and stripping it
+ *   would be wrong twice: a phone with an edit it has not uploaded yet is part
+ *   of what that phone was, and a restore without server identity re-uploads
+ *   everything the server already has.
+ * - **The app token does not.** It lives in the Keystore, is revocable from
+ *   the web, and belongs to a phone rather than to a backup.
+ *
+ * A row this version cannot read is dropped rather than failing the file: a
+ * backup is read by whatever version is installed on the day the phone was
+ * lost, which is not the version that wrote it.
+ */
+object Backup {
+    /** Bumped only for a change this version could not otherwise survive. */
+    const val VERSION = 1L
+
+    /** What a file holds, once read. */
+    data class Content(
+        val exportedAt: Long,
+        val contacts: List<StoredContact>,
+        val items: List<Item>,
+        val pending: List<PendingOp>,
+    )
+
+    /**
+     * What restoring a [Content] onto what is already here would do.
+     *
+     * Worked out before anything is written so the counts can be shown and so
+     * the rules are decided in one place rather than in the middle of a
+     * transaction.
+     */
+    data class Plan(
+        /** Cards this phone does not have. */
+        val contacts: List<StoredContact>,
+        /** Rows to write: missing here, or here in an older version. */
+        val items: List<Item>,
+        /** Uploads to queue again, with their ids reassigned by the store. */
+        val pending: List<PendingOp>,
+        /** Cards already here, left exactly as they are. */
+        val contactsKept: Int,
+        /** Rows already here in the same version or newer. */
+        val itemsKept: Int,
+        /** Rows whose person is on no card, here or in the file. */
+        val orphans: Int,
+    )
+
+    // --- Writing -------------------------------------------------------------
+
+    fun write(content: Content): String = Json.write(
+        jsonObj(
+            "allo" to VERSION,
+            "exported_at" to content.exportedAt,
+            "contacts" to JsonValue.Arr(content.contacts.map(::contact)),
+            "items" to JsonValue.Arr(content.items.map(::item)),
+            "pending" to JsonValue.Arr(content.pending.mapNotNull(::op)),
+        )
+    )
+
+    /** `allo-backup-2026-12-20.json`, so a folder of them sorts by date. */
+    fun fileName(today: CivilDate): String =
+        "allo-backup-${today.year}-${two(today.month)}-${two(today.day)}.json"
+
+    private fun two(n: Int) = if (n < 10) "0$n" else "$n"
+
+    private fun contact(c: StoredContact) = jsonObj(
+        "href" to c.href,
+        "book" to c.book,
+        "etag" to c.etag,
+        "vcard" to c.vcard,
+        "dirty" to c.dirty,
+        "new" to c.isNew,
+        "deleted" to c.deleted,
+        "conflict" to c.conflict,
+    )
+
+    private fun item(i: Item) = jsonObj(
+        "local_id" to i.localId,
+        "server_id" to i.serverId,
+        "kind" to i.kind.wire,
+        "book" to i.book,
+        "contact" to i.contact,
+        "updated_at" to i.updatedAt,
+        "data" to i.data,
+    )
+
+    private fun op(o: PendingOp): JsonValue.Obj? = when (o) {
+        is PendingOp.Create -> jsonObj("op" to "create", "local_id" to o.localId, "kind" to o.kind.wire, "book" to o.book, "contact" to o.contact, "input" to o.input)
+        is PendingOp.Update -> jsonObj("op" to "update", "local_id" to o.localId, "kind" to o.kind.wire, "input" to o.input)
+        is PendingOp.Delete -> jsonObj("op" to "delete", "local_id" to o.localId, "kind" to o.kind.wire, "book" to o.book, "server_id" to o.serverId)
+        is PendingOp.Dismiss -> jsonObj("op" to "dismiss", "local_id" to o.localId, "kind" to o.kind.wire)
+    }
+
+    // --- Reading -------------------------------------------------------------
+
+    /** What [write] wrote, or null when the file is not one of ours. */
+    fun read(text: String): Content? {
+        val root = runCatching { Json.parse(text) as? JsonValue.Obj }.getOrNull() ?: return null
+        // The marker is the whole check. Restoring an arbitrary JSON file that
+        // happens to have a "contacts" key would be a way to lose data to a
+        // mis-tap in a file picker.
+        val version = root.long("allo") ?: return null
+        if (version > VERSION) return null
+        return Content(
+            exportedAt = root.long("exported_at") ?: 0,
+            contacts = root.array("contacts").orEmpty().mapNotNull { readContact(it) },
+            items = root.array("items").orEmpty().mapNotNull { readItem(it) },
+            pending = root.array("pending").orEmpty().mapNotNull { readOp(it) },
+        )
+    }
+
+    private fun readContact(v: JsonValue): StoredContact? {
+        val o = v as? JsonValue.Obj ?: return null
+        val href = o.string("href")?.takeIf { it.isNotBlank() } ?: return null
+        val vcard = o.string("vcard")?.takeIf { it.isNotBlank() } ?: return null
+        return StoredContact(
+            href = href,
+            book = o.string("book").orEmpty(),
+            etag = o.string("etag"),
+            vcard = vcard,
+            dirty = o.bool("dirty") ?: false,
+            isNew = o.bool("new") ?: false,
+            deleted = o.bool("deleted") ?: false,
+            conflict = o.string("conflict"),
+        )
+    }
+
+    private fun readItem(v: JsonValue): Item? {
+        val o = v as? JsonValue.Obj ?: return null
+        val localId = o.string("local_id")?.takeIf { it.isNotBlank() } ?: return null
+        // A kind this version does not have is a row it could not show, let
+        // alone sync. Dropped, rather than restored as something it is not.
+        val kind = Kind.fromWire(o.string("kind") ?: return null) ?: return null
+        return Item(
+            localId = localId,
+            serverId = o.long("server_id"),
+            kind = kind,
+            book = o.string("book").orEmpty(),
+            contact = o.string("contact"),
+            data = o.obj("data") ?: JsonValue.Obj(emptyMap()),
+            updatedAt = o.long("updated_at") ?: 0,
+        )
+    }
+
+    private fun readOp(v: JsonValue): PendingOp? {
+        val o = v as? JsonValue.Obj ?: return null
+        val localId = o.string("local_id")?.takeIf { it.isNotBlank() } ?: return null
+        val kind = Kind.fromWire(o.string("kind") ?: return null) ?: return null
+        val input = o.obj("input") ?: JsonValue.Obj(emptyMap())
+        // The ids are assigned by the store that queues them, so they are not
+        // in the file: a queue restored onto a phone with a queue of its own
+        // must not collide with it.
+        return when (o.string("op")) {
+            "create" -> PendingOp.Create(0, localId, kind, o.string("book").orEmpty(), o.string("contact"), input)
+            "update" -> PendingOp.Update(0, localId, kind, input)
+            "delete" -> PendingOp.Delete(0, localId, kind, o.long("server_id") ?: return null, o.string("book").orEmpty())
+            "dismiss" -> PendingOp.Dismiss(0, localId, kind)
+            else -> null
+        }
+    }
+
+    // --- Restoring -----------------------------------------------------------
+
+    /**
+     * What to write, given what is already here.
+     *
+     * One rule above all the others: **a restore can only put things back,
+     * never take things away.** A file from last month restored onto a phone
+     * used since cannot wipe the weeks in between - a backup that can destroy
+     * data is worse than no backup at all, because it is used in the moment
+     * somebody is already panicking.
+     */
+    fun plan(content: Content, here: List<StoredContact>, items: List<Item>, queued: List<PendingOp> = emptyList()): Plan {
+        val hrefs = here.map { it.href }.toSet()
+        val mine = items.associateBy { it.localId }
+
+        // Cards are matched on href, and one already here is left alone: the
+        // address book is the live copy and syncs on its own, so the backup's
+        // idea of somebody's phone number is older by definition.
+        val (newCards, keptCards) = content.contacts.partition { it.href !in hrefs }
+
+        // Rows are matched on local_id, and the newer version wins, so
+        // restoring the same file twice changes nothing the second time.
+        val (write, keep) = content.items.partition { row ->
+            val existing = mine[row.localId]
+            existing == null || row.updatedAt > existing.updatedAt
+        }
+
+        // Only what will be in the database can be uploaded, and a delete is
+        // never queued again: the row it would delete may be alive on this
+        // phone, and a restore that deletes from the server is the one thing
+        // this feature must not do.
+        //
+        // The other two rules are about not sending the same thing twice, and
+        // both were found by restoring the same file twice on a device: an
+        // upload queued again is an upload the server carries out again, and
+        // for a create that means a second copy of the row.
+        val present = mine.keys + write.map { it.localId }
+        val already = queued.map { it.localId to it::class }.toSet()
+        val uploaded = (mine.values + write).filter { it.serverId != null }.map { it.localId }.toSet()
+        val queue = content.pending.filter {
+            it.localId in present &&
+                it !is PendingOp.Delete &&
+                (it.localId to it::class) !in already &&
+                !(it is PendingOp.Create && it.localId in uploaded)
+        }
+
+        val uids = (here + newCards).mapNotNull { runCatching { VCard.parse(it.vcard).uid }.getOrNull() }.toSet()
+        // Counted, not dropped: an entry whose person is on no card is what
+        // the orphans screen is for, and a silent loss is how an export stops
+        // being believed.
+        val orphans = write.count { it.contact != null && it.contact !in uids }
+
+        return Plan(
+            contacts = newCards,
+            items = write,
+            pending = queue,
+            contactsKept = keptCards.size,
+            itemsKept = keep.size,
+            orphans = orphans,
+        )
+    }
+}

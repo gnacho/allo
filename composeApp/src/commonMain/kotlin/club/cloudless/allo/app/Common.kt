@@ -195,7 +195,22 @@ interface PlatformActions {
      * so rather than guess: somebody who cancels the picker must not be told
      * their data was exported.
      */
-    fun saveText(name: String, content: String, onResult: (Boolean) -> Unit) = onResult(false)
+    fun saveText(name: String, content: String, mime: String, onResult: (Boolean) -> Unit) = onResult(false)
+
+    /**
+     * Whether this platform can be handed a file, which is the only part of
+     * restoring that is not already written.
+     */
+    val canReadFile: Boolean get() = false
+
+    /**
+     * Asks for a file and reads it as text.
+     *
+     * Answers `null` when nothing was chosen or it could not be read, which is
+     * told apart from an empty file on screen: one says nothing happened, the
+     * other says the file is not a backup.
+     */
+    fun readTextFile(mime: String, onResult: (String?) -> Unit) { onResult(null) }
 
     /** Whether this platform has an address book of its own to copy from. */
     val canImportContacts: Boolean get() = false
