@@ -526,4 +526,9 @@
     </plurals>
     <string name="import_section_maybe">Puede que sea la misma persona</string>
     <string name="import_section_maybe_hint">Mismo nombre, y la ficha que ya hay no tiene ningún teléfono ni correo con el que comprobarlo. Si marcas a alguien, se completa esa ficha en vez de copiarla otra vez.</string>
+    <string name="share_title">Guardar en Allo</string>
+    <string name="share_who">¿De quién es esto?</string>
+    <string name="share_everybody">Todas las personas</string>
+    <string name="share_saved">Guardado en %1$s</string>
+    <string name="share_nobody_hint">Añade primero a alguien y lo compartido tendrá dónde ir.</string>
 </resources>

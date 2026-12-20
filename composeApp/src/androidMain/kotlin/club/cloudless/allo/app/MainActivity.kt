@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Share
 import club.cloudless.allo.core.ConnectionCode
 import club.cloudless.allo.core.Import
 import club.cloudless.allo.core.Palette
@@ -233,9 +234,26 @@ class MainActivity : FragmentActivity() {
         openScreen(intent)
     }
 
-    /** A notification was tapped: show the list it was talking about. */
+    /** A notification was tapped, or text was shared: show the screen it is
+     *  for. Pushed onto the stack from here rather than watched for from
+     *  inside the app, because the same text shared twice is the same value
+     *  twice, and a screen that only opens when the value *changes* loses the
+     *  second one in silence. Measured: sharing one link, filing it, and
+     *  sharing it again opened the app on the home screen with nothing said.
+     *
+     *  Before the lock rather than after it on purpose: nothing is drawn until
+     *  the lock opens, so this only decides what is waiting underneath. */
     private fun openScreen(i: Intent?) {
-        if (i?.getStringExtra(Notifications.EXTRA_SCREEN) == Notifications.SCREEN_REMINDERS) nav.go(Screen.Upcoming)
+        val reminders = i?.getStringExtra(Notifications.EXTRA_SCREEN) == Notifications.SCREEN_REMINDERS
+        val shared = sharedFrom(i)
+        if (reminders) nav.go(Screen.Upcoming)
+        shared?.let { nav.go(Screen.FileShared(it)) }
+        // Read once, then forgotten. The activity is recreated on rotation
+        // with the intent it was started with, and an intent that is still a
+        // share is a share offered for filing a second time - measured, by
+        // rotating the phone after filing one, which brought the form back
+        // with the same text still in it.
+        if (reminders || shared != null) setIntent(Intent(Intent.ACTION_MAIN))
     }
 
     /** An `ocrm1:` code opened from a link. What happens to it is decided in
@@ -245,6 +263,20 @@ class MainActivity : FragmentActivity() {
      *  once and tested, rather than half here and half in the screen. */
     private fun codeFrom(i: Intent?): String? =
         i?.data?.toString()?.takeIf { it.startsWith(ConnectionCode.PREFIX) }
+
+    /**
+     * Text another app handed over. Read through `getCharSequenceExtra`
+     * rather than `getStringExtra`, because an app that shares styled text
+     * puts a `Spanned` in there and `getStringExtra` answers null to that -
+     * silently, which would look like an empty share.
+     */
+    private fun sharedFrom(i: Intent?): Share.Text? {
+        if (i?.action != Intent.ACTION_SEND) return null
+        return Share.read(
+            i.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString(),
+            i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+        )
+    }
 
     private fun unlock() {
         lifecycleScope.launch {

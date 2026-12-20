@@ -14,6 +14,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import club.cloudless.allo.core.Share
 import club.cloudless.allo.core.Palette
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,6 +50,11 @@ sealed interface Screen {
      *  [code] is filled in when a link brought one, so the field is not empty
      *  in front of somebody who just tapped a link that had the code in it. */
     data class Connect(val code: String? = null) : Screen
+
+    /** Filing text another app shared. The text travels in the screen rather
+     *  than in a piece of state the app watches: the same text shared twice is
+     *  the same value twice, and watching for a change loses the second one. */
+    data class FileShared(val shared: Share.Text) : Screen
 }
 
 private data class Tab(val screen: Screen, val label: StringResource, val icon: ImageVector)
@@ -132,6 +138,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 // offer to carry on without an account, since the person is
                 // already doing exactly that.
                 is Screen.Connect -> ConnectScreen(ocrm, platform, incomingCode = screen.code, onBack = { nav.back() })
+                is Screen.FileShared -> ShareScreen(ocrm, nav, screen.shared, notify, m)
             }
         }
     }
