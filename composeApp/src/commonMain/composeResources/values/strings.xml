@@ -379,6 +379,7 @@
     <string name="rel_by_name">Somebody not in it</string>
     <string name="rel_name">Their name</string>
     <string name="rel_pick">Choose a contact</string>
+    <string name="rel_unknown_end">Somebody this phone has not synced yet</string>
     <string name="rel_search">Search this address book</string>
     <string name="rel_no_match">Nobody here by that name</string>
     <string name="rel_alone_in_book">This address book has nobody else in it yet, so the other end has to be a name.</string>

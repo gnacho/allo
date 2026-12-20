@@ -29,7 +29,6 @@ import dev.ocrm.core.Feed
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Relationships
-import dev.ocrm.core.jsonObj
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -60,6 +59,11 @@ fun RelationshipForm(
 ) {
     val d = item?.data
     val others = remember(book, contactUid) { book.filter { it.uid != contactUid } }
+    // An edit cannot move the relationship to somebody else: the server's PUT
+    // writes the type and the note and leaves the ends alone, so a picker here
+    // would change this phone and nothing else.
+    val editing = item != null
+    val flipped = d != null && Relationships.isFlipped(d)
 
     var type by remember { mutableStateOf(d?.string("type") ?: "friend") }
     var byName by remember { mutableStateOf(others.isEmpty() || !d?.string("other_name").isNullOrBlank()) }
@@ -82,13 +86,9 @@ fun RelationshipForm(
         (if (q.isEmpty()) others else others.filter { it.name.lowercase().contains(q) }).take(8)
     }
 
-    fun build(): JsonValue.Obj {
-        val base = d ?: jsonObj()
-        val fresh = Relationships.input(type, other, otherName, note)
-        // Keep whatever the server put on the row (id, created_at, group) and
-        // overwrite only what this form owns.
-        return JsonValue.Obj(LinkedHashMap(base.fields).also { it.putAll(fresh.fields) })
-    }
+    fun build(): JsonValue.Obj =
+        if (editing) Relationships.edit(type, note, flipped)
+        else Relationships.input(type, other, otherName, note)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -111,27 +111,35 @@ fun RelationshipForm(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(Res.string.rel_who), style = MaterialTheme.typography.labelLarge)
-                if (others.isEmpty()) {
-                    Text(stringResource(Res.string.rel_alone_in_book), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (editing) {
+                    // Shown, not offered: see [editing] above.
+                    Text(
+                        otherEnd(d!!) { uid -> book.firstOrNull { it.uid == uid }?.name } ?: stringResource(Res.string.rel_unknown_end),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = !byName, onClick = { byName = false }, label = { Text(stringResource(Res.string.rel_in_address_book)) })
-                        FilterChip(selected = byName, onClick = { byName = true }, label = { Text(stringResource(Res.string.rel_by_name)) })
+                    if (others.isEmpty()) {
+                        Text(stringResource(Res.string.rel_alone_in_book), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = !byName, onClick = { byName = false }, label = { Text(stringResource(Res.string.rel_in_address_book)) })
+                            FilterChip(selected = byName, onClick = { byName = true }, label = { Text(stringResource(Res.string.rel_by_name)) })
+                        }
                     }
-                }
-                if (byName) {
-                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.rel_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                } else {
-                    OutlinedTextField(query, { query = it }, label = { Text(stringResource(Res.string.rel_search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (matches.isEmpty()) {
-                        Text(stringResource(Res.string.rel_no_match), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    for (p in matches) {
-                        ListItem(
-                            headlineContent = { Text(p.name) },
-                            leadingContent = { RadioButton(selected = picked == p.uid, onClick = { picked = p.uid }) },
-                            modifier = Modifier.clickable { picked = p.uid },
-                        )
+                    if (byName) {
+                        OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.rel_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        OutlinedTextField(query, { query = it }, label = { Text(stringResource(Res.string.rel_search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (matches.isEmpty()) {
+                            Text(stringResource(Res.string.rel_no_match), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        for (p in matches) {
+                            ListItem(
+                                headlineContent = { Text(p.name) },
+                                leadingContent = { RadioButton(selected = picked == p.uid, onClick = { picked = p.uid }) },
+                                modifier = Modifier.clickable { picked = p.uid },
+                            )
+                        }
                     }
                 }
 

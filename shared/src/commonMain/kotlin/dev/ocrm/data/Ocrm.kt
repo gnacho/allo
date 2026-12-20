@@ -266,7 +266,29 @@ class Ocrm(
     private fun dev.ocrm.db.Item.toItem(): Item? =
         Kind.fromWire(kind)?.let { Item(local_id, server_id, it, book, contact, Json.parseObject(data_), updated_at) }
 
-    fun itemsOf(uid: String) = q.itemsOfContact(_book.value, uid).executeAsList().mapNotNull { it.toItem() }
+    /**
+     * Everything on a contact's sheet: the rows stored against it, plus the
+     * relationships stored against somebody else that point at it, turned
+     * round.
+     *
+     * A relationship is one row for two people and the change feed hands it
+     * over as stored, so reading only the `contact` column shows it on one of
+     * the two sheets and nowhere else. The server's own list endpoint unions
+     * the same two halves ([Relationships.flip] is its `flip()`); the phone
+     * has to do it here because it reads the feed, not that endpoint.
+     *
+     * The far half is read with a query over the book rather than one per
+     * contact: there is no index on a field inside `data`, and a filter in
+     * SQL would mean `json_extract`, which is not something to rely on across
+     * the Android versions this runs on.
+     */
+    fun itemsOf(uid: String): List<Item> {
+        val own = q.itemsOfContact(_book.value, uid).executeAsList().mapNotNull { it.toItem() }
+        val far = itemsOfKind(Kind.RELATIONSHIP)
+            .filter { it.contact != uid && it.data.string("other") == uid }
+            .map(Relationships::flip)
+        return own + far
+    }
     fun itemsOfKind(kind: Kind) = q.itemsOfKind(_book.value, kind.wire).executeAsList().mapNotNull { it.toItem() }
     fun allItems() = Kind.entries.flatMap(::itemsOfKind)
 
