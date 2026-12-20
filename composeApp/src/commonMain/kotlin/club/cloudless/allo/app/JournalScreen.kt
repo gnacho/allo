@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
@@ -172,8 +173,7 @@ fun JournalForm(
     val problem = Journal.check(parsed?.first, parsed?.second, parsed?.third, title, body, mood)
     val nameOf = { uid: String -> people.firstOrNull { it.uid == uid }?.name }
     val matches = remember(query, people, mentions.size) {
-        val q = query.trim().lowercase()
-        people.filter { it.uid !in mentions }.filter { q.isEmpty() || it.name.lowercase().contains(q) }.take(6)
+        Names.search(query, people.filter { it.uid !in mentions }, limit = 6) { it.name }
     }
 
     AlertDialog(

@@ -70,7 +70,14 @@ SELECT * FROM contact WHERE book = ? AND deleted = 0 AND is_group = 0 ORDER BY s
 searchContacts:
 SELECT * FROM contact
  WHERE book = :book AND deleted = 0 AND is_group = 0
-   AND (name LIKE '%' || :q || '%' ESCAPE '\' OR vcard LIKE '%' || :q || '%' ESCAPE '\')
+   AND (name LIKE '%' || :q || '%' ESCAPE '\'
+        -- The folded name, so that "jose" finds José: LIKE folds case for
+        -- ASCII and nothing else. The column exists for sorting and is
+        -- indexed, and the caller folds the query to match it.
+        OR sort_key LIKE '%' || :folded || '%' ESCAPE '\'
+        -- Raw on purpose: this is what makes a phone number or an email find
+        -- somebody, and neither has accents to fold.
+        OR vcard LIKE '%' || :q || '%' ESCAPE '\')
  ORDER BY sort_key;
 
 -- ifnull(), not "last_viewed_at IS NOT NULL": that narrows the column to
