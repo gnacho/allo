@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import dev.ocrm.app.resources.*
 import dev.ocrm.core.CivilDate
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
@@ -29,6 +30,8 @@ import dev.ocrm.core.Kind
 import dev.ocrm.core.jsonObj
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * One form for every kind of row, writing the server's input fields. Used to
@@ -104,59 +107,59 @@ fun ItemForm(kind: Kind, existing: Item?, onDismiss: () -> Unit, onDelete: (() -
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text((if (existing == null) "Nueva: " else "") + kindLabel(kind).lowercase().replaceFirstChar { it.uppercase() }) },
+        title = { Text((if (existing == null) stringResource(Res.string.form_new_prefix) else "") + kindLabel(kind).lowercase().replaceFirstChar { it.uppercase() }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val chips: List<Pair<String, String>> = when (kind) {
+                val chips: List<Pair<String, StringResource>> = when (kind) {
                     Kind.ACTIVITY -> ACTIVITY_KINDS
                     Kind.REMINDER -> FREQUENCIES
-                    Kind.DATE -> listOf("birthday" to "Cumpleaños", "anniversary" to "Aniversario", "deceased" to "Fallecimiento", "custom" to "Otra")
+                    Kind.DATE -> listOf("birthday" to Res.string.date_kind_birthday, "anniversary" to Res.string.date_kind_anniversary, "deceased" to Res.string.date_kind_deceased, "custom" to Res.string.date_kind_other)
                     Kind.PET -> SPECIES
-                    Kind.GIFT -> listOf("idea" to "Idea", "given" to "Regalado", "received" to "Recibido")
-                    Kind.DEBT -> listOf("they_owe" to "Me debe", "i_owe" to "Le debo")
+                    Kind.GIFT -> listOf("idea" to Res.string.gift_status_idea, "given" to Res.string.gift_status_given, "received" to Res.string.gift_status_received)
+                    Kind.DEBT -> listOf("they_owe" to Res.string.debt_they_owe, "i_owe" to Res.string.debt_i_owe)
                     else -> emptyList()
                 }
                 if (chips.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for ((slug, label) in chips) FilterChip(selected = choice == slug, onClick = { choice = slug }, label = { Text(label) })
+                        for ((slug, label) in chips) FilterChip(selected = choice == slug, onClick = { choice = slug }, label = { Text(stringResource(label)) })
                     }
                 }
                 val label1 = when (kind) {
-                    Kind.ACTIVITY -> "Qué pasó"; Kind.NOTE, Kind.TASK -> "Título"; Kind.REMINDER -> "Recordarme…"
-                    Kind.DATE -> "Nombre de la fecha"; Kind.PET -> "Nombre"; Kind.GIFT -> "Regalo"; Kind.DEBT -> "Motivo"; else -> ""
+                    Kind.ACTIVITY -> stringResource(Res.string.form_what_happened); Kind.NOTE, Kind.TASK -> stringResource(Res.string.form_title); Kind.REMINDER -> stringResource(Res.string.form_remind_me)
+                    Kind.DATE -> stringResource(Res.string.form_date_name); Kind.PET -> stringResource(Res.string.form_name); Kind.GIFT -> stringResource(Res.string.form_gift); Kind.DEBT -> stringResource(Res.string.form_reason); else -> ""
                 }
                 OutlinedTextField(text1, { text1 = it }, label = { Text(label1) }, modifier = Modifier.fillMaxWidth())
                 if (kind in setOf(Kind.REMINDER, Kind.DATE, Kind.PET, Kind.TASK)) {
                     OutlinedTextField(
                         date, { date = it },
-                        label = { Text(when (kind) { Kind.PET -> "Nació (opcional)"; Kind.TASK -> "Vence (opcional)"; else -> "Fecha" }) },
-                        placeholder = { Text("17/5/1980 o 17/5") },
+                        label = { Text(when (kind) { Kind.PET -> stringResource(Res.string.form_born); Kind.TASK -> stringResource(Res.string.form_due); else -> stringResource(Res.string.form_date) }) },
+                        placeholder = { Text(stringResource(Res.string.form_date_placeholder)) },
                         isError = dateBad || (kind == Kind.REMINDER && choice == "once" && parsedDate != null && parsedDate.first == null),
-                        supportingText = { if (kind == Kind.REMINDER && choice == "once") Text("Una vez necesita el año") },
+                        supportingText = { if (kind == Kind.REMINDER && choice == "once") Text(stringResource(Res.string.form_once_needs_year)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 when (kind) {
                     Kind.DEBT -> {
-                        OutlinedTextField(text2, { text2 = it }, label = { Text("Importe ($currency)") }, singleLine = true,
+                        OutlinedTextField(text2, { text2 = it }, label = { Text(stringResource(Res.string.form_amount, currency)) }, singleLine = true,
                             isError = text2.isNotBlank() && amount == null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                        if (existing != null) FilterChip(selected = settled, onClick = { settled = !settled }, label = { Text("Saldada") })
+                        if (existing != null) FilterChip(selected = settled, onClick = { settled = !settled }, label = { Text(stringResource(Res.string.form_settled)) })
                     }
                     Kind.REMINDER, Kind.DATE -> {}
-                    else -> OutlinedTextField(text2, { text2 = it }, label = { Text(if (kind == Kind.NOTE) "Texto" else "Detalles (opcional)") },
+                    else -> OutlinedTextField(text2, { text2 = it }, label = { Text(if (kind == Kind.NOTE) stringResource(Res.string.form_text) else stringResource(Res.string.form_details)) },
                         minLines = 3, modifier = Modifier.fillMaxWidth())
                 }
                 if (existing?.serverId == null && existing != null) {
-                    Text("Aún no se ha enviado al servidor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(Res.string.form_not_sent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
-        confirmButton = { TextButton(enabled = ready, onClick = { onSave(build()) }) { Text("Guardar") } },
+        confirmButton = { TextButton(enabled = ready, onClick = { onSave(build()) }) { Text(stringResource(Res.string.action_save)) } },
         dismissButton = {
-            if (onDelete != null) TextButton(onClick = onDelete) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
-            else TextButton(onClick = onDismiss) { Text("Cancelar") }
+            if (onDelete != null) TextButton(onClick = onDelete) { Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            else TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
         },
     )
 }

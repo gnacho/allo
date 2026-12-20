@@ -19,6 +19,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(compose.components.resources)
             implementation(libs.material.icons.core)
             implementation(libs.kotlinx.coroutines.core)
         }
@@ -40,6 +41,16 @@ kotlin {
             }
         }
     }
+}
+
+// Every screen string lives in `composeResources/values*/strings.xml`. The
+// generated accessor is made public and given a stable package, so a string is
+// referred to as `Res.string.x` from any source set rather than through the
+// module-derived package the plugin would otherwise invent.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "dev.ocrm.app.resources"
+    generateResClass = always
 }
 
 android {

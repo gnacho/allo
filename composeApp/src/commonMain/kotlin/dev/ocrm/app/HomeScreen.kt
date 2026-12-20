@@ -23,9 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ocrm.app.resources.*
 import dev.ocrm.core.Feed
 import dev.ocrm.core.Kind
 import dev.ocrm.data.Ocrm
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 private const val STALE_DAYS = 60
 
@@ -65,16 +68,18 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     }
     if (data == null) return
     val now = ocrm.nowSeconds()
+    val thisPerson = stringResource(Res.string.home_this_person)
 
     LazyColumn(modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(20.dp, 24.dp, 20.dp, 8.dp)) {
-                Text("Inicio", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(Res.string.home_title), style = MaterialTheme.typography.headlineMedium)
+                val pendingCount = sync.pending.toInt()
                 val status = when {
-                    sync.running -> "Sincronizando…"
-                    sync.offline -> "Sin conexión · ${plural(sync.pending.toInt(), "cambio pendiente", "cambios pendientes")}"
-                    sync.pending > 0 -> plural(sync.pending.toInt(), "cambio pendiente", "cambios pendientes")
-                    sync.lastSyncAt != null -> "Sincronizado ${ago(sync.lastSyncAt!!, now)}"
+                    sync.running -> stringResource(Res.string.sync_syncing)
+                    sync.offline -> stringResource(Res.string.home_offline_changes, pluralStringResource(Res.plurals.changes_pending, pendingCount, pendingCount))
+                    sync.pending > 0 -> pluralStringResource(Res.plurals.changes_pending, pendingCount, pendingCount)
+                    sync.lastSyncAt != null -> stringResource(Res.string.home_synced, ago(sync.lastSyncAt!!, now))
                     else -> ""
                 }
                 if (status.isNotEmpty()) {
@@ -85,13 +90,13 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
         }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Kpi("Personas", data.people) { nav.tab(Screen.People) }
-                Kpi("Recordatorios · 30 días", data.reminders) { nav.tab(Screen.Reminders) }
-                Kpi("Tareas abiertas", data.tasks) {}
+                Kpi(stringResource(Res.string.home_people), data.people) { nav.tab(Screen.People) }
+                Kpi(stringResource(Res.string.home_reminders_30d), data.reminders) { nav.tab(Screen.Reminders) }
+                Kpi(stringResource(Res.string.home_open_tasks), data.tasks) {}
             }
         }
         if (data.favorites.isNotEmpty() || data.recents.isNotEmpty()) {
-            item { SectionTitle(if (data.favorites.isNotEmpty()) "Favoritos" else "Vistos recientemente") }
+            item { SectionTitle(if (data.favorites.isNotEmpty()) stringResource(Res.string.home_favorites) else stringResource(Res.string.home_recent)) }
             item {
                 val list = (data.favorites + data.recents).distinctBy { it.href }.take(10)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -105,15 +110,15 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             }
         }
         if (sync.crmAvailable != false) {
-            item { SectionTitle("Requiere atención") }
+            item { SectionTitle(stringResource(Res.string.home_attention)) }
             if (data.attention.isEmpty()) {
-                item { EmptyState("Todo al día", "No hay recordatorios ni tareas para esta semana.") }
+                item { EmptyState(stringResource(Res.string.home_all_clear), stringResource(Res.string.home_all_clear_hint)) }
             }
             items(data.attention) { a ->
                 val (uid, title, sub) = when (a) {
-                    is Feed.Attention.Reminder -> Triple(a.item.contact, a.item.data.string("label") ?: "Recordatorio", countdown(a.days))
-                    is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: "Tarea", "Tarea · ${countdown(a.days)}")
-                    is Feed.Attention.Stale -> Triple(a.person.uid, "Hace tiempo que no hablas con ${a.person.name.ifBlank { "esta persona" }}", "Último contacto hace ${a.days} días")
+                    is Feed.Attention.Reminder -> Triple(a.item.contact, a.item.data.string("label") ?: stringResource(Res.string.kind_reminder), countdown(a.days))
+                    is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: stringResource(Res.string.kind_task), stringResource(Res.string.home_task_due, countdown(a.days)))
+                    is Feed.Attention.Stale -> Triple(a.person.uid, stringResource(Res.string.home_stale_title, a.person.name.ifBlank { thisPerson }), stringResource(Res.string.home_last_contact, a.days))
                 }
                 val name = data.names[uid].orEmpty()
                 ListItem(
@@ -123,9 +128,9 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                     modifier = Modifier.clickable { data.hrefByUid[uid]?.let { nav.go(Screen.Contact(it)) } },
                 )
             }
-            item { SectionTitle("Tu cronología") }
+            item { SectionTitle(stringResource(Res.string.home_timeline)) }
             if (data.timeline.isEmpty()) {
-                item { EmptyState("Aún no hay nada", "Lo que registres en una ficha (llamadas, notas, regalos…) aparecerá aquí.") }
+                item { EmptyState(stringResource(Res.string.home_empty_title), stringResource(Res.string.home_empty_hint)) }
             }
             for ((year, entries) in data.timeline) {
                 item { Text("$year", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 20.dp, top = 8.dp)) }

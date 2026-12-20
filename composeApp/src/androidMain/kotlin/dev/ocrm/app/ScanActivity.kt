@@ -15,6 +15,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -22,7 +23,10 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import dev.ocrm.app.resources.*
 import java.util.concurrent.Executors
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /**
  * Scans the QR the web app shows, on the device (CameraX + ZXing, no Google
@@ -37,8 +41,10 @@ class ScanActivity : ComponentActivity() {
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) start() else {
-            Toast.makeText(this, "Sin cámara: pega el código a mano.", Toast.LENGTH_LONG).show()
-            finish()
+            lifecycleScope.launch {
+                Toast.makeText(this@ScanActivity, getString(Res.string.scan_no_camera), Toast.LENGTH_LONG).show()
+                finish()
+            }
         }
     }
 

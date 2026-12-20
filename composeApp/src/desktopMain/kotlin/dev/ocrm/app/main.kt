@@ -6,7 +6,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.ocrm.app.resources.*
 import dev.ocrm.data.DesktopPlatform
+import org.jetbrains.compose.resources.stringResource
 
 /** Phone-sized window for working on the screens without an emulator. */
 fun main() = application {
@@ -17,7 +19,7 @@ fun main() = application {
             override var lockEnabled = false
         }
     }
-    Window(onCloseRequest = ::exitApplication, title = "Contactos", state = rememberWindowState(size = DpSize(400.dp, 820.dp))) {
+    Window(onCloseRequest = ::exitApplication, title = stringResource(Res.string.app_title), state = rememberWindowState(size = DpSize(400.dp, 820.dp))) {
         App(ocrm, actions, nav)
     }
 }

@@ -27,9 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.ocrm.app.resources.*
 import dev.ocrm.core.CodeResult
 import dev.ocrm.data.Ocrm
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * First run: the person pastes or scans the code from the web app
@@ -40,7 +43,7 @@ import kotlinx.coroutines.launch
 fun ConnectScreen(ocrm: Ocrm, platform: PlatformActions, incomingCode: String?) {
     var code by remember { mutableStateOf(incomingCode.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<StringResource?>(null) }
     val scope = rememberCoroutineScope()
 
     fun submit() {
@@ -52,14 +55,14 @@ fun ConnectScreen(ocrm: Ocrm, platform: PlatformActions, incomingCode: String?) 
             error = when (r) {
                 Ocrm.ConnectResult.Ok -> null
                 is Ocrm.ConnectResult.BadCode -> when (r.reason) {
-                    CodeResult.Reason.NOT_A_CODE, CodeResult.Reason.UNREADABLE -> "Eso no es un código de conexión. Cópialo entero desde Ajustes en la web."
-                    CodeResult.Reason.UNSUPPORTED_VERSION -> "El código es de una versión más nueva. Actualiza la app."
-                    CodeResult.Reason.INCOMPLETE -> "Al código le falta información. Genera uno nuevo."
-                    CodeResult.Reason.INSECURE_SERVER -> "El servidor no usa https, así que la app no enviará el token."
+                    CodeResult.Reason.NOT_A_CODE, CodeResult.Reason.UNREADABLE -> Res.string.connect_error_not_a_code
+                    CodeResult.Reason.UNSUPPORTED_VERSION -> Res.string.connect_error_newer
+                    CodeResult.Reason.INCOMPLETE -> Res.string.connect_error_incomplete
+                    CodeResult.Reason.INSECURE_SERVER -> Res.string.connect_error_insecure
                 }
-                Ocrm.ConnectResult.Unauthorized -> "El servidor no acepta este token. Puede que esté revocado o caducado: genera uno nuevo."
-                Ocrm.ConnectResult.Unreachable -> "No se pudo contactar con el servidor. Revisa la conexión e inténtalo de nuevo."
-                Ocrm.ConnectResult.NoBooks -> "El código no incluye ninguna libreta de direcciones."
+                Ocrm.ConnectResult.Unauthorized -> Res.string.connect_error_unauthorized
+                Ocrm.ConnectResult.Unreachable -> Res.string.connect_error_unreachable
+                Ocrm.ConnectResult.NoBooks -> Res.string.connect_error_no_books
             }
         }
     }
@@ -73,22 +76,21 @@ fun ConnectScreen(ocrm: Ocrm, platform: PlatformActions, incomingCode: String?) 
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(48.dp))
-            Text("Conecta con tu OpenCloud", style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(Res.string.connect_title), style = MaterialTheme.typography.headlineMedium)
             Text(
-                "La app funciona sin conexión y se sincroniza con tus contactos de OpenCloud cuando hay red. " +
-                    "En la web, abre Contactos → Ajustes → Conectar la app móvil y escanea el código QR o pega el código.",
+                stringResource(Res.string.connect_intro),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (platform.canScan) {
                 Button(onClick = { platform.scan { code = it; submit() } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Escanear código QR")
+                    Text(stringResource(Res.string.connect_scan_qr))
                 }
             }
             OutlinedTextField(
                 value = code,
                 onValueChange = { code = it.trim() },
-                label = { Text("Código de conexión") },
+                label = { Text(stringResource(Res.string.connect_code_label)) },
                 placeholder = { Text("ocrm1:…") },
                 singleLine = true,
                 // It carries a credential: never shown in full on screen.
@@ -96,11 +98,11 @@ fun ConnectScreen(ocrm: Ocrm, platform: PlatformActions, incomingCode: String?) 
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(onClick = ::submit, enabled = !busy && code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Conectar")
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(Res.string.connect_action))
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             Text(
-                "El token solo da acceso a tus contactos y al CRM. Puedes revocarlo cuando quieras desde la web.",
+                stringResource(Res.string.connect_token_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
