@@ -71,6 +71,24 @@ interface PlatformActions {
     fun message(number: String) {}
     val canLock: Boolean get() = false
     var lockEnabled: Boolean
+
+    /** Whether this platform can put a reminder on the device at all. */
+    val canNotify: Boolean get() = false
+
+    /** Whether the system is currently letting it, which is a separate thing:
+     *  the app can be set to remind and still be silenced from outside. */
+    val notifyAllowed: Boolean get() = false
+    var notifyEnabled: Boolean
+        get() = false
+        set(_) {}
+
+    /** Hour of the day, 0-23, for the daily reminder. */
+    var notifyHour: Int
+        get() = 9
+        set(_) {}
+
+    /** Ask the system for permission, if it has not answered already. */
+    fun askNotify() {}
 }
 
 /**

@@ -172,6 +172,9 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     var moving by remember { mutableStateOf(false) }
     var skipped by remember { mutableStateOf<Int?>(null) }
     var lock by remember { mutableStateOf(platform.lockEnabled) }
+    var notify by remember { mutableStateOf(platform.notifyEnabled) }
+    var hour by remember { mutableStateOf(platform.notifyHour) }
+    var pickingHour by remember { mutableStateOf(false) }
     val now = ocrm.nowSeconds()
     val version by ocrm.version.collectAsState()
     // Recomputed whenever anything is written, so the offer to move disappears
@@ -240,6 +243,45 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     Text(stringResource(Res.string.sync_connect_account))
                 }
             }
+            // Reminders are a phone setting, not an account one: they are
+            // worked out from local rows and are just as useful with no server.
+            if (platform.canNotify) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.notify_setting)) },
+                    supportingContent = { Text(stringResource(Res.string.notify_setting_hint)) },
+                    trailingContent = {
+                        Switch(checked = notify, onCheckedChange = {
+                            notify = it
+                            platform.notifyEnabled = it
+                            // Asking here rather than on the first run only: the
+                            // person has just said they want this, which is the
+                            // one moment the system dialog makes sense.
+                            if (it && !platform.notifyAllowed) platform.askNotify()
+                        })
+                    },
+                )
+                if (notify) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.notify_hour)) },
+                        trailingContent = {
+                            TextButton(onClick = { pickingHour = true }) {
+                                Text(hour.toString().padStart(2, '0') + ":00")
+                            }
+                        },
+                    )
+                    // Said plainly, because the switch above being on while the
+                    // system is silencing the app is exactly the situation where
+                    // somebody concludes the app is broken.
+                    if (!platform.notifyAllowed) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(Res.string.notify_blocked)) },
+                            trailingContent = {
+                                TextButton(onClick = { platform.askNotify() }) { Text(stringResource(Res.string.notify_allow)) }
+                            },
+                        )
+                    }
+                }
+            }
             if (platform.canLock) {
                 ListItem(
                     headlineContent = { Text(stringResource(Res.string.sync_lock)) },
@@ -270,6 +312,32 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
             },
             confirmButton = { TextButton(onClick = { confirm = false; ocrm.disconnect() }) { Text(stringResource(Res.string.action_disconnect), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    if (pickingHour) {
+        // A plain list of hours rather than a clock dial: the choice is which
+        // hour, minutes would be false precision for a job the system is
+        // allowed to delay anyway.
+        AlertDialog(
+            onDismissRequest = { pickingHour = false },
+            title = { Text(stringResource(Res.string.notify_hour)) },
+            text = {
+                LazyColumn {
+                    items(24) { h ->
+                        ListItem(
+                            headlineContent = { Text(h.toString().padStart(2, '0') + ":00") },
+                            trailingContent = { if (h == hour) Text("✓", color = MaterialTheme.colorScheme.primary) },
+                            modifier = Modifier.clickable {
+                                hour = h
+                                platform.notifyHour = h
+                                pickingHour = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickingHour = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
     if (moving) {

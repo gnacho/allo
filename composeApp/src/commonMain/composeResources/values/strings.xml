@@ -325,4 +325,18 @@
     <string name="action_unlock">Unlock</string>
     <string name="unlock_title">Unlock Contacts</string>
     <string name="scan_no_camera">No camera: paste the code by hand.</string>
+
+    <!-- Daily notification (ReminderWorker.kt, OtherScreens.kt) -->
+    <string name="notify_channel_name">Reminders</string>
+    <string name="notify_channel_desc">What is due today, once a day.</string>
+    <string name="notify_action_done">Done</string>
+    <plurals name="notify_summary">
+        <item quantity="one">1 thing due</item>
+        <item quantity="other">%1$d things due</item>
+    </plurals>
+    <string name="notify_setting">Remind me on this phone</string>
+    <string name="notify_setting_hint">Once a day, with what is due today or late.</string>
+    <string name="notify_hour">Time of the reminder</string>
+    <string name="notify_blocked">Notifications are switched off for this app in the system settings.</string>
+    <string name="notify_allow">Allow notifications</string>
 </resources>

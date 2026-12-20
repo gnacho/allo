@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Asked for at runtime on Android 13 and later; granted on install below
+         that, which is why the app still has to check rather than assume. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -31,5 +34,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".ScanActivity" android:exported="false" />
+        <!-- The "Done" button on a notification. Not exported: only this app's
+             own notifications are allowed to finish somebody's reminders. -->
+        <receiver android:name=".DoneReceiver" android:exported="false" />
     </application>
 </manifest>
