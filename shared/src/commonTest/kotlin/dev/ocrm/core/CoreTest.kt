@@ -304,3 +304,38 @@ class BookChoiceTest {
         )
     }
 }
+
+/**
+ * Where a connection code goes, which depends on what the app is already
+ * doing. The middle case is the one that used to go nowhere: a phone in use
+ * without an account read the link and then dropped it on the floor.
+ */
+class IncomingCodeTest {
+    private val code = "ocrm1:eyJ2IjoxfQ"
+
+    @Test
+    fun `a code on a phone with no way in yet opens pairing`() {
+        assertEquals(CodeAction.PAIR, ConnectionCode.action(code, connected = false, standalone = false))
+    }
+
+    @Test
+    fun `a code on a phone used without an account opens pairing from inside`() {
+        // This is the case the link exists for: somebody who has been using
+        // the app alone and now has an account.
+        assertEquals(CodeAction.PAIR_FROM_INSIDE, ConnectionCode.action(code, connected = false, standalone = true))
+    }
+
+    @Test
+    fun `a code cannot swap the account of a connected phone`() {
+        // A link is something anyone can send. Disconnecting is a decision
+        // taken in the app, by hand.
+        assertEquals(CodeAction.IGNORE, ConnectionCode.action(code, connected = true, standalone = false))
+        assertEquals(CodeAction.IGNORE, ConnectionCode.action(code, connected = true, standalone = true))
+    }
+
+    @Test
+    fun `no code is nothing to do`() {
+        assertEquals(CodeAction.IGNORE, ConnectionCode.action(null, connected = false, standalone = true))
+        assertEquals(CodeAction.IGNORE, ConnectionCode.action("  ", connected = false, standalone = true))
+    }
+}

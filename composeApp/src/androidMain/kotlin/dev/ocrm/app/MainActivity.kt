@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import dev.ocrm.app.resources.*
+import dev.ocrm.core.ConnectionCode
 import dev.ocrm.data.AndroidPlatform
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
@@ -142,14 +143,13 @@ class MainActivity : FragmentActivity() {
         if (i?.getStringExtra(Notifications.EXTRA_SCREEN) == Notifications.SCREEN_REMINDERS) nav.go(Screen.Reminders)
     }
 
-    /** An `ocrm1:` code opened from a link. Only honoured when not connected:
-     *  a link must not be able to swap the account of a configured app. */
-    private fun codeFrom(i: Intent?): String? {
-        val data = i?.data?.toString() ?: return null
-        if (!data.startsWith("ocrm1:")) return null
-        val ocrm = AndroidPlatform.ocrm(this, BuildConfig.ALLOW_HTTP)
-        return if (ocrm.connection.value == null) data else null
-    }
+    /** An `ocrm1:` code opened from a link. What happens to it is decided in
+     *  one place, `ConnectionCode.action`, which knows whether the app is
+     *  connected already - a link must not be able to swap the account of a
+     *  configured app, and that rule is easier to trust when it is written
+     *  once and tested, rather than half here and half in the screen. */
+    private fun codeFrom(i: Intent?): String? =
+        i?.data?.toString()?.takeIf { it.startsWith(ConnectionCode.PREFIX) }
 
     private fun unlock() {
         lifecycleScope.launch {
