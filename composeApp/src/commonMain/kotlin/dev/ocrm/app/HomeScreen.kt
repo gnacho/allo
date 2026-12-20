@@ -56,7 +56,7 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
         val today = ocrm.today()
         HomeData(
             people = contacts.size,
-            reminders = items.count { it.kind == Kind.REMINDER && Feed.nextAt(it)?.let { d -> d.toEpochDay() - today.toEpochDay() <= 30 } == true },
+            reminders = items.count { Feed.upcomingAt(it, today)?.let { d -> d.toEpochDay() - today.toEpochDay() <= 30 } == true },
             tasks = items.count { it.kind == Kind.TASK && it.data.long("completed_at") == null },
             attention = Feed.attention(items, people, today, ocrm.nowSeconds(), STALE_DAYS),
             timeline = Feed.timeline(items).map { (y, e) -> y to e.take(20) }.take(3),
@@ -91,7 +91,7 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Kpi(stringResource(Res.string.home_people), data.people) { nav.tab(Screen.People) }
-                Kpi(stringResource(Res.string.home_reminders_30d), data.reminders) { nav.tab(Screen.Reminders) }
+                Kpi(stringResource(Res.string.home_upcoming_30d), data.reminders) { nav.tab(Screen.Upcoming) }
                 Kpi(stringResource(Res.string.home_open_tasks), data.tasks) {}
             }
         }
@@ -116,7 +116,12 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             }
             items(data.attention) { a ->
                 val (uid, title, sub) = when (a) {
-                    is Feed.Attention.Reminder -> Triple(a.item.contact, a.item.data.string("label") ?: stringResource(Res.string.kind_reminder), countdown(a.days))
+                    is Feed.Attention.Reminder -> Triple(
+                        a.item.contact,
+                        a.item.data.string("label")
+                            ?: stringResource(if (a.item.kind == Kind.DATE) Res.string.kind_date else Res.string.kind_reminder),
+                        countdown(a.days),
+                    )
                     is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: stringResource(Res.string.kind_task), stringResource(Res.string.home_task_due, countdown(a.days)))
                     is Feed.Attention.Stale -> Triple(a.person.uid, stringResource(Res.string.home_stale_title, a.person.name.ifBlank { thisPerson }), stringResource(Res.string.home_last_contact, a.days))
                 }

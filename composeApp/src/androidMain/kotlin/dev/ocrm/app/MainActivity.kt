@@ -140,7 +140,7 @@ class MainActivity : FragmentActivity() {
 
     /** A notification was tapped: show the list it was talking about. */
     private fun openScreen(i: Intent?) {
-        if (i?.getStringExtra(Notifications.EXTRA_SCREEN) == Notifications.SCREEN_REMINDERS) nav.go(Screen.Reminders)
+        if (i?.getStringExtra(Notifications.EXTRA_SCREEN) == Notifications.SCREEN_REMINDERS) nav.go(Screen.Upcoming)
     }
 
     /** An `ocrm1:` code opened from a link. What happens to it is decided in

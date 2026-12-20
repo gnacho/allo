@@ -5,7 +5,7 @@
     <!-- Pestañas (App.kt) -->
     <string name="tab_home">Inicio</string>
     <string name="tab_contacts">Contactos</string>
-    <string name="tab_reminders">Recordatorios</string>
+    <string name="tab_upcoming">Qué viene</string>
     <string name="tab_more">Más</string>
 
     <!-- Tipos (Labels.kt) -->
@@ -151,13 +151,13 @@
     <string name="home_offline_changes">Sin conexión · %1$s</string>
     <string name="home_synced">Sincronizado %1$s</string>
     <string name="home_people">Personas</string>
-    <string name="home_reminders_30d">Recordatorios · 30 días</string>
+    <string name="home_upcoming_30d">Qué viene · 30 días</string>
     <string name="home_open_tasks">Tareas pendientes</string>
     <string name="home_favorites">Favoritos</string>
     <string name="home_recent">Vistos recientemente</string>
     <string name="home_attention">Requiere atención</string>
     <string name="home_all_clear">Todo al día</string>
-    <string name="home_all_clear_hint">No hay recordatorios ni tareas para esta semana.</string>
+    <string name="home_all_clear_hint">Esta semana no viene nada.</string>
     <string name="home_task_due">Tarea · %1$s</string>
     <string name="home_stale_title">Hace tiempo que no hablas con %1$s</string>
     <string name="home_this_person">esta persona</string>
@@ -236,9 +236,9 @@
     <string name="item_unsynced">sin sincronizar</string>
 
     <!-- Recordatorios (OtherScreens.kt) -->
-    <string name="reminders_title">Recordatorios</string>
-    <string name="reminders_empty">No hay recordatorios</string>
-    <string name="reminders_empty_hint">Créalos desde la ficha de una persona: cumpleaños, llamar cada mes…</string>
+    <string name="upcoming_title">Qué viene</string>
+    <string name="upcoming_empty">No viene nada</string>
+    <string name="upcoming_empty_hint">Aquí salen los cumpleaños y los recordatorios. Se añaden desde la ficha de una persona.</string>
     <string name="bucket_overdue">Atrasados</string>
     <string name="bucket_this_week">Esta semana</string>
     <string name="bucket_this_month">Este mes</string>

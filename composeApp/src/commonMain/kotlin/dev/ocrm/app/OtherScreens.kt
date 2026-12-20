@@ -54,30 +54,45 @@ private fun bucketLabel(b: Reminders.Bucket): String = stringResource(when (b) {
     Reminders.Bucket.DONE -> Res.string.bucket_done
 })
 
-/** Every reminder of the book, by when it is due. Marking one done works
- *  offline: it moves to its next date at once. */
+/** Everything the book has coming - reminders and the anniversaries of
+ *  important dates - by when it falls. Marking a reminder done works offline:
+ *  it moves to its next date at once. A date has nothing to mark: it is a fact
+ *  about somebody, and it comes round again next year regardless. */
 @Composable
-fun RemindersScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
+fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
     val book by ocrm.book.collectAsState()
     val data = load(ocrm, book, initial = null) {
         val contacts = ocrm.contactList()
-        Triple(Feed.reminders(ocrm.itemsOfKind(Kind.REMINDER), ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
+        val items = Feed.UPCOMING_KINDS.flatMap { ocrm.itemsOfKind(it) }
+        Triple(Feed.reminders(items, ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
     } ?: return
     val (groups, names, hrefs) = data
     val today = ocrm.today()
     val doneLabel = stringResource(Res.string.action_done)
     LazyColumn(modifier.fillMaxSize()) {
-        item { Text(stringResource(Res.string.reminders_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(20.dp, 24.dp, 20.dp, 0.dp)) }
-        if (groups.isEmpty()) item { EmptyState(stringResource(Res.string.reminders_empty), stringResource(Res.string.reminders_empty_hint)) }
+        item { Text(stringResource(Res.string.upcoming_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(20.dp, 24.dp, 20.dp, 0.dp)) }
+        if (groups.isEmpty()) item { EmptyState(stringResource(Res.string.upcoming_empty), stringResource(Res.string.upcoming_empty_hint)) }
         for ((bucket, list) in groups) {
             item { SectionTitle(bucketLabel(bucket)) }
             items(list, key = { it.item.localId }) { r ->
                 val name = names[r.item.contact].orEmpty()
+                val isDate = r.item.kind == Kind.DATE
+                // What the row is: how often a reminder repeats, or what sort
+                // of date an anniversary is. A date says "Birthday" rather
+                // than "every year", which is true of all of them and so says
+                // nothing.
+                val what = if (isDate) dateKindLabel(r.item.data.string("kind"))
+                else frequencyLabel(r.item.data.string("frequency"), r.item.data.long("recur_every"))
                 ListItem(
                     headlineContent = { Text(r.item.data.string("label").orEmpty()) },
-                    supportingContent = { Text(listOf(name, "${shortDate(r.date, today)} · ${countdown(r.days)}", frequencyLabel(r.item.data.string("frequency"), r.item.data.long("recur_every"))).filter { it.isNotEmpty() }.joinToString(" · ")) },
+                    supportingContent = { Text(listOf(name, "${shortDate(r.date, today)} · ${countdown(r.days)}", what).filter { it.isNotEmpty() }.joinToString(" · ")) },
                     leadingContent = { Avatar(name.ifEmpty { "?" }, r.item.contact ?: "?") },
-                    trailingContent = { TextButton(onClick = { ocrm.dismiss(r.item.localId); notify(doneLabel) }) { Text(doneLabel) } },
+                    // A date has nothing to mark done: it is not something
+                    // somebody asked to be reminded of, and dismissing it
+                    // would have to mean hiding a birthday.
+                    trailingContent = if (isDate) null else {
+                        { TextButton(onClick = { ocrm.dismiss(r.item.localId); notify(doneLabel) }) { Text(doneLabel) } }
+                    },
                     modifier = Modifier.clickable { hrefs[r.item.contact]?.let { nav.go(Screen.Contact(it)) } },
                 )
             }

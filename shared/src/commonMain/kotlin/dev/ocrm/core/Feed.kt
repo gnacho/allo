@@ -73,11 +73,39 @@ object Feed {
         else -> null
     }
 
+    /** The kinds that are something coming up rather than something that happened. */
+    val UPCOMING_KINDS = setOf(Kind.REMINDER, Kind.DATE)
+
+    /**
+     * When a row is next expected, or null if it is not that sort of row.
+     *
+     * A reminder carries its own `next_at`, computed by whoever wrote it. An
+     * important date carries a day of the year, so its next occurrence is
+     * worked out here with the same yearly recurrence the server uses - which
+     * is why 29 February lands on the 28th in ordinary years rather than being
+     * skipped.
+     *
+     * One function because the home screen, the upcoming list and the daily
+     * notification all have to agree about what is coming: they used not to,
+     * and a birthday two days away read as "all caught up" on the one screen
+     * whose job is to say what is coming.
+     */
+    fun upcomingAt(i: Item, today: CivilDate): CivilDate? = when (i.kind) {
+        Kind.REMINDER -> nextAt(i)
+        Kind.DATE -> {
+            val month = i.data.long("month")?.toInt()
+            val day = i.data.long("day")?.toInt()
+            if (month == null || day == null) null
+            else Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, null, month, day, today)
+        }
+        else -> null
+    }
+
     fun reminders(items: List<Item>, today: CivilDate): List<Pair<Reminders.Bucket, List<Attention.Reminder>>> {
-        val dated = items.filter { it.kind == Kind.REMINDER }.mapNotNull { r ->
-            val d = nextAt(r) ?: return@mapNotNull null
+        val dated = items.mapNotNull { r ->
+            val d = upcomingAt(r, today) ?: return@mapNotNull null
             Attention.Reminder(r, d, d.toEpochDay() - today.toEpochDay())
-        }.sortedBy { it.days }
+        }.sortedWith(compareBy({ it.days }, { it.item.localId }))
         return Reminders.Bucket.entries.filter { it != Reminders.Bucket.DONE }
             .map { b -> b to dated.filter { Reminders.bucket(it.date, today) == b } }
             .filter { it.second.isNotEmpty() }
@@ -97,8 +125,8 @@ object Feed {
 
     fun attention(items: List<Item>, people: List<Person>, today: CivilDate, nowSeconds: Long, staleDays: Int, staleLimit: Int = 5): List<Attention> {
         val out = mutableListOf<Attention>()
-        for (r in items.filter { it.kind == Kind.REMINDER }) {
-            val d = nextAt(r) ?: continue
+        for (r in items.filter { it.kind in UPCOMING_KINDS }) {
+            val d = upcomingAt(r, today) ?: continue
             val days = d.toEpochDay() - today.toEpochDay()
             if (days <= 7) out += Attention.Reminder(r, d, days)
         }

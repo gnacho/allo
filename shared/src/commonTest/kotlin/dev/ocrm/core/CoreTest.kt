@@ -326,6 +326,34 @@ class FeedTest {
     }
 
     @Test
+    fun aBirthdayInThreeDaysIsSomethingComingUp() {
+        // The bug this pins: Ada's birthday on the 22nd, three days away, and
+        // the home screen said "all caught up" because only reminders counted.
+        // The daily notification knew about it all along, so the app disagreed
+        // with itself about what was coming.
+        val birthday = item(Kind.DATE, "a", "label" to "Cumple Ada", "kind" to "birthday", "year" to 1990, "month" to 12, "day" to 22)
+        val note = item(Kind.NOTE, "a", "created_at" to day(today))
+
+        assertEquals(CivilDate(2026, 12, 22), Feed.upcomingAt(birthday, today))
+        assertNull(Feed.upcomingAt(note, today))
+
+        val a = Feed.attention(listOf(birthday, note), emptyList(), today, now, staleDays = 60)
+        assertEquals(1, a.size)
+        assertEquals(3L, (a[0] as Feed.Attention.Reminder).days)
+
+        assertEquals(listOf(Reminders.Bucket.THIS_WEEK), Feed.reminders(listOf(birthday), today).map { it.first })
+
+        // A date with no day is not a date yet, and the yearly recurrence is
+        // the server's, so 29 February falls on the 28th in a common year
+        // rather than disappearing for three years out of four.
+        assertNull(Feed.upcomingAt(item(Kind.DATE, "a", "month" to 12), today))
+        assertEquals(
+            CivilDate(2027, 2, 28),
+            Feed.upcomingAt(item(Kind.DATE, "a", "month" to 2, "day" to 29), today),
+        )
+    }
+
+    @Test
     fun remindersAreBucketedAndTimelineGroupedByYear() {
         val items = listOf(
             item(Kind.REMINDER, "a", "next_at" to day(today.plusDays(40))),

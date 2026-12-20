@@ -67,6 +67,19 @@ val FREQUENCIES: List<Pair<String, StringResource>> = listOf(
     "yearly" to Res.string.frequency_yearly,
 )
 
+/**
+ * What an important date is, as the form offers it. The same four as
+ * `ItemForm` and `ReminderWorker`; unknown wire values read as a birthday,
+ * which is what the server defaults to and the overwhelming majority of them.
+ */
+@Composable
+fun dateKindLabel(slug: String?): String = when (slug) {
+    "anniversary" -> stringResource(Res.string.date_kind_anniversary)
+    "deceased" -> stringResource(Res.string.date_kind_deceased)
+    "custom" -> stringResource(Res.string.date_kind_other)
+    else -> stringResource(Res.string.date_kind_birthday)
+}
+
 @Composable
 fun frequencyLabel(slug: String?, every: Long?): String {
     val n = (every ?: 1).toInt()
