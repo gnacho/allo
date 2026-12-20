@@ -1,5 +1,6 @@
 package club.cloudless.allo.data
 
+import club.cloudless.allo.core.Calls
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.CodeResult
 import club.cloudless.allo.core.Connection
@@ -443,6 +444,19 @@ class Ocrm(
      * the same book once per contact turned a hundred cards into ten thousand
      * parses.
      */
+    /**
+     * Every card reduced to its phone numbers, for deciding whose call this
+     * is. Read in one go for the same reason as [knownForImport]: matching is
+     * by number, so every card has to be parsed anyway, and a call lasts about
+     * as long as it takes to get this wrong.
+     */
+    fun cardsForCalls(): List<Calls.Card> =
+        q.visibleContacts(_book.value).executeAsList().mapNotNull { row ->
+            val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
+            val numbers = card.all("TEL").map { it.value }.filter { it.isNotBlank() }
+            if (numbers.isEmpty()) null else Calls.Card(row.uid, numbers)
+        }
+
     fun knownForImport(): List<Import.Known> =
         q.visibleContacts(_book.value).executeAsList().mapNotNull { row ->
             val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null

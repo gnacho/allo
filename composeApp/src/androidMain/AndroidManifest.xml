@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Only for the importer, only read, and only when it is started. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Both asked for when the call briefing is switched on, never at install.
+         READ_CALL_LOG is not only for reading the log afterwards: since Android
+         9 it is what the number in the ringing broadcast is gated on. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- Asked for at runtime on Android 13 and later; granted on install below
          that, which is why the app still has to check rather than assume. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -42,5 +47,13 @@
              own notifications are allowed to finish somebody's reminders. -->
         <receiver android:name=".DoneReceiver" android:exported="false" />
         <receiver android:name=".SnoozeReceiver" android:exported="false" />
+        <receiver android:name=".RecordCallReceiver" android:exported="false" />
+        <!-- Exported because the sender is the system. It does nothing at all
+             unless the feature was switched on and both permissions given. -->
+        <receiver android:name=".CallReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

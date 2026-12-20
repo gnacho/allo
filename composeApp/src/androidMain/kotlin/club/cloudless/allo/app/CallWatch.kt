@@ -1,0 +1,256 @@
+package club.cloudless.allo.app
+
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.CallLog
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Calls
+import club.cloudless.allo.core.Kind
+import club.cloudless.allo.data.AndroidPlatform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.getString
+
+/**
+ * The part of this app that only a phone can do: knowing who is ringing.
+ *
+ * Two moments, both of them a notification and nothing more. An overlay over
+ * the incoming call screen would need a permission that is hard to justify and
+ * easy to abuse, and a full screen of this app on top of a ringing phone is
+ * not what somebody wants while they are deciding whether to answer.
+ *
+ * - **While it rings**: who it is according to the cards here, when you last
+ *   spoke, and whether anything about them is due. That is the briefing.
+ * - **After it ends**: an offer to write the call down, which is one tap
+ *   instead of a form filled in from memory later - the moment at which
+ *   somebody stops bothering.
+ *
+ * Nothing happens for a number that is not already somebody's, and nothing is
+ * stored until it is tapped. The decisions are all in `core/Calls.kt`, which
+ * is where they are tested.
+ */
+object CallWatch {
+    const val CHANNEL = "calls"
+
+    /** Fixed, because there is only ever one call to talk about at a time. */
+    const val BRIEF_ID = 2
+    const val RECORD_ID = 3
+
+    const val EXTRA_NUMBER = "club.cloudless.allo.app.NUMBER"
+    const val EXTRA_AT = "club.cloudless.allo.app.AT"
+    const val EXTRA_SECONDS = "club.cloudless.allo.app.SECONDS"
+    const val EXTRA_UID = "club.cloudless.allo.app.UID"
+
+    fun allowed(context: Context): Boolean = PERMISSIONS.all {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * `READ_CALL_LOG` is not only for reading the log afterwards: since
+     * Android 9 it is what the number in the ringing broadcast is gated on, so
+     * without it the briefing would know a call is happening and not who from.
+     */
+    val PERMISSIONS = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)
+
+    /** The last call the log holds, or null while it has not been written yet. */
+    fun lastCall(context: Context): Calls.Call? {
+        if (!allowed(context)) return null
+        val cursor = runCatching {
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DURATION, CallLog.Calls.DATE),
+                // No LIMIT: the call log rejects one in the sort order with
+                // "Invalid token LIMIT", because the provider parses it
+                // strictly. Measured, not guessed - it is a silent null
+                // otherwise. Only the first row is read regardless.
+                null, null, "${CallLog.Calls.DATE} DESC",
+            )
+        }.getOrNull() ?: return null
+        return cursor.use {
+            if (!it.moveToFirst()) return@use null
+            Calls.Call(
+                number = it.getString(0).orEmpty(),
+                direction = when (it.getInt(1)) {
+                    CallLog.Calls.OUTGOING_TYPE -> Calls.Direction.OUTGOING
+                    CallLog.Calls.INCOMING_TYPE -> Calls.Direction.INCOMING
+                    else -> Calls.Direction.MISSED
+                },
+                seconds = it.getLong(2),
+                // The log is in milliseconds and everything here is in seconds.
+                at = it.getLong(3) / 1000,
+            )
+        }
+    }
+}
+
+/**
+ * The system saying the phone changed state. Registered in the manifest rather
+ * than while the app is open, because the app being open is exactly when this
+ * is not needed.
+ */
+class CallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != "android.intent.action.PHONE_STATE") return
+        val app = context.applicationContext
+        // Switched off, or never allowed: the receiver stays declared and does
+        // nothing, which is cheaper than an app that asks at install time.
+        if (!Settings(app).callsEnabled || !CallWatch.allowed(app)) return
+        val state = intent.getStringExtra("state")
+        val number = intent.getStringExtra("incoming_number").orEmpty()
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                when (state) {
+                    "RINGING" -> brief(app, number)
+                    "IDLE" -> {
+                        NotificationManagerCompat.from(app).cancel(CallWatch.BRIEF_ID)
+                        offerToRecord(app)
+                    }
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    /** Who is this, and what do I already know about them. */
+    private suspend fun brief(context: Context, number: String) {
+        val ocrm = AndroidPlatform.ocrm(context, BuildConfig.ALLOW_HTTP)
+        val uid = Calls.match(number, ocrm.cardsForCalls()) ?: return
+        val brief = Calls.brief(ocrm.itemsOf(uid), ocrm.today())
+        // Nothing to say is a reason to say nothing: a notification reading
+        // only the name is noise on top of a screen already showing the name.
+        if (brief.empty) return
+        val lines = listOfNotNull(
+            brief.daysSinceLast?.let { days ->
+                if (days <= 0) {
+                    getString(Res.string.call_brief_today)
+                } else {
+                    getPluralString(Res.plurals.date_days_ago, days.toInt(), days.toInt())
+                }
+            },
+            brief.lastSummary,
+            brief.due.takeIf { it > 0 }?.let { getPluralString(Res.plurals.notify_summary, it, it) },
+        )
+        Notifications.channel(
+            context,
+            getString(Res.string.calls_channel_name),
+            getString(Res.string.calls_channel_desc),
+            CallWatch.CHANNEL,
+            urgent = true,
+        )
+        Notifications.plain(
+            context, CallWatch.BRIEF_ID, CallWatch.CHANNEL,
+            title = ocrm.nameAnywhere(uid),
+            text = lines.joinToString(" · "),
+        )
+    }
+
+    /** It is over: offer to write down what just happened. */
+    private suspend fun offerToRecord(context: Context) {
+        // The log is written around the same time this broadcast arrives, not
+        // before it, so the first read usually finds the call before last.
+        // Measured on a device: the row appears within a second.
+        val before = Settings(context).lastCallAt
+        var call: Calls.Call? = null
+        // Eight tries rather than `repeat`, which cannot be broken out of: the
+        // first version kept polling after it had an answer, which worked and
+        // was still wrong.
+        var tries = 0
+        while (call == null && tries < 8) {
+            call = CallWatch.lastCall(context)?.takeIf { it.at > before }
+            if (call == null) delay(500)
+            tries++
+        }
+        val fresh = call ?: return
+        Settings(context).lastCallAt = fresh.at
+        if (!Calls.worthRecording(fresh)) return
+        val ocrm = AndroidPlatform.ocrm(context, BuildConfig.ALLOW_HTTP)
+        val uid = Calls.match(fresh.number, ocrm.cardsForCalls()) ?: return
+        Notifications.channel(
+            context,
+            getString(Res.string.calls_channel_name),
+            getString(Res.string.calls_channel_desc),
+            CallWatch.CHANNEL,
+            urgent = true,
+        )
+        Notifications.offer(
+            context,
+            id = CallWatch.RECORD_ID,
+            channel = CallWatch.CHANNEL,
+            title = getString(Res.string.call_record_title),
+            text = listOf(
+                ocrm.nameAnywhere(uid),
+                howLong(fresh.seconds),
+            ).joinToString(" · "),
+            action = getString(Res.string.call_record_action),
+            intent = Intent(context, RecordCallReceiver::class.java)
+                .putExtra(CallWatch.EXTRA_UID, uid)
+                .putExtra(CallWatch.EXTRA_NUMBER, fresh.number)
+                .putExtra(CallWatch.EXTRA_AT, fresh.at)
+                .putExtra(CallWatch.EXTRA_SECONDS, fresh.seconds)
+                .putExtra(Notifications.EXTRA_KIND, if (fresh.direction == Calls.Direction.INCOMING) "in" else "out"),
+        )
+    }
+}
+
+/**
+ * The tap. Writes the interaction the ordinary way - the same call the form
+ * makes, queued for the ordinary sync - so it works offline and with no
+ * account, and so there is only one way into the database.
+ */
+class RecordCallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val uid = intent.getStringExtra(CallWatch.EXTRA_UID) ?: return
+        val app = context.applicationContext
+        NotificationManagerCompat.from(app).cancel(CallWatch.RECORD_ID)
+        val call = Calls.Call(
+            number = intent.getStringExtra(CallWatch.EXTRA_NUMBER).orEmpty(),
+            direction = if (intent.getStringExtra(Notifications.EXTRA_KIND) == "in") {
+                Calls.Direction.INCOMING
+            } else {
+                Calls.Direction.OUTGOING
+            },
+            seconds = intent.getLongExtra(CallWatch.EXTRA_SECONDS, 0),
+            at = intent.getLongExtra(CallWatch.EXTRA_AT, 0),
+        )
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val summary = getString(
+                    if (call.direction == Calls.Direction.INCOMING) {
+                        Res.string.call_summary_in
+                    } else {
+                        Res.string.call_summary_out
+                    },
+                )
+                AndroidPlatform.ocrm(app, BuildConfig.ALLOW_HTTP).add(
+                    Kind.ACTIVITY, uid,
+                    Calls.record(call, summary, howLong(call.seconds)),
+                )
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+/**
+ * How long the call was, in the unit somebody would use for it. Eight seconds
+ * rounded up to "1 minute" is a small lie, and the one being written into a
+ * record of a conversation with a person.
+ */
+private suspend fun howLong(seconds: Long): String =
+    if (seconds < 60) {
+        getPluralString(Res.plurals.call_seconds, seconds.toInt(), seconds.toInt())
+    } else {
+        ((seconds + 30) / 60).toInt().let { getPluralString(Res.plurals.call_minutes, it, it) }
+    }

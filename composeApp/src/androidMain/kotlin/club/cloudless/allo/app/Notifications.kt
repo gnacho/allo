@@ -31,19 +31,65 @@ object Notifications {
     const val EXTRA_SCREEN = "club.cloudless.allo.app.SCREEN"
     const val SCREEN_REMINDERS = "reminders"
 
+    /** Ids that mean something, and so cannot be handed to a row by accident. */
+    private val RESERVED = setOf(SUMMARY_ID, CallWatch.BRIEF_ID, CallWatch.RECORD_ID)
+
     /** Stable per row, so re-announcing replaces instead of piling up. */
-    fun idOf(localId: String): Int = localId.hashCode().let { if (it == SUMMARY_ID) it + 1 else it }
+    fun idOf(localId: String): Int = localId.hashCode().let { if (it in RESERVED) it + RESERVED.size else it }
 
     /** Whether anything posted would actually be seen. */
     fun allowed(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    fun channel(context: Context, name: String, description: String) {
+    /**
+     * @param urgent for things that are only any use while they are happening:
+     *   a briefing about whoever is ringing right now is worth a banner, a
+     *   reminder about next Tuesday is not.
+     */
+    fun channel(context: Context, name: String, description: String, id: String = CHANNEL, urgent: Boolean = false) {
+        val importance =
+            if (urgent) NotificationManagerCompat.IMPORTANCE_HIGH else NotificationManagerCompat.IMPORTANCE_DEFAULT
         NotificationManagerCompat.from(context).createNotificationChannel(
-            NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            NotificationChannelCompat.Builder(id, importance)
                 .setName(name)
                 .setDescription(description)
                 .build(),
         )
+    }
+
+    /** Something to read, with nothing to do about it. */
+    fun plain(context: Context, id: Int, channel: String, title: String, text: String) {
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context, id,
+                    Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
+    }
+
+    /** Something with one thing to do about it, which [intent] does. */
+    fun offer(context: Context, id: Int, channel: String, title: String, text: String, action: String, intent: Intent) {
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .addAction(
+                R.drawable.ic_notification, action,
+                PendingIntent.getBroadcast(
+                    context, id, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
     }
 
     /**

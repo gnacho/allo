@@ -210,6 +210,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     var skipped by remember { mutableStateOf<Int?>(null) }
     var lock by remember { mutableStateOf(platform.lockEnabled) }
     var notify by remember { mutableStateOf(platform.notifyEnabled) }
+    var calls by remember { mutableStateOf(platform.callsEnabled) }
     var hour by remember { mutableStateOf(platform.notifyHour) }
     var pickingHour by remember { mutableStateOf(false) }
     val now = ocrm.nowSeconds()
@@ -280,6 +281,21 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 Button(onClick = { nav.go(Screen.Connect()) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(Res.string.sync_connect_account))
                 }
+            }
+            // Who is ringing: a phone setting too, and the one feature here
+            // that is about the phone being a phone.
+            if (platform.canWatchCalls) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.calls_setting)) },
+                    supportingContent = { Text(stringResource(Res.string.calls_setting_hint)) },
+                    trailingContent = {
+                        Switch(checked = calls, onCheckedChange = {
+                            calls = it
+                            platform.callsEnabled = it
+                            if (it && !platform.callsAllowed) platform.askCalls()
+                        })
+                    },
+                )
             }
             // Reminders are a phone setting, not an account one: they are
             // worked out from local rows and are just as useful with no server.

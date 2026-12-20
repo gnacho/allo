@@ -85,6 +85,24 @@ class MainActivity : FragmentActivity() {
 
         override fun askNotify() = requestNotifications()
 
+        // A call is the one thing this app can know about without being
+        // opened, so it is also the one thing it has to be told to watch.
+        override val canWatchCalls = true
+        override val callsAllowed: Boolean
+            get() = CallWatch.allowed(this@MainActivity)
+        override var callsEnabled: Boolean
+            get() = settings.callsEnabled
+            set(v) {
+                settings.callsEnabled = v
+                // Switching it on must not offer to write down whatever call
+                // happened before it was switched on.
+                if (v) settings.lastCallAt = System.currentTimeMillis() / 1000
+            }
+
+        override fun askCalls() {
+            callPermissions.launch(CallWatch.PERMISSIONS)
+        }
+
         override val canImportContacts = true
 
         override fun readSystemContacts(onResult: (List<Import.Person>?) -> Unit) {
@@ -98,6 +116,10 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    /** Both at once: without the second the briefing would know a call is
+     *  happening and not who from, which is worse than not asking. */
+    private val callPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     private var pendingContacts: ((List<Import.Person>?) -> Unit)? = null
 
