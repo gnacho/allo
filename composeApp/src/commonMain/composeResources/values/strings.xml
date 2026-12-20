@@ -113,17 +113,17 @@
 
     <!-- Connect (ConnectScreen.kt) -->
     <string name="connect_title">Connect to your OpenCloud</string>
-    <string name="connect_intro">The app works offline and syncs with your OpenCloud contacts when there\'s a network. On the web, open Contacts → Settings → Connect the mobile app and scan the QR code or paste the code.</string>
+    <string name="connect_intro">The app works offline and syncs with your OpenCloud contacts when there's a network. On the web, open Contacts → Settings → Connect the mobile app and scan the QR code or paste the code.</string>
     <string name="connect_scan_qr">Scan QR code</string>
     <string name="connect_code_label">Connection code</string>
     <string name="connect_action">Connect</string>
-    <string name="connect_error_not_a_code">That\'s not a connection code. Copy it in full from Settings on the web.</string>
+    <string name="connect_error_not_a_code">That's not a connection code. Copy it in full from Settings on the web.</string>
     <string name="connect_error_newer">The code is from a newer version. Update the app.</string>
     <string name="connect_error_incomplete">The code is missing information. Generate a new one.</string>
-    <string name="connect_error_insecure">The server doesn\'t use https, so the app won\'t send the token.</string>
-    <string name="connect_error_unauthorized">The server doesn\'t accept this token. It may be revoked or expired: generate a new one.</string>
-    <string name="connect_error_unreachable">Couldn\'t reach the server. Check your connection and try again.</string>
-    <string name="connect_error_no_books">The code doesn\'t include any address book.</string>
+    <string name="connect_error_insecure">The server doesn't use https, so the app won't send the token.</string>
+    <string name="connect_error_unauthorized">The server doesn't accept this token. It may be revoked or expired: generate a new one.</string>
+    <string name="connect_error_unreachable">Couldn't reach the server. Check your connection and try again.</string>
+    <string name="connect_error_no_books">The code doesn't include any address book.</string>
     <string name="connect_token_note">The token only gives access to your contacts and the CRM. You can revoke it anytime from the web.</string>
 
     <!-- Home (HomeScreen.kt) -->
@@ -139,7 +139,7 @@
     <string name="home_all_clear">All caught up</string>
     <string name="home_all_clear_hint">No reminders or tasks for this week.</string>
     <string name="home_task_due">Task · %1$s</string>
-    <string name="home_stale_title">You haven\'t talked to %1$s in a while</string>
+    <string name="home_stale_title">You haven't talked to %1$s in a while</string>
     <string name="home_this_person">this person</string>
     <string name="home_last_contact">Last contact %1$d days ago</string>
     <string name="home_timeline">Your timeline</string>
@@ -153,7 +153,7 @@
     <!-- People (PeopleScreen.kt) -->
     <string name="people_search_placeholder">Search people, phones, emails…</string>
     <string name="people_empty">No contacts yet</string>
-    <string name="people_no_match">No one matches \"%1$s\"</string>
+    <string name="people_no_match">No one matches "%1$s"</string>
     <string name="people_empty_hint">Add one with the + button or wait for the first sync.</string>
     <string name="people_no_match_hint">Try another part of the name, a phone or an email.</string>
     <string name="contact_no_name">No name</string>
@@ -181,16 +181,16 @@
     <string name="contact_message">Message</string>
     <string name="contact_email">Email</string>
     <string name="contact_conflict_body">This contact changed on the server while you were editing it here.</string>
-    <string name="contact_conflict_hint">You\'re seeing the server\'s version. Your edit of the phone is saved.</string>
+    <string name="contact_conflict_hint">You're seeing the server's version. Your edit of the phone is saved.</string>
     <string name="contact_keep_mine">Use mine</string>
-    <string name="contact_keep_server">Keep the server\'s</string>
+    <string name="contact_keep_server">Keep the server's</string>
     <string name="contact_send_mine">Your version will be sent</string>
     <string name="contact_phone">Phone</string>
     <string name="contact_birthday">Birthday</string>
     <string name="contact_empty">No data</string>
     <string name="contact_empty_hint">Edit the contact on the web to add phones or emails.</string>
     <string name="contact_nothing">Nothing yet</string>
-    <string name="contact_nothing_hint">Tap \"Log it\" to add the first one.</string>
+    <string name="contact_nothing_hint">Tap "Log it" to add the first one.</string>
     <string name="contact_log">Log it</string>
     <string name="contact_log_for">Log it · %1$s</string>
     <string name="contact_sheet_activity">Interaction (call, meeting…)</string>
@@ -217,7 +217,7 @@
     <!-- Reminders (OtherScreens.kt) -->
     <string name="reminders_title">Reminders</string>
     <string name="reminders_empty">No reminders</string>
-    <string name="reminders_empty_hint">Create them from a person\'s card: birthdays, call every month…</string>
+    <string name="reminders_empty_hint">Create them from a person's card: birthdays, call every month…</string>
     <string name="bucket_overdue">Overdue</string>
     <string name="bucket_this_week">This week</string>
     <string name="bucket_this_month">This month</string>
@@ -231,23 +231,23 @@
     <string name="more_pets">Pets</string>
     <string name="more_settings">Settings</string>
     <string name="more_sync_account">Sync and account</string>
-    <string name="more_crm_off">The server doesn\'t have the CRM enabled (or it\'s a version without a change log), so the app only shows contacts.</string>
+    <string name="more_crm_off">The server doesn't have the CRM enabled (or it's a version without a change log), so the app only shows contacts.</string>
 
     <!-- Pets (OtherScreens.kt) -->
     <string name="pets_title">Pets</string>
     <string name="pets_empty">No pets</string>
-    <string name="pets_empty_hint">Add them from the person\'s card using \"Log it\".</string>
+    <string name="pets_empty_hint">Add them from the person's card using "Log it".</string>
 
     <!-- Sync (OtherScreens.kt) -->
     <string name="sync_title">Sync</string>
     <string name="sync_syncing">Syncing…</string>
     <string name="sync_unauthorized">The server no longer accepts the token (did you revoke it?). Disconnect and reconnect with a new code.</string>
     <string name="sync_error">Server error (%1$s). It will retry.</string>
-    <string name="sync_offline_full">Offline. Changes are saved here and sent once you\'re back online.</string>
+    <string name="sync_offline_full">Offline. Changes are saved here and sent once you're back online.</string>
     <string name="sync_up_to_date">Up to date · last sync %1$s</string>
     <string name="sync_never">Not synced yet.</string>
     <string name="sync_offline">Offline</string>
-    <string name="sync_failed">Couldn\'t sync</string>
+    <string name="sync_failed">Couldn't sync</string>
     <string name="sync_done">Synced</string>
     <string name="sync_now">Sync now</string>
     <string name="sync_server">Server</string>
@@ -255,7 +255,7 @@
     <string name="sync_token_expires">Token expires</string>
     <string name="sync_lock">Lock with fingerprint or PIN</string>
     <string name="sync_lock_hint">Asks to unlock when opening the app.</string>
-    <string name="sync_disconnect_action">Disconnect and delete this phone\'s data</string>
+    <string name="sync_disconnect_action">Disconnect and delete this phone's data</string>
     <string name="disconnect_confirm_title">Disconnect?</string>
     <string name="disconnect_confirm_body">The local copy and the token on this phone will be deleted.</string>
     <string name="disconnect_confirm_revoke">To also invalidate the token on the server, revoke it on the web (Settings → Connect the mobile app).</string>
