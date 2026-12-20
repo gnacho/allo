@@ -200,6 +200,57 @@ class RelationshipsTest {
     }
 
     @Test
+    fun `a relationship whose contact is gone is still about a person`() {
+        // The row Ada's sheet holds about Lord Byron: the name is not stored,
+        // it is resolved from the UID when the row is read.
+        val row = jsonObj("type" to "sibling", "other" to "uid-byron")
+        val book = { uid: String -> if (uid == "uid-byron") "Lord Byron" else null }
+
+        assertEquals(Relationships.OtherEnd.Named("Lord Byron"), Relationships.otherEnd(row, book))
+
+        // Delete Byron and the lookup answers nothing. What must not happen is
+        // the row quietly becoming a row about nobody: it is still Ada's
+        // sibling, and the screen has to be able to say so.
+        assertEquals(Relationships.OtherEnd.Unnamed, Relationships.otherEnd(row) { null })
+    }
+
+    @Test
+    fun `somebody with no contact sheet is named by their free text`() {
+        val free = jsonObj("type" to "friend", "other_name" to "Grandma")
+        assertEquals(Relationships.OtherEnd.Named("Grandma"), Relationships.otherEnd(free) { null })
+
+        // Trimmed, and blank is the same as absent: a name made of spaces is
+        // not a name, and showing it is showing an empty row.
+        val padded = jsonObj("type" to "friend", "other_name" to "  Grandma  ")
+        assertEquals(Relationships.OtherEnd.Named("Grandma"), Relationships.otherEnd(padded) { null })
+        val blank = jsonObj("type" to "friend", "other_name" to "   ")
+        assertEquals(Relationships.OtherEnd.Missing, Relationships.otherEnd(blank) { null })
+
+        // Neither end: the server refuses this, so it only arrives from a
+        // broken row, and there is nothing to say about who it is about.
+        assertEquals(Relationships.OtherEnd.Missing, Relationships.otherEnd(jsonObj("type" to "friend")) { null })
+    }
+
+    @Test
+    fun `a name is preferred to a UID that resolves to nobody`() {
+        // The server refuses a row carrying both ends, so this is defensive:
+        // if one ever arrives, the name says more than "cannot be named".
+        val both = jsonObj("type" to "friend", "other" to "uid-ghost", "other_name" to "Grandma")
+        assertEquals(Relationships.OtherEnd.Named("Grandma"), Relationships.otherEnd(both) { null })
+
+        // A resolving UID still wins, since that is the live name rather than a
+        // copy taken whenever the row was written.
+        assertEquals(
+            Relationships.OtherEnd.Named("Ada"),
+            Relationships.otherEnd(both) { "Ada" },
+        )
+
+        // A lookup that answers with blanks is a lookup that answered nothing.
+        val uidOnly = jsonObj("type" to "sibling", "other" to "uid-byron")
+        assertEquals(Relationships.OtherEnd.Unnamed, Relationships.otherEnd(uidOnly) { "  " })
+    }
+
+    @Test
     fun `an edit of a flipped row is written in the stored direction`() {
         // On screen it says Ada's child; the row lives on Byron's sheet, where
         // the same fact is Byron's parent.
