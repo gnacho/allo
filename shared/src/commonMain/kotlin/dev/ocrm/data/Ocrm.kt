@@ -18,6 +18,7 @@ import dev.ocrm.core.OfflineException
 import dev.ocrm.core.PrmSync
 import dev.ocrm.core.ServerException
 import dev.ocrm.core.StoredContact
+import dev.ocrm.core.UnreadableException
 import dev.ocrm.core.VCard
 import dev.ocrm.db.OcrmDatabase
 import io.ktor.client.HttpClient
@@ -218,6 +219,14 @@ class Ocrm(
             } catch (e: ServerException) {
                 // 401: the token was revoked from the web app.
                 error = if (e.status == 401) "unauthorized" else "server ${e.status}"
+                break
+            } catch (e: UnreadableException) {
+                // A body that is not what was asked for: a proxy's error page, a
+                // login page, HTML where JSON belongs. It is still a server
+                // problem, and the app keeps working on what it already has -
+                // before this it was an uncaught throw from a coroutine that
+                // runs when the app opens, so the app died on every launch.
+                error = "unreadable"
                 break
             }
         }
