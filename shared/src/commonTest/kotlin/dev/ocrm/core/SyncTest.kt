@@ -2,6 +2,7 @@ package dev.ocrm.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -59,6 +60,70 @@ class PrmSyncTest {
         assertNotNull(local.serverId)
         assertEquals(note.localId, local.localId)
         assertTrue(store.ops.isEmpty())
+    }
+
+    @Test
+    fun anAnswerThatIsNotTheRowDoesNotReplaceIt() {
+        // The case this came from: a server answering the change feed to every
+        // request turned a stored relationship into
+        // `{"changes":[],"next":0,"more":false}`. The row kept its id and lost
+        // everything that made it a relationship, the queued op was taken away
+        // as done, and no copy of it was left anywhere on the phone.
+        val id = server.serverWrite(Kind.NOTE, BOOK, "uid-1", jsonObj("title" to "Ada", "body" to "the one copy"))
+        runSync { sync.sync(BOOK) }
+        val note = store.itemByServerId(Kind.NOTE, id)!!
+
+        crm.update(note.localId, jsonObj("title" to "Ada", "body" to "edited on the phone"))
+        server.answerWith = jsonObj("changes" to JsonValue.Arr(emptyList()), "next" to 0, "more" to false)
+        assertFailsWith<UnreadableException> { runSync { sync.sync(BOOK) } }
+
+        // The edit is still the row, and still queued to be sent again.
+        val after = store.item(note.localId)!!
+        assertEquals("edited on the phone", after.data.string("body"))
+        assertEquals(id, after.serverId)
+        assertEquals(1, store.ops.size)
+
+        // And once the answer is the row again, the edit lands.
+        server.answerWith = null
+        val r = runSync { sync.sync(BOOK) }
+        assertEquals(1, r.sent)
+        assertTrue(store.ops.isEmpty())
+        assertEquals("edited on the phone", server.rows.getValue(id).data.string("body"))
+    }
+
+    @Test
+    fun aCreateWhoseAnswerIsNotTheRowIsSentAgain() {
+        // A create is not idempotent, and sending it again is still the right
+        // bet: an answer that did not come from the module describes a write
+        // that did not happen. The alternative is what it used to do - keep
+        // whatever came back as the row and drop the op - which loses the only
+        // copy of something somebody just typed.
+        val note = crm.create(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "just written"))
+        server.answerWith = jsonObj("error" to "maintenance")
+        assertFailsWith<UnreadableException> { runSync { sync.sync(BOOK) } }
+        assertEquals("just written", store.item(note.localId)!!.data.string("body"))
+        assertNull(store.item(note.localId)!!.serverId)
+        assertEquals(1, store.ops.size)
+
+        server.answerWith = null
+        assertEquals(1, runSync { sync.sync(BOOK) }.sent)
+        assertNotNull(store.item(note.localId)!!.serverId)
+    }
+
+    @Test
+    fun anAnswerForAnotherRowIsNotTheRowEither() {
+        // A misrouted request can answer with a perfectly good row that is not
+        // the one written to, which would quietly copy one record over another.
+        val id = server.serverWrite(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "mine"))
+        val other = server.serverWrite(Kind.NOTE, BOOK, "uid-2", jsonObj("body" to "somebody else's"))
+        runSync { sync.sync(BOOK) }
+        val note = store.itemByServerId(Kind.NOTE, id)!!
+
+        crm.update(note.localId, jsonObj("body" to "mine, edited"))
+        server.answerWith = server.rows.getValue(other).data
+        assertFailsWith<UnreadableException> { runSync { sync.sync(BOOK) } }
+        assertEquals("mine, edited", store.item(note.localId)!!.data.string("body"))
+        assertEquals(1, store.ops.size)
     }
 
     @Test

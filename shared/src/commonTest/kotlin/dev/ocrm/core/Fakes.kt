@@ -52,6 +52,14 @@ class FakePrm : PrmRemote {
     private var seq = 0L
     var offline = false
     var reject: ((Kind, JsonValue.Obj) -> Int?)? = null
+
+    /**
+     * Something other than the row to answer every write with, which is what a
+     * proxy or an auth gateway in front of the server does: a 200 with a body
+     * of its own. The write still happens here, because the point is what the
+     * phone does with an answer it cannot trust, not what the server stored.
+     */
+    var answerWith: JsonValue.Obj? = null
     val calls = mutableListOf<String>()
 
     private fun check() { if (offline) throw OfflineException("no network") }
@@ -106,7 +114,7 @@ class FakePrm : PrmRemote {
         reject?.invoke(kind, input)?.let { throw ServerException(it, "rejected") }
         calls += "create ${kind.wire}"
         val id = serverWrite(kind, book, contact, input)
-        return rows.getValue(id).data
+        return answerWith ?: rows.getValue(id).data
     }
 
     override suspend fun update(kind: Kind, id: Long, input: JsonValue.Obj): JsonValue.Obj {
@@ -120,7 +128,7 @@ class FakePrm : PrmRemote {
             listOf("id", "book", "contact").forEach { k -> r.data[k]?.let { f[k] = it } }
         })
         record(kind, id, Op.UPSERT)
-        return r.data
+        return answerWith ?: r.data
     }
 
     override suspend fun delete(kind: Kind, id: Long) {
@@ -136,7 +144,7 @@ class FakePrm : PrmRemote {
         val r = rows[id] ?: throw ServerException(404, "not found")
         r.data = r.data.with("last_fired_at", 1)
         record(Kind.REMINDER, id, Op.UPSERT)
-        return r.data
+        return answerWith ?: r.data
     }
 }
 
