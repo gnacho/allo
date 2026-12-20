@@ -222,25 +222,78 @@ fun <T> load(ocrm: Ocrm, vararg keys: Any?, initial: T, read: () -> T): T {
     }.value
 }
 
-// --- Avatars, as in the web app (src/utils/avatar.ts) -----------------------
+// --- Avatars ----------------------------------------------------------------
+//
+// The same idea as the web app's `src/utils/avatar.ts` - a colour derived from
+// the contact every time, with nothing stored, so somebody keeps their circle
+// across sessions and devices - but NOT the same colours, and this used to
+// claim otherwise. Two things differ, and both on purpose:
+//
+//  - The seed. Here it is the vCard UID (`Avatar(c.name, c.uid)`); there it is
+//    the display name. A UID does not change when somebody is renamed, so
+//    correcting a typo in a name does not change that person's colour.
+//  - The palette. Eight here against ten there, and different values.
+//
+// So the two cannot agree, by construction rather than by accident. Making
+// them agree would mean deciding the seed across both clients, which is a
+// question for the server's clients as a group and not something to settle by
+// quietly changing a list of colours here.
 
-private val AVATAR_COLORS = listOf(
+internal val AVATAR_COLORS = listOf(
     0xFF5B6CFF, 0xFF0E9F6E, 0xFFD97706, 0xFFDB2777, 0xFF7C3AED, 0xFF0891B2, 0xFFDC2626, 0xFF65A30D,
 ).map { Color(it) }
 
-fun avatarColor(seed: String): Color {
+/** Masked as it goes, which is what keeps it from going negative. */
+internal fun seedHash(seed: String): Int {
     var h = 0
     for (c in seed) h = (h * 31 + c.code) and 0x7fffffff
-    return AVATAR_COLORS[h % AVATAR_COLORS.size]
+    return h
 }
 
+/**
+ * Total on purpose: a negative hash would be a crash on a screen somebody
+ * opened, so the index refuses to be negative even if the hash above changes.
+ */
+internal fun avatarIndex(hash: Int): Int =
+    ((hash.toLong() and 0x7fffffffL) % AVATAR_COLORS.size).toInt()
+
+/** An empty seed is hashed as "?", which is what the screens pass when they
+ *  remember to; the circle must not depend on which of them remembered. */
+fun avatarColor(seed: String): Color = AVATAR_COLORS[avatarIndex(seedHash(seed.ifEmpty { "?" }))]
+
+/**
+ * Up to two letters for the circle.
+ *
+ * The first word and the LAST one, which is where the family name is in the
+ * order these cards are written, rather than the first two characters of the
+ * string - that reads `Ada Lovelace` as `AD`.
+ */
 fun initials(name: String): String {
     val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    return when {
-        parts.isEmpty() -> "?"
-        parts.size == 1 -> parts[0].take(2).uppercase()
-        else -> (parts.first().take(1) + parts.last().take(1)).uppercase()
+    val letters = when {
+        parts.isEmpty() -> return "?"
+        parts.size == 1 -> parts[0].firstLetters(2)
+        else -> parts.first().firstLetters(1) + parts.last().firstLetters(1)
     }
+    // Uppercasing can make a letter wider than itself - ß becomes SS - so the
+    // cap goes after it, or a name starting with one overflows the circle.
+    return letters.uppercase().firstLetters(2)
+}
+
+/**
+ * The first [n] characters as a reader counts them, rather than as UTF-16
+ * counts them: taking one unit off an emoji takes half a surrogate pair and
+ * draws a tofu box, which looks like a broken app rather than an odd name.
+ */
+private fun String.firstLetters(n: Int): String {
+    var end = 0
+    var taken = 0
+    while (end < length && taken < n) {
+        val pair = this[end].isHighSurrogate() && end + 1 < length && this[end + 1].isLowSurrogate()
+        end += if (pair) 2 else 1
+        taken++
+    }
+    return substring(0, end)
 }
 
 @Composable

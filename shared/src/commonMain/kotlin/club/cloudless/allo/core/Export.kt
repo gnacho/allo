@@ -69,6 +69,9 @@ object Export {
         val repeats: String,
         val about: String,
         val nobody: String,
+        /** What to say about somebody held only as a UID this phone cannot
+         *  resolve. Never the relationship type: see #51 and `Titles`. */
+        val unknownEnd: String,
         val kinds: Map<Kind, String>,
         val slug: (String) -> String = { it },
     )
@@ -192,35 +195,18 @@ object Export {
         else -> Feed.ownDate(i)
     }
 
-    /** The one-line name of a row, from whichever field that kind keeps it in. */
-    private fun title(i: Item, w: Words, nameOf: (String) -> String?): String {
-        val d = i.data
-        return when (i.kind) {
-            Kind.ACTIVITY -> d.string("summary").orEmpty()
-            Kind.NOTE, Kind.TASK, Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> d.string("title").orEmpty()
-            Kind.REMINDER, Kind.DATE -> d.string("label").orEmpty()
-            Kind.GIFT, Kind.PET -> d.string("name").orEmpty()
-            Kind.DEBT -> d.string("reason").orEmpty()
-            // The row is about a person, so the heading is that person. The
-            // type is a detail underneath, which is also the only way round
-            // that reads correctly: "sibling" as a heading makes the sibling
-            // look like the subject rather than the other end.
-            Kind.RELATIONSHIP -> when (val end = Relationships.otherEnd(d, nameOf)) {
-                is Relationships.OtherEnd.Named -> end.name
-                else -> w.slug(d.string("type").orEmpty())
-            }
-        }.ifBlank {
-            // Rather than a heading that is only a date: the type says more
-            // than nothing, and some kinds have no title field at all.
-            when (i.kind) {
-                Kind.ACTIVITY -> w.slug(d.string("kind").orEmpty())
-                Kind.DATE -> w.slug(d.string("kind").orEmpty())
-                Kind.LIFE_EVENT -> w.slug(d.string("type").orEmpty())
-                Kind.PET -> w.slug(d.string("species").orEmpty())
-                else -> ""
-            }
-        }
-    }
+    /**
+     * The one-line name of a row. The same rule the screens use, from the same
+     * place: this file grew its own copy of it, and two copies of one rule do
+     * not stay the same.
+     */
+    private fun title(i: Item, w: Words, nameOf: (String) -> String?): String = Titles.of(
+        i,
+        nameOf = nameOf,
+        slug = w.slug,
+        unknownEnd = w.unknownEnd,
+        fallback = w.kinds[i.kind] ?: i.kind.wire,
+    )
 
     /** The short fields worth naming, in the order they are worth reading. */
     private fun details(i: Item, w: Words): List<Pair<String, String>> = buildList {
