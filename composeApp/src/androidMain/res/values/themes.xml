@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The window behind Compose. It is only visible for the instant between
+         the activity starting and the first frame, which is exactly long
+         enough to flash white at somebody who set their phone to dark: see
+         values-night for the other half. windowBackground is set explicitly
+         so that instant matches the app's own surface rather than the
+         platform's idea of white. -->
     <style name="Theme.Ocrm" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/surface</item>
     </style>
 </resources>
