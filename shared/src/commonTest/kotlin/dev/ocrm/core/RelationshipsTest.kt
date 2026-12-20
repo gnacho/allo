@@ -142,4 +142,70 @@ class RelationshipsTest {
         assertEquals("mother's side", toName.string("note"))
         assertEquals("grandparent", toName.string("type"))
     }
+
+    private fun row(contact: String, data: JsonValue.Obj) =
+        Item("local-1", 901L, Kind.RELATIONSHIP, "/b/", contact, data, 0L)
+
+    @Test
+    fun `a flipped row is the same row read from the other end`() {
+        val stored = row("uid-byron", jsonObj("id" to 901, "other" to "uid-ada", "type" to "parent", "note" to "on the boat"))
+        val seen = Relationships.flip(stored)
+
+        assertEquals("uid-ada", seen.contact)
+        assertEquals("uid-byron", seen.data.string("other"))
+        // Byron's parent is Ada; from Ada's end the same row says child.
+        assertEquals("child", seen.data.string("type"))
+        assertTrue(Relationships.isFlipped(seen.data))
+        // One server row for the pair, so an edit or a delete from either end
+        // has to land on the same one.
+        assertEquals(stored.localId, seen.localId)
+        assertEquals(stored.serverId, seen.serverId)
+        // Everything the row carries that is not about direction is untouched.
+        assertEquals("on the boat", seen.data.string("note"))
+        assertEquals(901L, seen.data.long("id"))
+    }
+
+    @Test
+    fun `flipping twice is the row as stored`() {
+        val stored = row("uid-byron", jsonObj("other" to "uid-ada", "type" to "uncle_aunt"))
+        val back = Relationships.flip(Relationships.flip(stored))
+        assertEquals(stored.contact, back.contact)
+        assertEquals(stored.data.string("other"), back.data.string("other"))
+        assertEquals(stored.data.string("type"), back.data.string("type"))
+        assertEquals(false, back.data.bool("reverse"))
+    }
+
+    @Test
+    fun `a free text end is dropped when the row is flipped`() {
+        // There is no sheet to read the row from, so the flipped half cannot
+        // exist; this only guards against carrying the name over as the other
+        // end's, which would name the wrong person.
+        val stored = row("uid-ada", jsonObj("other_name" to "Grandma Rose", "type" to "grandparent"))
+        val seen = Relationships.flip(stored)
+        assertNull(seen.data.string("other_name"))
+        assertNull(seen.contact)
+    }
+
+    @Test
+    fun `an edit carries the type and the note and nothing else`() {
+        // The server's PUT writes those two columns, so anything else in the
+        // body is a change this phone would make and the server would not.
+        val plain = Relationships.edit("sibling", " shared a house ", flipped = false)
+        assertEquals(setOf("type", "note"), plain.fields.keys)
+        assertEquals("sibling", plain.string("type"))
+        assertEquals("shared a house", plain.string("note"))
+
+        // Empty, not absent: a key left out of a merge keeps the old note.
+        assertEquals("", Relationships.edit("sibling", "   ", flipped = false).string("note"))
+    }
+
+    @Test
+    fun `an edit of a flipped row is written in the stored direction`() {
+        // On screen it says Ada's child; the row lives on Byron's sheet, where
+        // the same fact is Byron's parent.
+        assertEquals("parent", Relationships.edit("child", "", flipped = true).string("type"))
+        // Symmetric types read the same either way, which is the catalogue's
+        // job and not a special case here.
+        assertEquals("sibling", Relationships.edit("sibling", "", flipped = true).string("type"))
+    }
 }

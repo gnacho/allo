@@ -81,6 +81,58 @@ object Relationships {
      */
     fun inverseOf(slug: String): String = bySlug[slug]?.inverse ?: slug
 
+    /** True for a row this phone turned round rather than read as stored. */
+    fun isFlipped(data: JsonValue.Obj): Boolean = data.bool("reverse") == true
+
+    /**
+     * The same row read from its other end: the two ends swap, the type turns
+     * into its inverse, and `reverse` says it is being read backwards.
+     *
+     * This is the server's own `flip()` (`store/relationships.go`) written
+     * again here, down to dropping `other_name`: the far end of a flipped row
+     * is by definition a contact, since a free-text name has no sheet to read
+     * the row from. The server does the same work in `ListRelationships`,
+     * which the phone does not use - it reads the change feed, and that hands
+     * over rows exactly as stored, "the client ... renders both ends itself".
+     *
+     * The ids are left alone on purpose. A flipped row is not a second row: it
+     * is one server row seen from the other side, so editing or deleting it
+     * has to reach the same `server_id`, and deleting from either end removes
+     * the relationship for both.
+     */
+    fun flip(item: Item): Item {
+        val d = item.data
+        val fields = LinkedHashMap(d.fields)
+        val far = d.string("other")
+        if (item.contact != null) fields["other"] = JsonValue.Str(item.contact) else fields.remove("other")
+        fields.remove("other_name")
+        fields["type"] = JsonValue.Str(inverseOf(d.string("type").orEmpty()))
+        fields["contact"] = far?.let(JsonValue::Str) ?: JsonValue.Null
+        fields["reverse"] = JsonValue.Bool(!isFlipped(d))
+        return item.copy(contact = far, data = JsonValue.Obj(fields))
+    }
+
+    /**
+     * The input for an edit of an existing row.
+     *
+     * Only the type and the note are in it, because those are the only columns
+     * the server's PUT writes (`UpdateRelationship`). Sending the ends back
+     * would move them on the phone and leave the server where it was, which is
+     * a disagreement that only shows up on another device.
+     *
+     * On a [flipped] row the type goes out in the **stored** direction, the
+     * inverse of the one on screen: the phone holds one row for the pair, and
+     * writing the screen's direction into it would turn the relationship round
+     * for the other person.
+     *
+     * The note is always present, empty included, so that clearing it clears
+     * it: a key left out of a merge keeps the old value.
+     */
+    fun edit(type: String, note: String, flipped: Boolean): JsonValue.Obj = jsonObj(
+        "type" to (type.trim().let { if (flipped) inverseOf(it) else it }),
+        "note" to note.trim(),
+    )
+
     /** What is wrong with a row, named so a screen can say which. */
     enum class Problem { UNKNOWN_TYPE, NO_OTHER_END, BOTH_ENDS, SELF, DUPLICATE }
 

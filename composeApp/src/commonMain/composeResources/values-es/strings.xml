@@ -380,6 +380,7 @@
     <string name="rel_by_name">Alguien que no está</string>
     <string name="rel_name">Su nombre</string>
     <string name="rel_pick">Elige un contacto</string>
+    <string name="rel_unknown_end">Alguien que este móvil aún no ha sincronizado</string>
     <string name="rel_search">Busca en esta libreta</string>
     <string name="rel_no_match">Aquí no hay nadie con ese nombre</string>
     <string name="rel_alone_in_book">En esta libreta todavía no hay nadie más, así que el otro extremo tiene que ser un nombre.</string>
