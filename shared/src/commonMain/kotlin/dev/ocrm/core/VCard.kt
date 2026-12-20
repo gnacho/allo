@@ -49,9 +49,44 @@ class VCard private constructor(private val props: MutableList<Property>) {
     }
 
     fun setStructured(name: String, parts: List<String>): VCard {
+        // Same as [set]: the property stays where it was, so a diff of the card
+        // stays small.
+        val at = props.indexOfFirst { it.name.equals(name, true) }
         props.removeAll { it.name.equals(name, true) }
-        props += Property(null, name.uppercase(), emptyList(), parts.joinToString(";") { escape(it) })
+        val insertAt = if (at < 0) props.size else minOf(at, props.size)
+        props.add(insertAt, Property(null, name.uppercase(), emptyList(), parts.joinToString(";") { escape(it) }))
         return this
+    }
+
+    /**
+     * Sets the name a person reads, keeping the structured one in step.
+     *
+     * `FN` is what gets shown and `N` is what other clients read for the parts
+     * of a name, so writing one without the other leaves the same card saying
+     * two names - which is what used to happen here: a contact created by this
+     * app started consistent and stopped being consistent the first time
+     * somebody corrected the name.
+     *
+     * What a one-line name field cannot express - middle name, prefix, suffix -
+     * is kept as it came. Fixing a typo in a formatted name is no reason to
+     * drop somebody's "Jr.".
+     *
+     * Two cards are left alone on purpose:
+     *
+     * - one with no `N` at all, because the parts would have to be guessed and
+     *   a client that omitted it is saying it has nothing to say about them;
+     * - one whose `N` already spells this very name, because the split below
+     *   would mangle a card that has the surname right - `N:van Gogh;Vincent`
+     *   would come back as `N:Gogh;Vincent van`.
+     */
+    fun rename(name: String): VCard {
+        val wanted = name.trim()
+        set("FN", wanted)
+        val parts = first("N")?.value?.let(::splitStructured)?.map(::unescape) ?: return this
+        fun part(i: Int) = parts.getOrNull(i).orEmpty().trim()
+        if (listOf(part(1), part(0)).filter { it.isNotBlank() }.joinToString(" ") == wanted) return this
+        val (family, given) = splitName(wanted)
+        return setStructured("N", listOf(family, given, part(2), part(3), part(4)))
     }
 
     fun write(): String = buildString {
@@ -103,10 +138,20 @@ class VCard private constructor(private val props: MutableList<Property>) {
                 Property(null, "FN", emptyList(), escape(name)),
             ),
         ).also { c ->
-            val space = name.trim().lastIndexOf(' ')
-            val given = if (space > 0) name.trim().substring(0, space) else name.trim()
-            val family = if (space > 0) name.trim().substring(space + 1) else ""
+            val (family, given) = splitName(name)
             c.setStructured("N", listOf(family, given, "", "", ""))
+        }
+
+        /**
+         * A one-line name as family and given, the only rule this app has: all
+         * of it is the given name up to the last space, and what follows is the
+         * family name. Shared by [create] and [rename] so a card cannot be
+         * created by one rule and renamed by another.
+         */
+        private fun splitName(name: String): Pair<String, String> {
+            val t = name.trim()
+            val space = t.lastIndexOf(' ')
+            return if (space > 0) t.substring(space + 1) to t.substring(0, space) else "" to t
         }
 
         private fun unfold(text: String): List<String> {
