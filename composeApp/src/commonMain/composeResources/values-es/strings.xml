@@ -347,6 +347,7 @@
     <string name="notify_channel_name">Recordatorios</string>
     <string name="notify_channel_desc">Lo que toca hoy, una vez al día.</string>
     <string name="notify_action_done">Hecho</string>
+    <string name="notify_action_later">Mañana</string>
     <plurals name="notify_summary">
         <item quantity="one">1 cosa pendiente</item>
         <item quantity="other">%1$d cosas pendientes</item>

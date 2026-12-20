@@ -49,8 +49,19 @@ object Notifications {
     /**
      * @param done the label for the one-tap action, or null for things that
      *   cannot be finished - nobody "completes" a birthday.
+     * @param later the label for putting it off until tomorrow, or null when
+     *   that is not on offer. Two actions is the most a notification shows
+     *   without being collapsed, which is exactly how many there are.
      */
-    fun post(context: Context, localId: String, kind: Kind, title: String, text: String, done: String?) {
+    fun post(
+        context: Context,
+        localId: String,
+        kind: Kind,
+        title: String,
+        text: String,
+        done: String?,
+        later: String? = null,
+    ) {
         val open = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_MAIN)
             .putExtra(EXTRA_SCREEN, SCREEN_REMINDERS)
@@ -74,6 +85,23 @@ object Notifications {
                 R.drawable.ic_notification, done,
                 PendingIntent.getBroadcast(
                     context, idOf(localId), finish,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+        }
+        if (later != null) {
+            val putOff = Intent(context, SnoozeReceiver::class.java)
+                .putExtra(EXTRA_LOCAL_ID, localId)
+            builder.addAction(
+                R.drawable.ic_notification, later,
+                PendingIntent.getBroadcast(
+                    // The same request code as the action above is safe: a
+                    // PendingIntent is told apart by its target as well, and
+                    // these two go to different receivers. Adding one to it
+                    // would be the risky version - it could land on another
+                    // row's id, and then one reminder's button would put off
+                    // a different reminder.
+                    context, idOf(localId), putOff,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
@@ -129,7 +157,42 @@ class DoneReceiver : BroadcastReceiver() {
                     Kind.TASK -> ocrm.edit(localId, jsonObj("completed" to true))
                     else -> {}
                 }
+                // Dealt with, so how many times it was put off stops being
+                // true of it: a repeating reminder put off three times this
+                // month arrives next month able to be put off again.
+                Settings(context.applicationContext).let { it.snoozed = it.snoozed.forget(localId) }
                 NotificationManagerCompat.from(context).cancel(Notifications.idOf(localId))
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+/**
+ * "Not now." The reminder goes quiet until tomorrow morning and nothing else
+ * about it changes: it is not done, its schedule has not moved, and the server
+ * is never told, because none of this is a fact about the person it concerns.
+ *
+ * It writes a preference rather than a row, so there is nothing to sync and
+ * nothing to fail - which also means it works with no account at all.
+ */
+class SnoozeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val localId = intent.getStringExtra(Notifications.EXTRA_LOCAL_ID) ?: return
+        val app = context.applicationContext
+        // The notification goes at once: a button that stays lit while a
+        // database opens looks like it did not work, and gets pressed twice.
+        NotificationManagerCompat.from(app).cancel(Notifications.idOf(localId))
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                // Which day it is comes from the same place the reminder's own
+                // dates do, so putting something off near midnight agrees with
+                // when the app thinks it is due.
+                val today = AndroidPlatform.ocrm(app, BuildConfig.ALLOW_HTTP).today().toEpochDay()
+                val settings = Settings(app)
+                settings.snoozed = settings.snoozed.putOff(localId, today)
             } finally {
                 pending.finish()
             }
