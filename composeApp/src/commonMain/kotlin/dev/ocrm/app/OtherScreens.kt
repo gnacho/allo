@@ -90,14 +90,17 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     val sync by ocrm.sync.collectAsState()
     val connection by ocrm.connection.collectAsState()
     val book by ocrm.book.collectAsState()
+    val version by ocrm.version.collectAsState()
+    // Counts rows, so it has to be read again after a write: the phone's own
+    // book appears in this list the moment it holds its first contact.
+    val books = remember(version, book, connection) { ocrm.visibleBooks() }
     LazyColumn(modifier.fillMaxSize()) {
         item { Text(stringResource(Res.string.more_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(20.dp, 24.dp, 20.dp, 8.dp)) }
-        val books = connection?.books.orEmpty()
         if (books.size > 1) {
             item { SectionTitle(stringResource(Res.string.more_book)) }
             items(books) { b ->
                 ListItem(
-                    headlineContent = { Text(b.trimEnd('/').substringAfterLast('/')) },
+                    headlineContent = { Text(bookName(b)) },
                     trailingContent = { if (b == book) Text("✓", color = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable { ocrm.selectBook(b) },
                 )

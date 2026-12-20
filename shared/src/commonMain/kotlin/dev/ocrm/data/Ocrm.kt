@@ -105,6 +105,13 @@ class Ocrm(
     fun books(): List<String> = listOf(LocalBook.ID) + (_connection.value?.books ?: emptyList())
 
     /**
+     * The books a screen should offer a choice between, which is [books]
+     * without the phone's own when nobody would gain anything by reading it.
+     */
+    fun visibleBooks(): List<String> =
+        LocalBook.listed(books(), _book.value, localCounts().let { (c, i) -> c > 0 || i > 0 })
+
+    /**
      * Whether the app opens on itself rather than on the pairing screen.
      *
      * True once somebody has either connected an account or chosen to use the
