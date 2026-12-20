@@ -25,10 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.ocrm.app.resources.*
 import dev.ocrm.core.CivilDate
 import dev.ocrm.data.Ocrm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** The mockup's palette (Material 3, blue accent). */
 val OcrmColors: ColorScheme = lightColorScheme(
@@ -128,33 +131,45 @@ fun Pill(text: String, container: Color = MaterialTheme.colorScheme.surfaceVaria
     }
 }
 
-// --- Dates in Spanish --------------------------------------------------------
+// --- Dates ---------------------------------------------------------------
 
-private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-private val MONTHS_LONG = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+private val MONTHS = listOf(
+    Res.string.month_short_jan, Res.string.month_short_feb, Res.string.month_short_mar, Res.string.month_short_apr,
+    Res.string.month_short_may, Res.string.month_short_jun, Res.string.month_short_jul, Res.string.month_short_aug,
+    Res.string.month_short_sep, Res.string.month_short_oct, Res.string.month_short_nov, Res.string.month_short_dec,
+)
+private val MONTHS_LONG = listOf(
+    Res.string.month_long_january, Res.string.month_long_february, Res.string.month_long_march, Res.string.month_long_april,
+    Res.string.month_long_may, Res.string.month_long_june, Res.string.month_long_july, Res.string.month_long_august,
+    Res.string.month_long_september, Res.string.month_long_october, Res.string.month_long_november, Res.string.month_long_december,
+)
 
-fun shortDate(d: CivilDate, today: CivilDate): String =
-    if (d.year == today.year) "${d.day} ${MONTHS[d.month - 1]}" else "${d.day} ${MONTHS[d.month - 1]} ${d.year}"
-
-fun longMonth(month: Int) = MONTHS_LONG[month - 1]
-
-fun countdown(days: Long): String = when {
-    days < -1 -> "hace ${-days} días"
-    days == -1L -> "ayer"
-    days == 0L -> "hoy"
-    days == 1L -> "mañana"
-    else -> "en $days días"
+@Composable
+fun shortDate(d: CivilDate, today: CivilDate): String {
+    val m = stringResource(MONTHS[d.month - 1])
+    return if (d.year == today.year) "${d.day} $m" else "${d.day} $m ${d.year}"
 }
 
+@Composable
+fun longMonth(month: Int): String = stringResource(MONTHS_LONG[month - 1])
+
+@Composable
+fun countdown(days: Long): String = when {
+    days < -1 -> pluralStringResource(Res.plurals.date_days_ago, (-days).toInt(), (-days).toInt())
+    days == -1L -> stringResource(Res.string.date_yesterday)
+    days == 0L -> stringResource(Res.string.date_today)
+    days == 1L -> stringResource(Res.string.date_tomorrow)
+    else -> pluralStringResource(Res.plurals.date_in_days, days.toInt(), days.toInt())
+}
+
+@Composable
 fun ago(seconds: Long, now: Long): String {
     val d = (now - seconds) / 86_400
     return when {
-        d <= 0 -> "hoy"
-        d == 1L -> "ayer"
-        d < 30 -> "hace $d días"
-        d < 365 -> "hace ${d / 30} meses"
-        else -> "hace ${d / 365} años"
+        d <= 0 -> stringResource(Res.string.date_today)
+        d == 1L -> stringResource(Res.string.date_yesterday)
+        d < 30 -> pluralStringResource(Res.plurals.date_days_ago, d.toInt(), d.toInt())
+        d < 365 -> pluralStringResource(Res.plurals.date_months_ago, (d / 30).toInt(), (d / 30).toInt())
+        else -> pluralStringResource(Res.plurals.date_years_ago, (d / 365).toInt(), (d / 365).toInt())
     }
 }
-
-fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"

@@ -29,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.ocrm.app.resources.*
 import dev.ocrm.data.Ocrm
 import dev.ocrm.data.SqlStore
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
@@ -44,14 +46,14 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
-                placeholder = { Text("Buscar personas, teléfonos, correos…") },
+                placeholder = { Text(stringResource(Res.string.people_search_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             )
             if (rows.isEmpty()) {
                 EmptyState(
-                    if (query.isBlank()) "Aún no hay contactos" else "Nadie coincide con «$query»",
-                    if (query.isBlank()) "Añade uno con el botón + o espera a la primera sincronización." else "Prueba con otra parte del nombre, un teléfono o un correo.",
+                    if (query.isBlank()) stringResource(Res.string.people_empty) else stringResource(Res.string.people_no_match, query),
+                    if (query.isBlank()) stringResource(Res.string.people_empty_hint) else stringResource(Res.string.people_no_match_hint),
                 )
             }
             LazyColumn {
@@ -69,7 +71,7 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
                     }
                     item(key = c.href) {
                         ListItem(
-                            headlineContent = { Text(c.name.ifBlank { "Sin nombre" }) },
+                            headlineContent = { Text(c.name.ifBlank { stringResource(Res.string.contact_no_name) }) },
                             supportingContent = {
                                 val sub = listOfNotNull(c.card.organization, c.card.phones.firstOrNull() ?: c.card.emails.firstOrNull()).joinToString(" · ")
                                 if (sub.isNotEmpty()) Text(sub)
@@ -77,8 +79,8 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
                             leadingContent = { Avatar(c.name, c.uid) },
                             trailingContent = {
                                 when {
-                                    c.conflict -> Icon(Icons.Filled.Warning, "Conflicto", tint = MaterialTheme.colorScheme.tertiary)
-                                    c.favorite -> Icon(Icons.Filled.Star, "Favorito", tint = MaterialTheme.colorScheme.primary)
+                                    c.conflict -> Icon(Icons.Filled.Warning, stringResource(Res.string.contact_conflict_icon), tint = MaterialTheme.colorScheme.tertiary)
+                                    c.favorite -> Icon(Icons.Filled.Star, stringResource(Res.string.contact_favorite_icon), tint = MaterialTheme.colorScheme.primary)
                                 }
                             },
                             modifier = Modifier.clickable { nav.go(Screen.Contact(c.href)) },
@@ -88,27 +90,32 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
             }
         }
         FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            Icon(Icons.Filled.Add, "Nuevo contacto")
+            Icon(Icons.Filled.Add, stringResource(Res.string.action_add_contact))
         }
     }
 
     if (adding) {
         var name by remember { mutableStateOf("") }
+        val newContactTitle = stringResource(Res.string.people_new_contact)
+        val fullNameLabel = stringResource(Res.string.people_full_name)
+        val createLabel = stringResource(Res.string.action_create)
+        val cancelLabel = stringResource(Res.string.action_cancel)
+        val createdMsg = stringResource(Res.string.contact_created)
         AlertDialog(
             onDismissRequest = { adding = false },
-            title = { Text("Nuevo contacto") },
+            title = { Text(newContactTitle) },
             text = {
-                OutlinedTextField(name, { name = it }, label = { Text("Nombre y apellidos") }, singleLine = true)
+                OutlinedTextField(name, { name = it }, label = { Text(fullNameLabel) }, singleLine = true)
             },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     val c = ocrm.newContact(name.trim())
                     adding = false
-                    notify("Contacto creado")
+                    notify(createdMsg)
                     nav.go(Screen.Contact(c.href))
-                }) { Text("Crear") }
+                }) { Text(createLabel) }
             },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text(cancelLabel) } },
         )
     }
 }

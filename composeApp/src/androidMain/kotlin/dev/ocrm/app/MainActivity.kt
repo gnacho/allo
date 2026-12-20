@@ -22,7 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import dev.ocrm.app.resources.*
 import dev.ocrm.data.AndroidPlatform
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 
 class MainActivity : FragmentActivity() {
     private val nav = Navigator()
@@ -76,7 +81,7 @@ class MainActivity : FragmentActivity() {
             } else {
                 OcrmTheme {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Button(onClick = ::unlock) { Text("Desbloquear") }
+                        Button(onClick = ::unlock) { Text(stringResource(Res.string.action_unlock)) }
                     }
                 }
             }
@@ -99,16 +104,19 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun unlock() {
-        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                unlocked = true
-            }
-        })
-        prompt.authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Desbloquear Contactos")
-                .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)
-                .build(),
-        )
+        lifecycleScope.launch {
+            val title = getString(Res.string.unlock_title)
+            val prompt = BiometricPrompt(this@MainActivity, ContextCompat.getMainExecutor(this@MainActivity), object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    unlocked = true
+                }
+            })
+            prompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(title)
+                    .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)
+                    .build(),
+            )
+        }
     }
 }

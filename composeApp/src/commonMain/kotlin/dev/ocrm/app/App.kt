@@ -22,8 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.ocrm.app.resources.*
 import dev.ocrm.data.Ocrm
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** The screens. Tabs sit at the root of the back stack; the rest stack on top. */
 sealed interface Screen {
@@ -36,13 +39,13 @@ sealed interface Screen {
     data object Sync : Screen
 }
 
-private data class Tab(val screen: Screen, val label: String, val icon: ImageVector)
+private data class Tab(val screen: Screen, val label: StringResource, val icon: ImageVector)
 
 private val TABS = listOf(
-    Tab(Screen.Home, "Inicio", Icons.Filled.Home),
-    Tab(Screen.People, "Contactos", Icons.Filled.Person),
-    Tab(Screen.Reminders, "Recordatorios", Icons.Filled.Notifications),
-    Tab(Screen.More, "Más", Icons.Filled.Menu),
+    Tab(Screen.Home, Res.string.tab_home, Icons.Filled.Home),
+    Tab(Screen.People, Res.string.tab_contacts, Icons.Filled.Person),
+    Tab(Screen.Reminders, Res.string.tab_reminders, Icons.Filled.Notifications),
+    Tab(Screen.More, Res.string.tab_more, Icons.Filled.Menu),
 )
 
 class Navigator {
@@ -81,7 +84,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                                 selected = t.screen == screen,
                                 onClick = { nav.tab(t.screen) },
                                 icon = { Icon(t.icon, contentDescription = null) },
-                                label = { Text(t.label) },
+                                label = { Text(stringResource(t.label)) },
                             )
                         }
                     }

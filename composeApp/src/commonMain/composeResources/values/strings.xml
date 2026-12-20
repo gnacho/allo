@@ -1,0 +1,308 @@
+<resources>
+    <string name="app_name">ocrm</string>
+    <string name="app_title">Contacts</string>
+
+    <!-- Tabs (App.kt) -->
+    <string name="tab_home">Home</string>
+    <string name="tab_contacts">Contacts</string>
+    <string name="tab_reminders">Reminders</string>
+    <string name="tab_more">More</string>
+
+    <!-- Kinds (Labels.kt) -->
+    <string name="kind_note">Note</string>
+    <string name="kind_date">Date</string>
+    <string name="kind_reminder">Reminder</string>
+    <string name="kind_interaction">Interaction</string>
+    <string name="kind_task">Task</string>
+    <string name="kind_relationship">Relationship</string>
+    <string name="kind_gift">Gift</string>
+    <string name="kind_debt">Debt</string>
+    <string name="kind_pet">Pet</string>
+    <string name="kind_life_event">Life event</string>
+    <string name="kind_journal">Journal</string>
+
+    <!-- Activity kinds (Labels.kt) -->
+    <string name="activity_kind_call">Call</string>
+    <string name="activity_kind_meeting">Met in person</string>
+    <string name="activity_kind_message">Message</string>
+    <string name="activity_kind_email">Email</string>
+    <string name="activity_kind_letter">Letter</string>
+    <string name="activity_kind_other">Other</string>
+
+    <!-- Species (Labels.kt) -->
+    <string name="species_dog">Dog</string>
+    <string name="species_cat">Cat</string>
+    <string name="species_bird">Bird</string>
+    <string name="species_fish">Fish</string>
+    <string name="species_reptile">Reptile</string>
+    <string name="species_rabbit">Rabbit</string>
+    <string name="species_rodent">Rodent</string>
+    <string name="species_horse">Horse</string>
+    <string name="species_other">Other</string>
+
+    <!-- Frequencies (Labels.kt) -->
+    <string name="frequency_once">Once</string>
+    <string name="frequency_weekly">Weekly</string>
+    <string name="frequency_monthly">Monthly</string>
+    <string name="frequency_yearly">Yearly</string>
+    <plurals name="every_n_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="every_n_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="every_n_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
+    <plurals name="every_n_years">
+        <item quantity="one">Every year</item>
+        <item quantity="other">Every %1$d years</item>
+    </plurals>
+
+    <!-- Months, short and long (Common.kt) -->
+    <string name="month_short_jan">Jan</string>
+    <string name="month_short_feb">Feb</string>
+    <string name="month_short_mar">Mar</string>
+    <string name="month_short_apr">Apr</string>
+    <string name="month_short_may">May</string>
+    <string name="month_short_jun">Jun</string>
+    <string name="month_short_jul">Jul</string>
+    <string name="month_short_aug">Aug</string>
+    <string name="month_short_sep">Sep</string>
+    <string name="month_short_oct">Oct</string>
+    <string name="month_short_nov">Nov</string>
+    <string name="month_short_dec">Dec</string>
+    <string name="month_long_january">January</string>
+    <string name="month_long_february">February</string>
+    <string name="month_long_march">March</string>
+    <string name="month_long_april">April</string>
+    <string name="month_long_may">May</string>
+    <string name="month_long_june">June</string>
+    <string name="month_long_july">July</string>
+    <string name="month_long_august">August</string>
+    <string name="month_long_september">September</string>
+    <string name="month_long_october">October</string>
+    <string name="month_long_november">November</string>
+    <string name="month_long_december">December</string>
+
+    <!-- Relative dates (Common.kt) -->
+    <string name="date_today">today</string>
+    <string name="date_yesterday">yesterday</string>
+    <string name="date_tomorrow">tomorrow</string>
+    <plurals name="date_in_days">
+        <item quantity="one">in %1$d day</item>
+        <item quantity="other">in %1$d days</item>
+    </plurals>
+    <plurals name="date_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <plurals name="date_months_ago">
+        <item quantity="one">%1$d month ago</item>
+        <item quantity="other">%1$d months ago</item>
+    </plurals>
+    <plurals name="date_years_ago">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <string name="date_day_month">%1$d %2$s</string>
+    <string name="date_day_month_year">%1$d %2$s %3$d</string>
+
+    <!-- Connect (ConnectScreen.kt) -->
+    <string name="connect_title">Connect to your OpenCloud</string>
+    <string name="connect_intro">The app works offline and syncs with your OpenCloud contacts when there\'s a network. On the web, open Contacts → Settings → Connect the mobile app and scan the QR code or paste the code.</string>
+    <string name="connect_scan_qr">Scan QR code</string>
+    <string name="connect_code_label">Connection code</string>
+    <string name="connect_action">Connect</string>
+    <string name="connect_error_not_a_code">That\'s not a connection code. Copy it in full from Settings on the web.</string>
+    <string name="connect_error_newer">The code is from a newer version. Update the app.</string>
+    <string name="connect_error_incomplete">The code is missing information. Generate a new one.</string>
+    <string name="connect_error_insecure">The server doesn\'t use https, so the app won\'t send the token.</string>
+    <string name="connect_error_unauthorized">The server doesn\'t accept this token. It may be revoked or expired: generate a new one.</string>
+    <string name="connect_error_unreachable">Couldn\'t reach the server. Check your connection and try again.</string>
+    <string name="connect_error_no_books">The code doesn\'t include any address book.</string>
+    <string name="connect_token_note">The token only gives access to your contacts and the CRM. You can revoke it anytime from the web.</string>
+
+    <!-- Home (HomeScreen.kt) -->
+    <string name="home_title">Home</string>
+    <string name="home_offline_changes">Offline · %1$s</string>
+    <string name="home_synced">Synced %1$s</string>
+    <string name="home_people">People</string>
+    <string name="home_reminders_30d">Reminders · 30 days</string>
+    <string name="home_open_tasks">Open tasks</string>
+    <string name="home_favorites">Favorites</string>
+    <string name="home_recent">Recently viewed</string>
+    <string name="home_attention">Needs attention</string>
+    <string name="home_all_clear">All caught up</string>
+    <string name="home_all_clear_hint">No reminders or tasks for this week.</string>
+    <string name="home_task_due">Task · %1$s</string>
+    <string name="home_stale_title">You haven\'t talked to %1$s in a while</string>
+    <string name="home_this_person">this person</string>
+    <string name="home_last_contact">Last contact %1$d days ago</string>
+    <string name="home_timeline">Your timeline</string>
+    <string name="home_empty_title">Nothing here yet</string>
+    <string name="home_empty_hint">What you log on a contact (calls, notes, gifts…) will show up here.</string>
+    <plurals name="changes_pending">
+        <item quantity="one">%1$d change pending</item>
+        <item quantity="other">%1$d changes pending</item>
+    </plurals>
+
+    <!-- People (PeopleScreen.kt) -->
+    <string name="people_search_placeholder">Search people, phones, emails…</string>
+    <string name="people_empty">No contacts yet</string>
+    <string name="people_no_match">No one matches \"%1$s\"</string>
+    <string name="people_empty_hint">Add one with the + button or wait for the first sync.</string>
+    <string name="people_no_match_hint">Try another part of the name, a phone or an email.</string>
+    <string name="contact_no_name">No name</string>
+    <string name="contact_conflict_icon">Conflict</string>
+    <string name="contact_favorite_icon">Favorite</string>
+    <string name="action_add_contact">New contact</string>
+    <string name="people_new_contact">New contact</string>
+    <string name="people_full_name">Full name</string>
+    <string name="action_create">Create</string>
+    <string name="contact_created">Contact created</string>
+
+    <!-- Contact (ContactScreen.kt) -->
+    <string name="contact_tab_details">Details</string>
+    <string name="contact_tab_activity">Interactions</string>
+    <string name="contact_tab_dates">Dates</string>
+    <string name="contact_tab_people">Relationships</string>
+    <string name="contact_tab_pets">Pets</string>
+    <string name="contact_tab_things">Gifts and debts</string>
+    <string name="action_back">Back</string>
+    <string name="contact_unfavorite">Remove from favorites</string>
+    <string name="contact_favorite">Mark as favorite</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="contact_call">Call</string>
+    <string name="contact_message">Message</string>
+    <string name="contact_email">Email</string>
+    <string name="contact_conflict_body">This contact changed on the server while you were editing it here.</string>
+    <string name="contact_conflict_hint">You\'re seeing the server\'s version. Your edit of the phone is saved.</string>
+    <string name="contact_keep_mine">Use mine</string>
+    <string name="contact_keep_server">Keep the server\'s</string>
+    <string name="contact_send_mine">Your version will be sent</string>
+    <string name="contact_phone">Phone</string>
+    <string name="contact_birthday">Birthday</string>
+    <string name="contact_empty">No data</string>
+    <string name="contact_empty_hint">Edit the contact on the web to add phones or emails.</string>
+    <string name="contact_nothing">Nothing yet</string>
+    <string name="contact_nothing_hint">Tap \"Log it\" to add the first one.</string>
+    <string name="contact_log">Log it</string>
+    <string name="contact_log_for">Log it · %1$s</string>
+    <string name="contact_sheet_activity">Interaction (call, meeting…)</string>
+    <string name="contact_sheet_date">Important date</string>
+    <string name="action_saved">Saved</string>
+    <string name="action_done">Done</string>
+    <string name="action_deleted">Deleted</string>
+    <string name="contact_name">Name</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="contact_delete_confirm">Delete %1$s?</string>
+    <string name="contact_delete_confirm_hint">It will also be deleted from the server on the next sync.</string>
+    <string name="contact_deleted">Contact deleted</string>
+    <string name="item_due">Due %1$s</string>
+    <string name="item_finished">Finished</string>
+    <string name="gift_status_given">Given</string>
+    <string name="gift_status_received">Received</string>
+    <string name="gift_status_idea">Idea</string>
+    <string name="debt_i_owe">I owe them</string>
+    <string name="debt_they_owe">They owe me</string>
+    <string name="debt_settled"> · settled</string>
+    <string name="item_unsynced">not synced</string>
+
+    <!-- Reminders (OtherScreens.kt) -->
+    <string name="reminders_title">Reminders</string>
+    <string name="reminders_empty">No reminders</string>
+    <string name="reminders_empty_hint">Create them from a person\'s card: birthdays, call every month…</string>
+    <string name="bucket_overdue">Overdue</string>
+    <string name="bucket_this_week">This week</string>
+    <string name="bucket_this_month">This month</string>
+    <string name="bucket_later">Later</string>
+    <string name="bucket_done">Done</string>
+
+    <!-- More (OtherScreens.kt) -->
+    <string name="more_title">More</string>
+    <string name="more_book">Address book</string>
+    <string name="more_things">Things</string>
+    <string name="more_pets">Pets</string>
+    <string name="more_settings">Settings</string>
+    <string name="more_sync_account">Sync and account</string>
+    <string name="more_crm_off">The server doesn\'t have the CRM enabled (or it\'s a version without a change log), so the app only shows contacts.</string>
+
+    <!-- Pets (OtherScreens.kt) -->
+    <string name="pets_title">Pets</string>
+    <string name="pets_empty">No pets</string>
+    <string name="pets_empty_hint">Add them from the person\'s card using \"Log it\".</string>
+
+    <!-- Sync (OtherScreens.kt) -->
+    <string name="sync_title">Sync</string>
+    <string name="sync_syncing">Syncing…</string>
+    <string name="sync_unauthorized">The server no longer accepts the token (did you revoke it?). Disconnect and reconnect with a new code.</string>
+    <string name="sync_error">Server error (%1$s). It will retry.</string>
+    <string name="sync_offline_full">Offline. Changes are saved here and sent once you\'re back online.</string>
+    <string name="sync_up_to_date">Up to date · last sync %1$s</string>
+    <string name="sync_never">Not synced yet.</string>
+    <string name="sync_offline">Offline</string>
+    <string name="sync_failed">Couldn\'t sync</string>
+    <string name="sync_done">Synced</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_server">Server</string>
+    <string name="sync_user">User</string>
+    <string name="sync_token_expires">Token expires</string>
+    <string name="sync_lock">Lock with fingerprint or PIN</string>
+    <string name="sync_lock_hint">Asks to unlock when opening the app.</string>
+    <string name="sync_disconnect_action">Disconnect and delete this phone\'s data</string>
+    <string name="disconnect_confirm_title">Disconnect?</string>
+    <string name="disconnect_confirm_body">The local copy and the token on this phone will be deleted.</string>
+    <string name="disconnect_confirm_revoke">To also invalidate the token on the server, revoke it on the web (Settings → Connect the mobile app).</string>
+    <string name="action_disconnect">Disconnect</string>
+    <plurals name="changes_pending_send">
+        <item quantity="one">%1$d change pending to send</item>
+        <item quantity="other">%1$d changes pending to send</item>
+    </plurals>
+    <plurals name="contacts_conflict">
+        <item quantity="one">%1$d contact with a conflict: open it to choose a version</item>
+        <item quantity="other">%1$d contacts with conflicts: open them to choose a version</item>
+    </plurals>
+    <plurals name="changes_rejected">
+        <item quantity="one">%1$d change rejected by the server</item>
+        <item quantity="other">%1$d changes rejected by the server</item>
+    </plurals>
+    <plurals name="disconnect_unsent">
+        <item quantity="one">There is %1$d unsent change that will be lost.</item>
+        <item quantity="other">There are %1$d unsent changes that will be lost.</item>
+    </plurals>
+
+    <!-- Item form (ItemForm.kt) -->
+    <string name="form_new_prefix">New: </string>
+    <string name="date_kind_birthday">Birthday</string>
+    <string name="date_kind_anniversary">Anniversary</string>
+    <string name="date_kind_deceased">Passed away</string>
+    <string name="date_kind_other">Other</string>
+    <string name="form_what_happened">What happened</string>
+    <string name="form_title">Title</string>
+    <string name="form_remind_me">Remind me…</string>
+    <string name="form_date_name">Date name</string>
+    <string name="form_name">Name</string>
+    <string name="form_gift">Gift</string>
+    <string name="form_reason">Reason</string>
+    <string name="form_born">Born (optional)</string>
+    <string name="form_due">Due (optional)</string>
+    <string name="form_date">Date</string>
+    <string name="form_date_placeholder">17/5/1980 or 17/5</string>
+    <string name="form_once_needs_year">Once needs the year</string>
+    <string name="form_amount">Amount (%1$s)</string>
+    <string name="form_settled">Settled</string>
+    <string name="form_text">Text</string>
+    <string name="form_details">Details (optional)</string>
+    <string name="form_not_sent">Not sent to the server yet.</string>
+
+    <!-- Lock screen (MainActivity.kt, ScanActivity.kt) -->
+    <string name="action_unlock">Unlock</string>
+    <string name="unlock_title">Unlock Contacts</string>
+    <string name="scan_no_camera">No camera: paste the code by hand.</string>
+</resources>

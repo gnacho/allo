@@ -1,44 +1,77 @@
 package dev.ocrm.app
 
+import androidx.compose.runtime.Composable
+import dev.ocrm.app.resources.*
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
-/** Spanish wording for the server's slugs. The web app's catalogue
+/** Wording for the server's slugs. The web app's catalogue
  *  (`relationship-types`, `pet-species`) has more; these cover the lists. */
 
-fun kindLabel(k: Kind): String = when (k) {
-    Kind.NOTE -> "Nota"
-    Kind.DATE -> "Fecha"
-    Kind.REMINDER -> "Recordatorio"
-    Kind.ACTIVITY -> "Actividad"
-    Kind.TASK -> "Tarea"
-    Kind.RELATIONSHIP -> "Relación"
-    Kind.GIFT -> "Regalo"
-    Kind.DEBT -> "Deuda"
-    Kind.PET -> "Mascota"
-    Kind.LIFE_EVENT -> "Acontecimiento"
-    Kind.JOURNAL_ENTRY -> "Diario"
-}
+@Composable
+fun kindLabel(k: Kind): String = stringResource(when (k) {
+    Kind.NOTE -> Res.string.kind_note
+    Kind.DATE -> Res.string.kind_date
+    Kind.REMINDER -> Res.string.kind_reminder
+    Kind.ACTIVITY -> Res.string.kind_interaction
+    Kind.TASK -> Res.string.kind_task
+    Kind.RELATIONSHIP -> Res.string.kind_relationship
+    Kind.GIFT -> Res.string.kind_gift
+    Kind.DEBT -> Res.string.kind_debt
+    Kind.PET -> Res.string.kind_pet
+    Kind.LIFE_EVENT -> Res.string.kind_life_event
+    Kind.JOURNAL_ENTRY -> Res.string.kind_journal
+})
 
-val ACTIVITY_KINDS = listOf("call" to "Llamada", "meeting" to "En persona", "message" to "Mensaje", "email" to "Correo", "letter" to "Carta", "other" to "Otro")
-fun activityLabel(slug: String?) = ACTIVITY_KINDS.firstOrNull { it.first == slug }?.second ?: "Actividad"
-
-val SPECIES = listOf(
-    "dog" to "Perro", "cat" to "Gato", "bird" to "Pájaro", "fish" to "Pez", "reptile" to "Reptil",
-    "rabbit" to "Conejo", "rodent" to "Roedor", "horse" to "Caballo", "other" to "Otra",
+val ACTIVITY_KINDS: List<Pair<String, StringResource>> = listOf(
+    "call" to Res.string.activity_kind_call,
+    "meeting" to Res.string.activity_kind_meeting,
+    "message" to Res.string.activity_kind_message,
+    "email" to Res.string.activity_kind_email,
+    "letter" to Res.string.activity_kind_letter,
+    "other" to Res.string.activity_kind_other,
 )
-fun speciesLabel(slug: String?) = SPECIES.firstOrNull { it.first == slug }?.second ?: "Mascota"
 
-val FREQUENCIES = listOf("once" to "Una vez", "weekly" to "Cada semana", "monthly" to "Cada mes", "yearly" to "Cada año")
+@Composable
+fun activityLabel(slug: String?): String =
+    stringResource(ACTIVITY_KINDS.firstOrNull { it.first == slug }?.second ?: Res.string.kind_interaction)
+
+val SPECIES: List<Pair<String, StringResource>> = listOf(
+    "dog" to Res.string.species_dog,
+    "cat" to Res.string.species_cat,
+    "bird" to Res.string.species_bird,
+    "fish" to Res.string.species_fish,
+    "reptile" to Res.string.species_reptile,
+    "rabbit" to Res.string.species_rabbit,
+    "rodent" to Res.string.species_rodent,
+    "horse" to Res.string.species_horse,
+    "other" to Res.string.species_other,
+)
+
+@Composable
+fun speciesLabel(slug: String?): String =
+    stringResource(SPECIES.firstOrNull { it.first == slug }?.second ?: Res.string.kind_pet)
+
+val FREQUENCIES: List<Pair<String, StringResource>> = listOf(
+    "once" to Res.string.frequency_once,
+    "weekly" to Res.string.frequency_weekly,
+    "monthly" to Res.string.frequency_monthly,
+    "yearly" to Res.string.frequency_yearly,
+)
+
+@Composable
 fun frequencyLabel(slug: String?, every: Long?): String {
     val n = (every ?: 1).toInt()
     return when (slug) {
-        "daily" -> if (n == 1) "Cada día" else "Cada $n días"
-        "weekly" -> if (n == 1) "Cada semana" else "Cada $n semanas"
-        "monthly" -> if (n == 1) "Cada mes" else "Cada $n meses"
-        "yearly" -> if (n == 1) "Cada año" else "Cada $n años"
-        else -> "Una vez"
+        "daily" -> pluralStringResource(Res.plurals.every_n_days, n, n)
+        "weekly" -> pluralStringResource(Res.plurals.every_n_weeks, n, n)
+        "monthly" -> pluralStringResource(Res.plurals.every_n_months, n, n)
+        "yearly" -> pluralStringResource(Res.plurals.every_n_years, n, n)
+        else -> stringResource(Res.string.frequency_once)
     }
 }
 
@@ -76,9 +109,10 @@ fun parseMoney(text: String, currency: String): Long? {
 }
 
 /** A one-line title for any row. */
+@Composable
 fun itemTitle(i: Item): String {
     val d = i.data
-    return when (i.kind) {
+    val raw = when (i.kind) {
         Kind.NOTE -> d.string("title")?.ifBlank { null } ?: d.string("body").orEmpty().lineSequence().firstOrNull().orEmpty()
         Kind.ACTIVITY -> d.string("summary")?.ifBlank { null } ?: activityLabel(d.string("kind"))
         Kind.TASK -> d.string("title").orEmpty()
@@ -88,7 +122,8 @@ fun itemTitle(i: Item): String {
         Kind.PET -> d.string("name").orEmpty()
         Kind.RELATIONSHIP -> d.string("other_name") ?: d.string("type").orEmpty()
         Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> d.string("title").orEmpty()
-    }.ifBlank { kindLabel(i.kind) }
+    }
+    return if (raw.isBlank()) kindLabel(i.kind) else raw
 }
 
 /** `{year, month, day}` objects the server uses for pets' and events' dates. */
