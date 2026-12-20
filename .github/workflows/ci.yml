@@ -48,6 +48,20 @@ jobs:
       # The whole core: sync rules, conflict rules, the outbox, the local book.
       - run: ./gradlew :shared:desktopTest --console=plain
 
+      # The relationship catalogue is a copy of the server's, on purpose: the
+      # phone writes offline and the module refuses a slug it does not know, so
+      # it cannot ask first. The two drifting apart is the part that is not on
+      # purpose, and it is silent - a changed inverse shows the far end of a
+      # relationship as the wrong kind of relative. Comparing the two copies is
+      # something only a place that can see both repositories can do, which is
+      # here. It also checks that every type this build ships has a word for it
+      # in both languages, since the label falls back to the raw slug and would
+      # otherwise offer `uncle_aunt` in the picker. Needs network, so it runs
+      # after the tests: a GitHub outage should not be the first thing a
+      # contributor sees.
+      - name: Relationship catalogue in step with the server, and named
+        run: python3 tools/check-relationship-catalogue.py
+
       # Schema changes break the phones that already have the app, never the
       # build, so this is the one check that has to be named out loud: it fails
       # when the CREATE statements and the migrations stop describing the same

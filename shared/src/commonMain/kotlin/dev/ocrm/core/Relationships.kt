@@ -14,6 +14,13 @@ package dev.ocrm.core
  *
  * The same goes for the other rules. They are checked here, before the row
  * exists, rather than discovered a sync later.
+ *
+ * What a copy cannot do is notice that the original moved, so that is checked
+ * outside the code: `tools/check-relationship-catalogue.py` compares the table
+ * below with the server's on every pull request. Adding a type here without
+ * adding it there - or the other way round - fails the build rather than
+ * reaching somebody's phone, which is the only way a drift here would ever be
+ * found: a wrong inverse is not an error, it is a cousin shown as a sibling.
  */
 object Relationships {
     /**
