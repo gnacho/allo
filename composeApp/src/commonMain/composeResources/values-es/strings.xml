@@ -153,7 +153,7 @@
     <!-- Personas (PeopleScreen.kt) -->
     <string name="people_search_placeholder">Buscar personas, teléfonos, correos…</string>
     <string name="people_empty">Aún no hay contactos</string>
-    <string name="people_no_match">Nadie coincide con \"%1$s\"</string>
+    <string name="people_no_match">Nadie coincide con "%1$s"</string>
     <string name="people_empty_hint">Añade uno con el botón + o espera a la primera sincronización.</string>
     <string name="people_no_match_hint">Prueba con otra parte del nombre, un teléfono o un correo.</string>
     <string name="contact_no_name">Sin nombre</string>
@@ -190,7 +190,7 @@
     <string name="contact_empty">Sin datos</string>
     <string name="contact_empty_hint">Edita el contacto en la web para añadir teléfonos o correos.</string>
     <string name="contact_nothing">Nada todavía</string>
-    <string name="contact_nothing_hint">Pulsa \"Registrar\" para añadir la primera.</string>
+    <string name="contact_nothing_hint">Pulsa "Registrar" para añadir la primera.</string>
     <string name="contact_log">Registrar</string>
     <string name="contact_log_for">Registrar · %1$s</string>
     <string name="contact_sheet_activity">Actividad (llamada, encuentro…)</string>
@@ -236,7 +236,7 @@
     <!-- Mascotas (OtherScreens.kt) -->
     <string name="pets_title">Mascotas</string>
     <string name="pets_empty">Sin mascotas</string>
-    <string name="pets_empty_hint">Añádelas desde la ficha de su persona con \"Registrar\".</string>
+    <string name="pets_empty_hint">Añádelas desde la ficha de su persona con "Registrar".</string>
 
     <!-- Sincronización (OtherScreens.kt) -->
     <string name="sync_title">Sincronización</string>

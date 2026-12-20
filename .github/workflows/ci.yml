@@ -34,6 +34,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Compose resources are not Android resources: `\'` and `\"` are not
+      # escapes here, they are backslashes that reach the screen. Easy to write
+      # out of habit and invisible until somebody reads a sentence in the app,
+      # so it is checked rather than remembered.
+      - name: No Android-style escapes in Compose resources
+        run: |
+          if grep -rnE '\\'"'"'|\\"' composeApp/src/commonMain/composeResources/; then
+            echo "::error::Compose resources keep the backslash - write the quote as itself"
+            exit 1
+          fi
+
       # The whole core: sync rules, conflict rules, the outbox, the local book.
       - run: ./gradlew :shared:desktopTest --console=plain
 
