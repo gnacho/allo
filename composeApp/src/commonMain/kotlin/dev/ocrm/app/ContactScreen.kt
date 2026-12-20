@@ -249,7 +249,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
         when (k) {
             Kind.RELATIONSHIP -> RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = null, onDismiss = { form = null }, onSave = save)
             Kind.LIFE_EVENT -> LifeEventForm(book = book, writtenFrom = c.uid, item = null, onDismiss = { form = null }, onSave = save)
-            else -> ItemForm(kind = k, existing = null, onDismiss = { form = null }, onSave = save)
+            else -> ItemForm(kind = k, existing = null, today = today, onDismiss = { form = null }, onSave = save)
         }
     }
     editing?.let { i ->
@@ -259,7 +259,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             Kind.RELATIONSHIP -> RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
             Kind.LIFE_EVENT -> LifeEventForm(book = book, writtenFrom = c.uid, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
             Kind.JOURNAL_ENTRY -> JournalForm(people = book, today = today, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
-            else -> ItemForm(kind = i.kind, existing = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
+            else -> ItemForm(kind = i.kind, existing = i, today = today, onDismiss = { editing = null }, onDelete = remove, onSave = save)
         }
     }
     if (renaming) {

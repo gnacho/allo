@@ -162,7 +162,7 @@ fun PetsScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
         }
     }
     editing?.let { p ->
-        ItemForm(Kind.PET, p, onDismiss = { editing = null }, onDelete = { ocrm.remove(p.localId); editing = null }) {
+        ItemForm(Kind.PET, p, ocrm.today(), onDismiss = { editing = null }, onDelete = { ocrm.remove(p.localId); editing = null }) {
             ocrm.edit(p.localId, it); editing = null
         }
     }
