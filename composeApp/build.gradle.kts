@@ -68,6 +68,8 @@ android {
     buildTypes {
         debug {
             // Lets a debug build talk to a local test server over plain http.
+            // The platform has to agree as well, or the request never leaves
+            // the phone: `src/debug/AndroidManifest.xml` is the other half.
             buildConfigField("boolean", "ALLOW_HTTP", "true")
         }
         release {
