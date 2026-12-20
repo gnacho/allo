@@ -161,20 +161,38 @@ object LifeEvents {
      * A year on its own is the point of the field. The server takes one
      * because somebody knows the year they moved house and not the week, and a
      * form that demands a day gets a day somebody made up.
+     *
+     * [style] decides only which of the two numbers in `5/6/1998` is the day;
+     * `6/1998` is a month and a year in either order, and the ISO form is the
+     * same everywhere. As in [Formats.parseDay], an order that produces a day
+     * that cannot exist falls back to the other one.
      */
-    fun parseWhen(text: String): Triple<Int, Int?, Int?>? {
+    fun parseWhen(text: String, style: Formats.Style = Formats.EUROPEAN): Triple<Int, Int?, Int?>? {
         val t = text.trim()
         val iso = Regex("^(\\d{4})(?:-(\\d{1,2})(?:-(\\d{1,2}))?)?$").find(t)
         val slash = Regex("^(?:(?:(\\d{1,2})/)?(\\d{1,2})/)?(\\d{4})$").find(t)
         val (y, m, d) = when {
             iso != null -> iso.groupValues.let { Triple(it[1], it[2], it[3]) }
-            slash != null -> slash.groupValues.let { Triple(it[3], it[2], it[1]) }
+            // The year is always last; the two before it are whichever way
+            // round this reader writes them.
+            slash != null -> slash.groupValues.let {
+                if (it[1].isEmpty() || style.dayFirst) Triple(it[3], it[2], it[1]) else Triple(it[3], it[1], it[2])
+            }
             else -> return null
         }
         val year = y.toIntOrNull() ?: return null
         if (year !in 1..9999) return null
-        val month = m.toIntOrNull()
-        val day = d.toIntOrNull()
+        val whole = whenParts(year, m.toIntOrNull(), d.toIntOrNull())
+        // Read the other way round rather than refused: the 17th month is not
+        // a date in any order, and "not a real day" is not an answer to it.
+        return whole ?: if (slash != null && slash.groupValues[1].isNotEmpty()) {
+            whenParts(year, d.toIntOrNull(), m.toIntOrNull())
+        } else {
+            null
+        }
+    }
+
+    private fun whenParts(year: Int, month: Int?, day: Int?): Triple<Int, Int?, Int?>? {
         if (month != null && month !in 1..12) return null
         if (day != null && (month == null || day !in 1..CivilDate.daysInMonth(year, month))) return null
         return Triple(year, month, day)

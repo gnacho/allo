@@ -2,6 +2,8 @@ package dev.ocrm.app
 
 import androidx.compose.runtime.Composable
 import dev.ocrm.app.resources.*
+import androidx.compose.ui.text.intl.Locale
+import dev.ocrm.core.Formats
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
@@ -77,38 +79,26 @@ fun frequencyLabel(slug: String?, every: Long?): String {
     }
 }
 
+/**
+ * How this reader writes numbers and days, read off the platform the same way
+ * the strings themselves are picked.
+ *
+ * Not a `CompositionLocal` and not a parameter: the rules are in [Formats] and
+ * what is needed here is only which locale is in front of us, which is the
+ * same question Compose Resources answers when it chooses `values-es`. Doing
+ * it as a plain call also keeps it usable inside `remember {}`, where a form
+ * builds its initial text and a `@Composable` cannot be called.
+ */
+fun formats(): Formats.Style = Locale.current.let { Formats.styleOf(it.language, it.region) }
+
 /** Amounts are integer minor units with an ISO code, as on the server and
  *  in the web app (`src/utils/money.ts`); never a float. */
-fun minorDigits(currency: String): Int = when (currency.uppercase()) {
-    "JPY", "KRW", "CLP", "ISK", "VND", "XAF", "XOF", "PYG", "UGX" -> 0
-    "BHD", "KWD", "TND", "JOD", "OMR", "IQD", "LYD" -> 3
-    else -> 2
-}
+fun minorDigits(currency: String): Int = Formats.minorDigits(currency)
 
-fun money(amount: Long?, currency: String?): String {
-    if (amount == null) return ""
-    val code = currency?.ifBlank { null } ?: "EUR"
-    val digits = minorDigits(code)
-    val neg = amount < 0
-    val abs = if (neg) -amount else amount
-    var div = 1L
-    repeat(digits) { div *= 10 }
-    val whole = (abs / div).toString()
-    val frac = if (digits == 0) "" else "," + (abs % div).toString().padStart(digits, '0')
-    return (if (neg) "-" else "") + whole + frac + " " + code
-}
+fun money(amount: Long?, currency: String?): String = Formats.money(amount, currency, formats())
 
-/** "12,50" or "12.5" in the currency's minor units; null when not a number. */
-fun parseMoney(text: String, currency: String): Long? {
-    val t = text.trim().replace(" ", "").replace(',', '.')
-    val m = Regex("^(\\d+)(?:\\.(\\d+))?$").find(t) ?: return null
-    val digits = minorDigits(currency)
-    val frac = m.groupValues[2]
-    if (frac.length > digits) return null
-    var div = 1L
-    repeat(digits) { div *= 10 }
-    return m.groupValues[1].toLong() * div + (frac.padEnd(digits, '0').ifEmpty { "0" }).toLong()
-}
+/** "12,50", "12.50" or "1.234,56" in the currency's minor units; null when not a number. */
+fun parseMoney(text: String, currency: String): Long? = Formats.parseMoney(text, currency)
 
 /**
  * Wording for a relationship type. Unknown slugs come back as they are: a row
@@ -259,22 +249,18 @@ fun civilObj(year: Int?, month: Int, day: Int): JsonValue.Obj =
     dev.ocrm.core.jsonObj("year" to year, "month" to month, "day" to day)
 
 /**
- * A date typed the Spanish way: `17/5/1980`, `17/05` (no year) or ISO
+ * A date typed in the reader's order - `17/5/1980` or `5/17/1980` - or ISO
  * `1980-05-17`. Returns year (or null), month, day; null if it is not a real
- * day. Never goes through a time zone.
+ * day. Never goes through a time zone. Rules and the fallback between the two
+ * orders: [Formats.parseDay].
  */
-fun parseDayInput(text: String): Triple<Int?, Int, Int>? {
-    val t = text.trim()
-    Regex("^(\\d{4})-(\\d{1,2})-(\\d{1,2})$").find(t)?.let { m ->
-        val (y, mo, d) = m.destructured
-        return valid(y.toInt(), mo.toInt(), d.toInt())
-    }
-    val m = Regex("^(\\d{1,2})[/.-](\\d{1,2})(?:[/.-](\\d{4}))?$").find(t) ?: return null
-    val (d, mo, y) = m.destructured
-    return valid(y.toIntOrNull(), mo.toInt(), d.toInt())
-}
+fun parseDayInput(text: String): Triple<Int?, Int, Int>? = Formats.parseDay(text, formats())
 
-private fun valid(y: Int?, m: Int, d: Int): Triple<Int?, Int, Int>? =
-    if (m in 1..12 && d in 1..dev.ocrm.core.CivilDate.daysInMonth(y ?: 2000, m)) Triple(y, m, d) else null
+fun formatDayInput(y: Int?, m: Int, d: Int) = Formats.formatDay(y, m, d, formats())
 
-fun formatDayInput(y: Int?, m: Int, d: Int) = if (y != null) "$d/$m/$y" else "$d/$m"
+/**
+ * The example a date field shows, built by the formatter itself so that the
+ * two cannot disagree. 17 May 1980 reads differently in each order, which is
+ * the point of showing it.
+ */
+fun dayExample(withYear: Boolean): String = formatDayInput(if (withYear) 1980 else null, 5, 17)

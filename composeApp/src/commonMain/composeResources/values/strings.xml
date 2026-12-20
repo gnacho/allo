@@ -315,7 +315,7 @@
     <string name="form_born">Born (optional)</string>
     <string name="form_due">Due (optional)</string>
     <string name="form_date">Date</string>
-    <string name="form_date_placeholder">17/5/1980 or 17/5</string>
+    <string name="form_date_placeholder">%1$s or %2$s</string>
     <string name="form_once_needs_year">Once needs the year</string>
     <string name="form_amount">Amount (%1$s)</string>
     <string name="form_settled">Settled</string>
@@ -413,7 +413,7 @@
     <string name="ev_group_other">Other</string>
     <string name="ev_what_happened">What happened</string>
     <string name="ev_when">When</string>
-    <string name="ev_when_hint">A year is enough: 1998, 06/1998 or 05/06/1998</string>
+    <string name="ev_when_hint">A year is enough: %1$s, %2$s or %3$s</string>
     <string name="ev_title">Title</string>
     <string name="ev_place">Where</string>
     <string name="ev_who_was_there">Who was there</string>

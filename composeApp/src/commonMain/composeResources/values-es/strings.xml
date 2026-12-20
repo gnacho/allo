@@ -315,7 +315,7 @@
     <string name="form_born">Nació (opcional)</string>
     <string name="form_due">Vence (opcional)</string>
     <string name="form_date">Fecha</string>
-    <string name="form_date_placeholder">17/5/1980 o 17/5</string>
+    <string name="form_date_placeholder">%1$s o %2$s</string>
     <string name="form_once_needs_year">Una vez necesita el año</string>
     <string name="form_amount">Importe (%1$s)</string>
     <string name="form_settled">Saldada</string>
@@ -414,7 +414,7 @@
     <string name="ev_group_other">Otro</string>
     <string name="ev_what_happened">Qué pasó</string>
     <string name="ev_when">Cuándo</string>
-    <string name="ev_when_hint">Basta el año: 1998, 06/1998 o 05/06/1998</string>
+    <string name="ev_when_hint">Basta el año: %1$s, %2$s o %3$s</string>
     <string name="ev_title">Título</string>
     <string name="ev_place">Dónde</string>
     <string name="ev_who_was_there">Quién estuvo</string>
