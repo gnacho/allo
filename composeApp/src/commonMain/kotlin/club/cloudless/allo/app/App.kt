@@ -73,6 +73,14 @@ class Navigator {
     fun tab(s: Screen) { stack.clear(); stack.add(s) }
     /** False when there is nothing to go back to (the platform then closes). */
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
+
+    /** Puts back a stack that outlived the object, from [ScreenState]. An
+     *  empty one is ignored: there would be no `current` to draw. */
+    fun restore(screens: List<Screen>) {
+        if (screens.isEmpty()) return
+        stack.clear()
+        stack.addAll(screens)
+    }
 }
 
 @Composable
