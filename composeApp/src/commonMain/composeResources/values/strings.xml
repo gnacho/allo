@@ -530,4 +530,12 @@
     <string name="share_everybody">Everybody</string>
     <string name="share_saved">Saved to %1$s</string>
     <string name="share_nobody_hint">Add somebody first and the share will have somewhere to go.</string>
+    <string name="cadence_title">How often to keep in touch</string>
+    <string name="cadence_hint">Only people with a rhythm are ever chased. Everybody else is left alone.</string>
+    <string name="cadence_none">Never remind me</string>
+    <string name="cadence_weekly">Weekly</string>
+    <string name="cadence_monthly">Monthly</string>
+    <string name="cadence_quarterly">Every three months</string>
+    <string name="cadence_yearly">Once a year</string>
+    <string name="home_never_contacted">Nothing logged yet</string>
 </resources>

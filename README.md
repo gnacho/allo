@@ -76,6 +76,18 @@ Headings, rather than bullet lists, because a note with two paragraphs in it end
 
 Reading an export back in is not implemented yet, and is tracked separately: a backup without a restore is misleading, so the two belong together rather than half each.
 
+## Keeping in touch
+
+Each person can be given a rhythm - weekly, monthly, every three months, once a year - and the home screen lists the ones who have gone quiet for longer than their own. Nobody owes their sister and a supplier the same silence, so there is no single number for everybody.
+
+**Nothing is set by default, and that is the point.** The list only ever fills up with people put there on purpose: most of an address book is the plumber, and a list that chases everybody is one you stop reading, which is the failure mode that kills apps of this kind.
+
+Only interactions count as contact. A note is something written down about somebody, not a conversation that happened - filing a link somebody sent you cannot be allowed to reset the clock.
+
+Somebody with a rhythm and nothing logged at all is listed as having nothing registered rather than skipped, because setting a rhythm and watching nothing happen would look broken, and rather than as "0 days ago", because the app does not know when they were last spoken to and a number it invented is how a list like this stops being believed.
+
+The rhythm is kept on the vCard as `X-ALLO-CADENCE`, which means it needs no server at all: a card in a local-only address book carries it exactly as a synced one does. Clients that do not know the field keep it anyway - this app and the web contacts app both write back the properties they do not understand.
+
 ## Sharing into it
 
 Anything that shares plain text - a browser, a messaging app, a notes app - offers Allo as a destination. The text arrives on a screen that asks who it is about, with a search box over the address book and the people most recently opened at the top, and the form it opens is the ordinary one, so the text can be edited before it is kept.

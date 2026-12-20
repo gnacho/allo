@@ -27,6 +27,7 @@ import club.cloudless.allo.core.Relationships
 import club.cloudless.allo.core.ServerException
 import club.cloudless.allo.core.StoredContact
 import club.cloudless.allo.core.UnreadableException
+import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.VCard
 import club.cloudless.allo.core.Zone
 import club.cloudless.allo.db.OcrmDatabase
@@ -383,7 +384,11 @@ class Ocrm(
         changed()
     }
 
-    fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name) }
+    /** Everybody in the open book, each with the rhythm written on their card.
+     *  The pickers that use this do not care about the cadence, but a person
+     *  built without it reads as "never chase me", and a caller that fed these
+     *  to [Feed.attention] would get a list that is always empty. */
+    fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name, Cadence.of(it.card)) }
 
     /**
      * Every relationship already recorded between [uid] and somebody else,
