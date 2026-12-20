@@ -165,12 +165,36 @@ UPDATE book_state SET dav_token = ? WHERE book = ?;
 setLastSync:
 UPDATE book_state SET last_sync_at = ? WHERE book = ?;
 
--- Disconnecting wipes the phone's copy.
+-- Disconnecting wipes the copy of what the account holds, and only that. Rows
+-- in a local book were never the server's to begin with: they were written on
+-- this phone, by somebody who may never have had an account, so losing them on
+-- disconnect would be deleting the user's own notebook because they signed out
+-- of something else. The pattern is matched here rather than in Kotlin so that
+-- no caller can forget it; `pending_op.book` is nullable, hence the IS NULL arm
+-- (an operation with no book is an account operation, which goes).
 wipeContacts:
-DELETE FROM contact;
+DELETE FROM contact WHERE book NOT LIKE 'local:%';
 wipeItems:
-DELETE FROM item;
+DELETE FROM item WHERE book NOT LIKE 'local:%';
 wipeOps:
-DELETE FROM pending_op;
+DELETE FROM pending_op WHERE book IS NULL OR book NOT LIKE 'local:%';
 wipeBooks:
-DELETE FROM book_state;
+DELETE FROM book_state WHERE book NOT LIKE 'local:%';
+
+-- Moving a local book into a real one, after connecting an account. Contacts
+-- keep their vCard and their uid and are re-keyed to the account's collection,
+-- which is also what makes them new to the server: no etag, `is_new`, dirty.
+moveLocalContacts:
+UPDATE OR IGNORE contact
+SET href = :book || uid || '.vcf', book = :book, etag = NULL, is_new = 1, dirty = 1
+WHERE book = :from;
+moveLocalItems:
+UPDATE item SET book = :book WHERE book = :from;
+moveLocalOps:
+UPDATE pending_op SET book = :book WHERE book = :from;
+dropLocalBookState:
+DELETE FROM book_state WHERE book = :from;
+localContactCount:
+SELECT count(*) FROM contact WHERE book = :book AND deleted = 0;
+localItemCount:
+SELECT count(*) FROM item WHERE book = :book;

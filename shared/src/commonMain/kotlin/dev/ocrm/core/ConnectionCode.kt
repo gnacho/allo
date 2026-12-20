@@ -56,7 +56,18 @@ object ConnectionCode {
         val server = obj.string("server")?.trimEnd('/')
         val user = obj.string("user")
         val token = obj.string("token")
-        val books = obj.array("books")?.mapNotNull { (it as? JsonValue.Str)?.value }
+        // Only collection paths are books. Anything else is either a mistake
+        // that would become a request to a URL nobody meant to build, or a
+        // string shaped like this phone's own local book, which must never
+        // arrive from outside: local rows are the ones disconnecting keeps.
+        // Unusable entries are dropped instead of failing the whole code, and a
+        // code left with none is reported by `connect` as carrying no address
+        // book, which is a truer sentence than "incomplete" for a code that is
+        // otherwise complete. A missing `books` field is still incomplete: that
+        // is a code built wrong rather than a code pointing at nothing.
+        val books = obj.array("books")
+            ?.mapNotNull { (it as? JsonValue.Str)?.value }
+            ?.filter { LocalBook.isServerCollection(it) }
         if (server.isNullOrBlank() || user.isNullOrBlank() || token.isNullOrBlank() || books == null) {
             return CodeResult.Invalid(CodeResult.Reason.INCOMPLETE)
         }
