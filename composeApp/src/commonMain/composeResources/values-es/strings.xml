@@ -261,6 +261,11 @@
     <string name="more_things">Cosas</string>
     <string name="more_pets">Mascotas</string>
     <string name="more_settings">Ajustes</string>
+    <string name="more_colour">Color</string>
+    <string name="colour_violet">Violeta</string>
+    <string name="colour_blue">Azul</string>
+    <string name="colour_green">Verde</string>
+    <string name="colour_amber">Ámbar</string>
     <string name="more_sync_account">Sincronización y cuenta</string>
     <string name="more_crm_off">El servidor no tiene activado el CRM (o es una versión sin registro de cambios), así que la app muestra solo los contactos.</string>
 

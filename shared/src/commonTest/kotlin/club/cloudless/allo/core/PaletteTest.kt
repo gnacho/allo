@@ -43,9 +43,47 @@ class PaletteTest {
 
     @Test
     fun `the accent keeps its hue between the two`() {
-        // Same blue, different tone: if the dark accent drifted to another hue
-        // the app would look like a different app at night.
+        // Same colour, different tone: if the dark accent drifted to another
+        // hue the app would look like a different app at night.
         assertEquals(hue(Palette.light.primary), hue(Palette.dark.primary), absoluteTolerance = 12.0)
+    }
+
+    @Test
+    fun `every accent can be read, in both schemes`() {
+        // The whole point of letting somebody choose: a choice that cannot be
+        // read is a bug the person who made it will blame on the app.
+        for (accent in Palette.Accent.entries) {
+            check("${accent.name} light", Palette.light(accent))
+            check("${accent.name} dark", Palette.dark(accent))
+        }
+    }
+
+    @Test
+    fun `every accent keeps its hue between the two`() {
+        for (accent in Palette.Accent.entries) {
+            val light = hue(Palette.light(accent).primary)
+            val dark = hue(Palette.dark(accent).primary)
+            val apart = kotlin.math.abs(light - dark).let { if (it > 180) 360 - it else it }
+            assertTrue(apart <= 12.0, "${accent.name}: light and dark are ${fmt(apart)} degrees apart in hue")
+        }
+    }
+
+    @Test
+    fun `the default scheme is the default accent`() {
+        // The literals in `light` and `dark` exist twice: once there, because
+        // the build checks them against colors.xml, and once in the accent.
+        // Two copies of a number drift; this is the one thing holding them.
+        assertEquals(Palette.light(Palette.Accent.DEFAULT), Palette.light)
+        assertEquals(Palette.dark(Palette.Accent.DEFAULT), Palette.dark)
+    }
+
+    @Test
+    fun `an unknown accent falls back instead of failing`() {
+        // What a stored name turns into after an upgrade removes a colour, or
+        // after somebody edits the preferences file by hand.
+        assertEquals(Palette.Accent.DEFAULT, Palette.Accent.of(null))
+        assertEquals(Palette.Accent.DEFAULT, Palette.Accent.of("CHARTREUSE"))
+        assertEquals(Palette.Accent.BLUE, Palette.Accent.of("BLUE"))
     }
 
     /** Degrees on the colour wheel, which is all that is compared here. */

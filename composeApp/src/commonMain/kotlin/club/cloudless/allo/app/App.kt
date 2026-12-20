@@ -14,6 +14,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import club.cloudless.allo.core.Palette
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,7 +71,8 @@ class Navigator {
 
 @Composable
 fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navigator() }, incomingCode: String? = null) {
-    OcrmTheme {
+    val accent = remember(platform) { AccentChoice(Palette.Accent.of(platform.accentName)) { platform.accentName = it.name } }
+    OcrmTheme(accent.current) {
         val connection by ocrm.connection.collectAsState()
         val standalone by ocrm.standalone.collectAsState()
         // The pairing screen is the way in only until there is a way in: an
@@ -120,7 +122,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 Screen.Home -> HomeScreen(ocrm, nav, m)
                 Screen.People -> PeopleScreen(ocrm, nav, platform, notify, m)
                 Screen.Upcoming -> UpcomingScreen(ocrm, nav, notify, m)
-                Screen.More -> MoreScreen(ocrm, nav, platform, m)
+                Screen.More -> MoreScreen(ocrm, nav, platform, accent, m)
                 is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
                 Screen.Journal -> JournalScreen(ocrm, nav, notify, m)

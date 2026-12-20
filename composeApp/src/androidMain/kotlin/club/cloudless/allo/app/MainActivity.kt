@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.ConnectionCode
 import club.cloudless.allo.core.Import
+import club.cloudless.allo.core.Palette
 import club.cloudless.allo.data.AndroidPlatform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,6 +60,10 @@ class MainActivity : FragmentActivity() {
         override var lockEnabled: Boolean
             get() = prefs().getBoolean("lock", false)
             set(v) { prefs().edit().putBoolean("lock", v).apply() }
+
+        override var accentName: String
+            get() = prefs().getString("accent", null) ?: Palette.Accent.DEFAULT.name
+            set(v) { prefs().edit().putString("accent", v).apply() }
 
         override val canNotify = true
         override val notifyAllowed: Boolean
@@ -157,7 +162,10 @@ class MainActivity : FragmentActivity() {
             if (unlocked) {
                 App(ocrm, actions, nav, incomingCode)
             } else {
-                OcrmTheme {
+                // Before anything is unlocked there is nothing to read a
+                // choice from but the preferences, so this reads them: the
+                // one screen that would otherwise flash the wrong colour.
+                OcrmTheme(Palette.Accent.of(actions.accentName)) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Button(onClick = ::unlock) { Text(stringResource(Res.string.action_unlock)) }
                     }
