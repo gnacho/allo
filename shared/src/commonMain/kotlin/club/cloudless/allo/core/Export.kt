@@ -1,0 +1,292 @@
+package club.cloudless.allo.core
+
+/**
+ * Everything held here, as one file somebody can read without this app.
+ *
+ * This exists because of a promise the rest of the app makes implicitly: it
+ * asks for somebody's record of their own relationships, and it works with no
+ * account at all, which is the configuration where no second copy of that
+ * record exists anywhere. An app in that position that cannot be got out of is
+ * a trap, however good its intentions.
+ *
+ * So the format is Markdown, and the rules follow from one sentence: *it has
+ * to be readable in ten years, by somebody who does not have this app*.
+ *
+ * - **Headings, not bullet lists.** A note with two paragraphs in it ends a
+ *   list and silently reparents everything after it, which is the quiet way an
+ *   export like this corrupts itself. A heading cannot be broken by its own
+ *   contents.
+ * - **Dates as `YYYY-MM-DD`.** Not the phone's format: an export read on
+ *   another machine, or by a person in another country, must not be ambiguous
+ *   about 03/04.
+ * - **Bodies go through verbatim.** The titles are flattened to one line,
+ *   because a heading with a newline in it is not a heading, but what somebody
+ *   wrote stays exactly as they wrote it. An export that tidies up the text is
+ *   not a copy of the text.
+ * - **Nothing is summarised away.** Every row held is written out, including
+ *   the ones no screen shows prominently, and including rows belonging to
+ *   people whose cards have gone. A row dropped from an export is lost twice:
+ *   once when it is dropped, and again when the export is trusted.
+ *
+ * The words arrive already translated, as in `Calls`: this file knows which
+ * fields exist and in what order, not what they are called in Spanish.
+ */
+object Export {
+    /** A person, reduced to the parts that are worth writing down as text. */
+    data class Person(
+        val uid: String,
+        val name: String,
+        val phones: List<String> = emptyList(),
+        val emails: List<String> = emptyList(),
+        val organization: String? = null,
+        val note: String? = null,
+    )
+
+    /**
+     * Every piece of wording the document needs, resolved outside.
+     *
+     * @param kinds the heading for each group of rows.
+     * @param slug a type name for the server's slugs - `meeting`, `dog`,
+     *   `sibling` - falling back to the slug itself, which is worth more in a
+     *   file somebody is reading than an empty space would be.
+     */
+    data class Words(
+        val title: String,
+        val exportedOn: String,
+        val people: String,
+        val entries: String,
+        val contents: String,
+        val withoutPerson: String,
+        val phone: String,
+        val email: String,
+        val organization: String,
+        val note: String,
+        val type: String,
+        val due: String,
+        val next: String,
+        val amount: String,
+        val born: String,
+        val repeats: String,
+        val about: String,
+        val nobody: String,
+        val kinds: Map<Kind, String>,
+        val slug: (String) -> String = { it },
+    )
+
+    /** The order groups appear in under a person: what happened, then what is
+     *  coming, then the standing facts. */
+    val ORDER: List<Kind> = listOf(
+        Kind.ACTIVITY,
+        Kind.NOTE,
+        Kind.TASK,
+        Kind.REMINDER,
+        Kind.DATE,
+        Kind.LIFE_EVENT,
+        Kind.JOURNAL_ENTRY,
+        Kind.RELATIONSHIP,
+        Kind.GIFT,
+        Kind.DEBT,
+        Kind.PET,
+    )
+
+    /**
+     * The whole document.
+     *
+     * @param items everything, including rows whose person is no longer in
+     *   [people]; those are written under [Words.withoutPerson] rather than
+     *   quietly left out.
+     */
+    fun markdown(people: List<Person>, items: List<Item>, today: CivilDate, w: Words): String {
+        val sorted = people.sortedWith(compareBy({ it.name.lowercase() }, { it.uid }))
+        val known = sorted.map { it.uid }.toSet()
+        // A relationship keeps the other end as a UID, and a UID is not a name:
+        // without this lookup the file said "sibling" without saying whose.
+        val nameOf: (String) -> String? = { uid -> sorted.firstOrNull { it.uid == uid }?.name?.ifBlank { null } }
+        // A row can be about several people - a wedding, a journal entry
+        // mentioning three - and it belongs under each of them, because
+        // somebody reading one person's section should see it there. It is the
+        // same row, not a copy: the file is read by people, not merged.
+        val byPerson = sorted.associate { p ->
+            p.uid to items.filter { p.uid in Feed.peopleIn(it) }
+        }
+        val loose = items.filter { i -> Feed.peopleIn(i).none { it in known } }
+
+        return buildString {
+            append("# ").append(oneLine(w.title)).append("\n\n")
+            append(w.exportedOn).append(' ').append(day(today))
+            append(" · ").append(sorted.size).append(' ').append(w.people)
+            append(" · ").append(items.size).append(' ').append(w.entries).append("\n\n")
+
+            if (sorted.isNotEmpty()) {
+                append("## ").append(w.contents).append("\n\n")
+                for (p in sorted) append("- ").append(oneLine(p.name.ifBlank { w.nobody })).append('\n')
+                append('\n')
+            }
+
+            for (p in sorted) {
+                append("---\n\n")
+                person(p, byPerson[p.uid].orEmpty(), w, nameOf)
+            }
+
+            if (loose.isNotEmpty()) {
+                append("---\n\n")
+                append("## ").append(w.withoutPerson).append("\n\n")
+                groups(loose, w, nameOf)
+            }
+        }
+    }
+
+    private fun StringBuilder.person(p: Person, items: List<Item>, w: Words, nameOf: (String) -> String?) {
+        append("## ").append(oneLine(p.name.ifBlank { w.nobody })).append("\n\n")
+        val facts = buildList {
+            p.phones.filter { it.isNotBlank() }.forEach { add(w.phone to it) }
+            p.emails.filter { it.isNotBlank() }.forEach { add(w.email to it) }
+            p.organization?.takeIf { it.isNotBlank() }?.let { add(w.organization to it) }
+        }
+        if (facts.isNotEmpty()) {
+            for ((label, value) in facts) append("- ").append(label).append(": ").append(oneLine(value)).append('\n')
+            append('\n')
+        }
+        // The card's own note is text somebody wrote, so it gets a paragraph
+        // rather than being squeezed onto a line with a label.
+        p.note?.takeIf { it.isNotBlank() }?.let {
+            append("### ").append(w.about).append("\n\n").append(it.trimEnd()).append("\n\n")
+        }
+        groups(items, w, nameOf)
+    }
+
+    private fun StringBuilder.groups(items: List<Item>, w: Words, nameOf: (String) -> String?) {
+        // Anything whose kind is not in ORDER still gets written, after the
+        // rest: a kind added to the app later must not vanish from exports
+        // taken before this list is updated.
+        val order = ORDER + (items.map { it.kind }.distinct() - ORDER.toSet())
+        for (kind in order) {
+            val group = items.filter { it.kind == kind }
+            if (group.isEmpty()) continue
+            append("### ").append(w.kinds[kind] ?: kind.wire).append("\n\n")
+            for (i in group.sortedWith(compareByDescending<Item> { when_(it) ?: Long.MIN_VALUE }.thenBy { it.localId })) {
+                entry(i, w, nameOf)
+            }
+        }
+    }
+
+    private fun StringBuilder.entry(i: Item, w: Words, nameOf: (String) -> String?) {
+        val heading = listOfNotNull(when_(i)?.let { day(CivilDate.ofEpochSecond(it)) }, oneLine(title(i, w, nameOf)).ifBlank { null })
+            .joinToString(" · ")
+            .ifBlank { w.kinds[i.kind] ?: i.kind.wire }
+        append("#### ").append(heading).append("\n\n")
+
+        val facts = details(i, w)
+        if (facts.isNotEmpty()) {
+            for ((label, value) in facts) append("- ").append(label).append(": ").append(oneLine(value)).append('\n')
+            append('\n')
+        }
+        body(i)?.takeIf { it.isNotBlank() }?.let { append(it.trimEnd()).append("\n\n") }
+    }
+
+    /** When a row is about, which is not the same question for every kind. */
+    private fun when_(i: Item): Long? = when (i.kind) {
+        Kind.ACTIVITY -> i.data.long("happened_at")
+        Kind.TASK -> i.data.long("due_at")
+        Kind.REMINDER -> i.data.long("next_at")
+        else -> Feed.ownDate(i)
+    }
+
+    /** The one-line name of a row, from whichever field that kind keeps it in. */
+    private fun title(i: Item, w: Words, nameOf: (String) -> String?): String {
+        val d = i.data
+        return when (i.kind) {
+            Kind.ACTIVITY -> d.string("summary").orEmpty()
+            Kind.NOTE, Kind.TASK, Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> d.string("title").orEmpty()
+            Kind.REMINDER, Kind.DATE -> d.string("label").orEmpty()
+            Kind.GIFT, Kind.PET -> d.string("name").orEmpty()
+            Kind.DEBT -> d.string("reason").orEmpty()
+            // The row is about a person, so the heading is that person. The
+            // type is a detail underneath, which is also the only way round
+            // that reads correctly: "sibling" as a heading makes the sibling
+            // look like the subject rather than the other end.
+            Kind.RELATIONSHIP -> when (val end = Relationships.otherEnd(d, nameOf)) {
+                is Relationships.OtherEnd.Named -> end.name
+                else -> w.slug(d.string("type").orEmpty())
+            }
+        }.ifBlank {
+            // Rather than a heading that is only a date: the type says more
+            // than nothing, and some kinds have no title field at all.
+            when (i.kind) {
+                Kind.ACTIVITY -> w.slug(d.string("kind").orEmpty())
+                Kind.DATE -> w.slug(d.string("kind").orEmpty())
+                Kind.LIFE_EVENT -> w.slug(d.string("type").orEmpty())
+                Kind.PET -> w.slug(d.string("species").orEmpty())
+                else -> ""
+            }
+        }
+    }
+
+    /** The short fields worth naming, in the order they are worth reading. */
+    private fun details(i: Item, w: Words): List<Pair<String, String>> = buildList {
+        val d = i.data
+        fun type(slug: String?) = slug?.takeIf { it.isNotBlank() }?.let { add(w.type to w.slug(it)) }
+        when (i.kind) {
+            Kind.ACTIVITY -> type(d.string("kind"))
+            Kind.DATE -> {
+                type(d.string("kind"))
+                civil(d)?.let { add(w.due to it) }
+            }
+            // The date is already the heading for both of these, so repeating
+            // it underneath says the same thing twice and reads as if they
+            // were two different dates.
+            Kind.REMINDER -> d.string("frequency")?.takeIf { it.isNotBlank() }?.let { add(w.repeats to w.slug(it)) }
+            Kind.TASK -> {}
+            Kind.RELATIONSHIP -> type(d.string("type"))
+            Kind.GIFT -> type(d.string("status"))
+            Kind.DEBT -> {
+                type(d.string("direction"))
+                d.long("amount")?.let { add(w.amount to money(it, d.string("currency"))) }
+            }
+            Kind.PET -> {
+                type(d.string("species"))
+                d.obj("born")?.let { born -> civil(born)?.let { add(w.born to it) } }
+            }
+            Kind.LIFE_EVENT -> type(d.string("type"))
+            else -> {}
+        }
+    }
+
+    /** The long text of a row: what somebody actually wrote. */
+    private fun body(i: Item): String? = when (i.kind) {
+        Kind.ACTIVITY, Kind.TASK -> i.data.string("description")
+        Kind.NOTE, Kind.JOURNAL_ENTRY -> i.data.string("body")
+        Kind.PET, Kind.GIFT -> i.data.string("note")
+        Kind.LIFE_EVENT -> i.data.string("description")
+        else -> null
+    }
+
+    /** The server's `{year, month, day}`, where the year is sometimes unknown. */
+    private fun civil(d: JsonValue.Obj): String? {
+        val month = d.long("month")?.toInt() ?: return null
+        val day = d.long("day")?.toInt() ?: return null
+        val year = d.long("year")?.toInt()
+        return if (year == null) pad(month) + "-" + pad(day) else "$year-${pad(month)}-${pad(day)}"
+    }
+
+    private fun money(cents: Long, currency: String?): String {
+        val sign = if (cents < 0) "-" else ""
+        val abs = if (cents < 0) -cents else cents
+        return "$sign${abs / 100}.${pad((abs % 100).toInt())} ${currency.orEmpty().ifBlank { "EUR" }}"
+    }
+
+    fun day(d: CivilDate): String = "${d.year}-${pad(d.month)}-${pad(d.day)}"
+
+    private fun pad(n: Int) = if (n < 10) "0$n" else "$n"
+
+    /**
+     * A heading has to be one line, so newlines become spaces and runs of
+     * whitespace collapse. Only used on titles and short fields; never on a
+     * body.
+     */
+    private fun oneLine(s: String): String =
+        s.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** A file name that any filesystem will take. */
+    fun fileName(today: CivilDate): String = "allo-${day(today)}.md"
+}

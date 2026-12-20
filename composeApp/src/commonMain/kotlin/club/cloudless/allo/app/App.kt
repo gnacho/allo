@@ -122,7 +122,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 Screen.Home -> HomeScreen(ocrm, nav, m)
                 Screen.People -> PeopleScreen(ocrm, nav, platform, notify, m)
                 Screen.Upcoming -> UpcomingScreen(ocrm, nav, notify, m)
-                Screen.More -> MoreScreen(ocrm, nav, platform, accent, m)
+                Screen.More -> MoreScreen(ocrm, nav, platform, accent, notify, m)
                 is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
                 Screen.Journal -> JournalScreen(ocrm, nav, notify, m)

@@ -1,0 +1,299 @@
+package club.cloudless.allo.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The failure that matters here is not an ugly document: it is a document that
+ * is missing something, or that says something the app does not. Both are
+ * invisible until the export is needed, which is the worst moment to find out.
+ */
+class ExportTest {
+    private val words = Export.Words(
+        title = "Allo",
+        exportedOn = "Exportado el",
+        people = "personas",
+        entries = "apuntes",
+        contents = "Contenido",
+        withoutPerson = "Sin persona",
+        phone = "Teléfono",
+        email = "Correo",
+        organization = "Organización",
+        note = "Nota",
+        type = "Tipo",
+        due = "Fecha",
+        next = "Próximo",
+        amount = "Cantidad",
+        born = "Nacimiento",
+        repeats = "Repetición",
+        about = "Sobre esta persona",
+        nobody = "Sin nombre",
+        kinds = Kind.entries.associateWith { it.wire },
+        slug = { "<$it>" },
+    )
+
+    private val today = CivilDate.ofEpochDay(20_000)
+
+    private fun day(epochDay: Long) = CivilDate.ofEpochDay(epochDay).toEpochDay() * 86_400 + 3_600
+
+    private fun item(id: String, kind: Kind, contact: String?, vararg data: Pair<String, Any?>) =
+        Item(id, null, kind, "local:default/", contact, jsonObj(*data), 0)
+
+    private val ana = Export.Person("ana", "Ana Ruiz", phones = listOf("+34 600 123 456"), emails = listOf("ana@example.com"))
+    private val luis = Export.Person("luis", "luis bravo", organization = "Fontanería Bravo")
+
+    @Test
+    fun `every row held is written out`() {
+        // The whole point. One of each kind, including the two that belong to
+        // the book rather than to a person.
+        val items = Kind.entries.mapIndexed { n, kind ->
+            item("i$n", kind, if (kind.bookScoped) null else "ana", "title" to "T$n", "summary" to "T$n", "label" to "T$n", "name" to "T$n", "reason" to "T$n", "other_name" to "T$n")
+        }
+        val out = Export.markdown(listOf(ana), items, today, words)
+        // Counted rather than eyeballed: one heading per row, so a kind that
+        // falls through the formatting shows up here as a missing heading
+        // instead of as a gap somebody notices years later.
+        assertEquals(items.size, out.lines().count { it.startsWith("#### ") })
+        for (n in items.indices) assertTrue("T$n" in out, "falta T$n en el documento")
+    }
+
+    @Test
+    fun `a row whose person has gone is written anyway, not dropped`() {
+        // The row is still somebody's history. Losing it quietly would be the
+        // one bug an export cannot have.
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("a", Kind.NOTE, "ana", "title" to "De Ana"),
+                item("b", Kind.NOTE, "fantasma", "title" to "De alguien que ya no está"),
+            ),
+            today, words,
+        )
+        assertTrue("De alguien que ya no está" in out)
+        assertTrue("## Sin persona" in out)
+    }
+
+    @Test
+    fun `a note with two paragraphs does not break what follows`() {
+        // Written as a list item, the second paragraph would end the list and
+        // everything after it would reparent. Headings cannot be broken that
+        // way, which is why they are used.
+        val body = "Primera línea.\n\nSegunda, después de un hueco.\n- y una viñeta suelta"
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("a", Kind.NOTE, "ana", "title" to "Larga", "body" to body),
+                item("b", Kind.NOTE, "ana", "title" to "La siguiente"),
+            ),
+            today, words,
+        )
+        assertTrue(body in out, "el cuerpo tiene que ir tal cual")
+        // Both notes are still headings at the same level afterwards.
+        assertEquals(2, out.lines().count { it.startsWith("#### ") })
+        assertTrue(out.indexOf("#### Larga") < out.indexOf(body))
+        assertTrue(out.indexOf(body) < out.indexOf("La siguiente"))
+    }
+
+    @Test
+    fun `a title with a newline in it does not become two headings`() {
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(item("a", Kind.NOTE, "ana", "title" to "Primera\n## Falsa cabecera")),
+            today, words,
+        )
+        assertTrue("#### Primera ## Falsa cabecera" in out)
+        assertFalse(out.lines().any { it == "## Falsa cabecera" }, "un título no puede abrir una sección")
+    }
+
+    @Test
+    fun `dates are written the unambiguous way round`() {
+        // 03/04 is two different days depending on who reads it.
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(item("a", Kind.ACTIVITY, "ana", "summary" to "Café", "happened_at" to day(19_815))),
+            today, words,
+        )
+        val d = CivilDate.ofEpochDay(19_815)
+        assertTrue("${d.year}-" in out)
+        assertTrue("#### ${Export.day(d)} · Café" in out)
+    }
+
+    @Test
+    fun `the most recent thing is first`() {
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("a", Kind.ACTIVITY, "ana", "summary" to "Vieja", "happened_at" to day(19_000)),
+                item("b", Kind.ACTIVITY, "ana", "summary" to "Reciente", "happened_at" to day(19_990)),
+            ),
+            today, words,
+        )
+        assertTrue(out.indexOf("Reciente") < out.indexOf("Vieja"))
+    }
+
+    @Test
+    fun `a row with no date still appears, after the dated ones`() {
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("a", Kind.ACTIVITY, "ana", "summary" to "Sin fecha"),
+                item("b", Kind.ACTIVITY, "ana", "summary" to "Con fecha", "happened_at" to day(19_990)),
+            ),
+            today, words,
+        )
+        assertTrue("Sin fecha" in out)
+        assertTrue(out.indexOf("Con fecha") < out.indexOf("Sin fecha"))
+    }
+
+    @Test
+    fun `the card's own details are there`() {
+        val out = Export.markdown(listOf(ana, luis), emptyList(), today, words)
+        assertTrue("Teléfono: +34 600 123 456" in out)
+        assertTrue("Correo: ana@example.com" in out)
+        assertTrue("Organización: Fontanería Bravo" in out)
+    }
+
+    @Test
+    fun `people are listed and ordered by name, whatever case it is in`() {
+        val out = Export.markdown(listOf(ana, luis), emptyList(), today, words)
+        assertTrue("## Contenido" in out)
+        assertTrue(out.indexOf("- Ana Ruiz") < out.indexOf("- luis bravo"))
+        assertTrue(out.indexOf("## Ana Ruiz") < out.indexOf("## luis bravo"))
+    }
+
+    @Test
+    fun `a row about several people is under each of them`() {
+        // A wedding with two people in it is not a row about one of them.
+        val out = Export.markdown(
+            listOf(ana, luis),
+            listOf(
+                item(
+                    "a", Kind.LIFE_EVENT, null,
+                    "title" to "La boda",
+                    "participants" to JsonValue.Arr(listOf(jsonObj("contact" to "ana"), jsonObj("contact" to "luis"))),
+                ),
+            ),
+            today, words,
+        )
+        assertEquals(2, Regex("La boda").findAll(out).count())
+        assertFalse("## Sin persona" in out, "ya está bajo las dos personas")
+    }
+
+    @Test
+    fun `the header counts what is in the file`() {
+        val out = Export.markdown(
+            listOf(ana, luis),
+            listOf(item("a", Kind.NOTE, "ana", "title" to "x"), item("b", Kind.NOTE, "ana", "title" to "y")),
+            today, words,
+        )
+        assertTrue("2 personas" in out)
+        assertTrue("2 apuntes" in out)
+    }
+
+    @Test
+    fun `a book with nothing in it is still a valid document`() {
+        val out = Export.markdown(emptyList(), emptyList(), today, words)
+        assertTrue(out.startsWith("# Allo"))
+        assertTrue("0 personas" in out)
+        assertFalse("## Contenido" in out, "un índice vacío es ruido")
+    }
+
+    @Test
+    fun `money is written as money`() {
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(item("a", Kind.DEBT, "ana", "reason" to "La cena", "amount" to 2_050L, "currency" to "EUR", "direction" to "they_owe")),
+            today, words,
+        )
+        assertTrue("Cantidad: 20.50 EUR" in out, out.substringAfter("La cena").take(120))
+    }
+
+    @Test
+    fun `a birthday with no year keeps the day it has`() {
+        // Half the birthdays in an address book have no year, and printing
+        // 0000-05-09 would be worse than printing 05-09.
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(item("a", Kind.DATE, "ana", "label" to "Cumple", "kind" to "birthday", "month" to 5L, "day" to 9L)),
+            today, words,
+        )
+        assertTrue("Fecha: 05-09" in out)
+        assertFalse("0-05-09" in out)
+    }
+
+    @Test
+    fun `a relationship says who it is with, not just what kind it is`() {
+        val out = Export.markdown(
+            listOf(ana, luis),
+            listOf(item("a", Kind.RELATIONSHIP, "ana", "type" to "sibling", "other" to "luis")),
+            today, words,
+        )
+        // Under Ana, the row reads as being with Luis. "sibling" alone would
+        // leave the file saying she has a sibling and not who.
+        assertTrue("#### luis bravo" in out, out.substringAfter("## Ana Ruiz").take(200))
+        assertTrue("Tipo: <sibling>" in out)
+    }
+
+
+    @Test
+    fun `no entry labels two different fields with the same word`() {
+        // A debt once read "Tipo: Me debe" and "Tipo: 20.50 EUR", which is not
+        // wrong so much as unreadable - and it was only visible by reading a
+        // real export, which is why it is a test now. One row of every kind,
+        // with every field filled in.
+        val items = Kind.entries.mapIndexed { n, kind ->
+            item(
+                "i$n", kind, if (kind.bookScoped) null else "ana",
+                "title" to "T$n", "summary" to "T$n", "label" to "T$n", "name" to "T$n", "reason" to "T$n",
+                "kind" to "meeting", "type" to "sibling", "species" to "cat", "status" to "idea",
+                "direction" to "they_owe", "frequency" to "monthly", "amount" to 1_000L, "currency" to "EUR",
+                "month" to 5L, "day" to 9L, "next_at" to day(20_001), "due_at" to day(20_002),
+                "happened_at" to day(19_999), "born" to jsonObj("year" to 2019L, "month" to 3L, "day" to 1L),
+            )
+        }
+        val out = Export.markdown(listOf(ana), items, today, words)
+        // Each block of "- Label: value" lines, between one heading and the next.
+        var labels = mutableListOf<String>()
+        for (line in out.lines() + "#### end") {
+            if (line.startsWith("#")) {
+                assertEquals(labels.size, labels.toSet().size, "etiqueta repetida en una entrada: $labels")
+                labels = mutableListOf()
+            } else if (line.startsWith("- ") && ": " in line) {
+                labels.add(line.removePrefix("- ").substringBefore(": "))
+            }
+        }
+    }
+
+    @Test
+    fun `a date in the heading is not repeated underneath it`() {
+        // It read as if the two were different dates.
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(item("a", Kind.TASK, "ana", "title" to "Pagar", "due_at" to day(20_002))),
+            today, words,
+        )
+        val stamp = Export.day(CivilDate.ofEpochDay(20_002))
+        assertEquals(1, Regex(Regex.escape(stamp)).findAll(out).count(), out)
+    }
+
+    @Test
+    fun `the card's own note is not filed as if it were a note row`() {
+        // Two sections called "Nota" meaning different things, one of them the
+        // vCard's NOTE and one of them the rows, is a document that has to be
+        // explained before it can be read.
+        val out = Export.markdown(
+            listOf(ana.copy(note = "La conocí en la facultad.")),
+            listOf(item("a", Kind.NOTE, "ana", "title" to "Alergias")),
+            today, words,
+        )
+        assertTrue("### Sobre esta persona" in out)
+        assertEquals(1, out.lines().count { it == "### ${words.kinds[Kind.NOTE]}" })
+    }
+
+    @Test
+    fun `the file is named after the day it was made`() {
+        assertEquals("allo-${Export.day(today)}.md", Export.fileName(today))
+    }
+}

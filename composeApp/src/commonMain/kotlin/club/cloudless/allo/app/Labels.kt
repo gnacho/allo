@@ -3,6 +3,7 @@ package club.cloudless.allo.app
 import androidx.compose.runtime.Composable
 import club.cloudless.allo.app.resources.*
 import androidx.compose.ui.text.intl.Locale
+import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Formats
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.JsonValue
@@ -253,6 +254,55 @@ fun itemTitle(i: Item, nameOf: (String) -> String? = { null }): String {
             ?: d.string("body").orEmpty().lineSequence().firstOrNull().orEmpty()
     }
     return if (raw.isBlank()) kindLabel(i.kind) else raw
+}
+
+/**
+ * Every word the export needs, in this phone's language.
+ *
+ * The document's structure lives in `core/Export.kt`, which is where it can be
+ * tested; the wording lives here, which is where the resources are. The slug
+ * table is built from the same catalogues the forms offer, so a type somebody
+ * can record is a type the export can name - and a slug that is not in them
+ * still comes out as itself rather than as a blank, because an unknown word is
+ * worth more to a reader than no word.
+ */
+@Composable
+fun exportWords(): Export.Words {
+    val slugs = buildMap {
+        ACTIVITY_KINDS.forEach { put(it.first, stringResource(it.second)) }
+        SPECIES.forEach { put(it.first, stringResource(it.second)) }
+        FREQUENCIES.forEach { put(it.first, stringResource(it.second)) }
+        Relationships.catalogue.forEach { put(it.slug, relationshipLabel(it.slug)) }
+        LifeEvents.catalogue.forEach { put(it.slug, eventTypeLabel(it.slug)) }
+        for (slug in listOf("birthday", "anniversary", "deceased", "custom")) put(slug, dateKindLabel(slug))
+        put("idea", stringResource(Res.string.gift_status_idea))
+        put("given", stringResource(Res.string.gift_status_given))
+        put("received", stringResource(Res.string.gift_status_received))
+        put("they_owe", stringResource(Res.string.debt_they_owe))
+        put("i_owe", stringResource(Res.string.debt_i_owe))
+    }
+    return Export.Words(
+        title = stringResource(Res.string.app_name),
+        exportedOn = stringResource(Res.string.export_made_on),
+        people = stringResource(Res.string.export_people),
+        entries = stringResource(Res.string.export_entries),
+        contents = stringResource(Res.string.export_contents),
+        withoutPerson = stringResource(Res.string.export_without_person),
+        phone = stringResource(Res.string.export_phone),
+        email = stringResource(Res.string.export_email),
+        organization = stringResource(Res.string.export_organization),
+        note = stringResource(Res.string.export_note),
+        type = stringResource(Res.string.export_type),
+        due = stringResource(Res.string.export_date),
+        next = stringResource(Res.string.export_next),
+        amount = stringResource(Res.string.export_amount),
+        born = stringResource(Res.string.export_born),
+        repeats = stringResource(Res.string.export_repeats),
+        about = stringResource(Res.string.export_about),
+        nobody = stringResource(Res.string.export_no_name),
+        kinds = Kind.entries.associateWith { kindLabel(it) },
+        slug = { slugs[it] ?: it },
+    )
 }
 
 /** `{year, month, day}` objects the server uses for pets' and events' dates. */

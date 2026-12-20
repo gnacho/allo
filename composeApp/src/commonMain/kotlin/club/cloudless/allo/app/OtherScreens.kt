@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
+import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Reminders
 import club.cloudless.allo.data.Ocrm
@@ -111,7 +112,7 @@ fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifie
 }
 
 @Composable
-fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: AccentChoice, modifier: Modifier) {
+fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: AccentChoice, notify: (String) -> Unit, modifier: Modifier) {
     val sync by ocrm.sync.collectAsState()
     val connection by ocrm.connection.collectAsState()
     val book by ocrm.book.collectAsState()
@@ -142,6 +143,11 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
         // something somebody does once, on purpose, not a preference.
         if (platform.canImportContacts) {
             item { ListItem(headlineContent = { Text(stringResource(Res.string.more_import)) }, modifier = Modifier.clickable { nav.go(Screen.Import) }) }
+        }
+        // Next to importing, and for the same reason: getting the lot out is
+        // something somebody does on purpose, not a setting they leave on.
+        if (platform.canSaveFile) {
+            item { ExportRow(ocrm, platform, notify) }
         }
         item { SectionTitle(stringResource(Res.string.more_settings)) }
         item { AccentRow(accent) }
@@ -487,3 +493,33 @@ private fun AccentRow(accent: AccentChoice) {
 /** What a swatch shows: the colour the app would actually be painted in. */
 private fun Palette.Accent.swatch(dark: Boolean): Long =
     if (dark) Palette.dark(this).primary else Palette.light(this).primary
+
+/**
+ * The one tap that gets everything out.
+ *
+ * Built where it is pressed rather than ahead of time: the whole book is read
+ * and written in one go, which on an address book of any ordinary size is
+ * quick, and which means the file is what the app held at that moment rather
+ * than what it held when the screen opened.
+ */
+@Composable
+private fun ExportRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -> Unit) {
+    // Resolved while there is a composition to resolve them in, not inside the
+    // click: by then this is a callback on a background thread.
+    val words = exportWords()
+    val done = stringResource(Res.string.export_done)
+    val failed = stringResource(Res.string.export_failed)
+    ListItem(
+        headlineContent = { Text(stringResource(Res.string.more_export)) },
+        supportingContent = { Text(stringResource(Res.string.more_export_hint)) },
+        modifier = Modifier.clickable {
+            val (people, items) = ocrm.everything()
+            val today = ocrm.today()
+            // Said honestly either way: somebody who backs out of the picker
+            // must not be told their data is safely exported.
+            platform.saveText(Export.fileName(today), Export.markdown(people, items, today, words)) { written ->
+                notify(if (written) done else failed)
+            }
+        },
+    )
+}

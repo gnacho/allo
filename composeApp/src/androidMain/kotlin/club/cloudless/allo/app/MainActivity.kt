@@ -103,6 +103,16 @@ class MainActivity : FragmentActivity() {
             callPermissions.launch(CallWatch.PERMISSIONS)
         }
 
+        override val canSaveFile = true
+
+        override fun saveText(name: String, content: String, onResult: (Boolean) -> Unit) {
+            pendingSave = content to onResult
+            // The system picker, so the file lands wherever this person keeps
+            // their own backups - including a cloud folder or an SD card -
+            // instead of somewhere inside this app that a reinstall deletes.
+            saveFile.launch(name)
+        }
+
         override val canImportContacts = true
 
         override fun readSystemContacts(onResult: (List<Import.Person>?) -> Unit) {
@@ -120,6 +130,26 @@ class MainActivity : FragmentActivity() {
     /** Both at once: without the second the briefing would know a call is
      *  happening and not who from, which is worse than not asking. */
     private val callPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    private var pendingSave: Pair<String, (Boolean) -> Unit>? = null
+
+    /**
+     * `text/markdown` so a file manager offers to open it as text. The picker
+     * returns null when somebody backs out, which is answered honestly rather
+     * than reported as a success.
+     */
+    private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        val (content, onResult) = pendingSave ?: return@registerForActivityResult
+        pendingSave = null
+        if (uri == null) {
+            onResult(false)
+            return@registerForActivityResult
+        }
+        val written = runCatching {
+            contentResolver.openOutputStream(uri)?.use { it.write(content.encodeToByteArray()) } ?: error("no stream")
+        }.isSuccess
+        onResult(written)
+    }
 
     private var pendingContacts: ((List<Import.Person>?) -> Unit)? = null
 
