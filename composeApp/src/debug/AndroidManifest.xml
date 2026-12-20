@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- A debug build is allowed to talk to a test server over plain http, which
+         is what `ALLOW_HTTP` is for. The release manifest forbids it, and that
+         is the one that ships: this file is never part of a release build. -->
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
+</manifest>
