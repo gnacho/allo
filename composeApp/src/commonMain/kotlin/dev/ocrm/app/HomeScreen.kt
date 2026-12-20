@@ -11,20 +11,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ocrm.app.resources.*
 import dev.ocrm.core.Feed
+import dev.ocrm.core.Item
 import dev.ocrm.core.Kind
 import dev.ocrm.data.Ocrm
 import org.jetbrains.compose.resources.pluralStringResource
@@ -42,6 +48,9 @@ private data class HomeData(
     val recents: List<Ocrm.ContactRow>,
     val hrefByUid: Map<String, String>,
     val names: Map<String, String>,
+    /** Rows whose person this phone no longer has. Never mixed into the lists
+     *  above: a row that belongs to nobody is not somebody's. */
+    val orphans: List<Item>,
 )
 
 /** "Inicio": a summary, as Monica's dashboard. Reminders have their own tab. */
@@ -64,11 +73,13 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             recents = ocrm.recents(),
             hrefByUid = contacts.associate { it.uid to it.href },
             names = contacts.associate { it.uid to it.name },
+            orphans = ocrm.orphans(),
         )
     }
     if (data == null) return
     val now = ocrm.nowSeconds()
     val thisPerson = stringResource(Res.string.home_this_person)
+    var reviewOrphans by remember { mutableStateOf(false) }
 
     LazyColumn(modifier.fillMaxSize()) {
         item {
@@ -93,6 +104,21 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                 Kpi(stringResource(Res.string.home_people), data.people) { nav.tab(Screen.People) }
                 Kpi(stringResource(Res.string.home_upcoming_30d), data.reminders) { nav.tab(Screen.Upcoming) }
                 Kpi(stringResource(Res.string.home_open_tasks), data.tasks) {}
+            }
+        }
+        // Only here when there is something to say. These rows are kept out of
+        // the counts and lists above, so without this line they would be
+        // invisible, and a row somebody typed should not disappear silently.
+        if (data.orphans.isNotEmpty()) {
+            item {
+                ListItem(
+                    headlineContent = {
+                        Text(pluralStringResource(Res.plurals.orphans_found, data.orphans.size, data.orphans.size))
+                    },
+                    supportingContent = { Text(stringResource(Res.string.orphans_hint)) },
+                    leadingContent = { Avatar("?", "?") },
+                    modifier = Modifier.clickable { reviewOrphans = true },
+                )
             }
         }
         if (data.favorites.isNotEmpty() || data.recents.isNotEmpty()) {
@@ -157,6 +183,34 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                 }
             }
         }
+    }
+    if (reviewOrphans) {
+        // Named before removed: the point of asking rather than sweeping is
+        // that somebody can see what they are about to lose.
+        val titles = data.orphans.map { itemTitle(it) }
+        AlertDialog(
+            onDismissRequest = { reviewOrphans = false },
+            title = { Text(stringResource(Res.string.orphans_title)) },
+            text = {
+                Column {
+                    Text(stringResource(Res.string.orphans_body))
+                    for (t in titles.take(12)) {
+                        Text("· $t", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                    if (titles.size > 12) {
+                        Text(stringResource(Res.string.orphans_and_more, titles.size - 12), style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { ocrm.removeOrphans(); reviewOrphans = false }) {
+                    Text(stringResource(Res.string.action_delete))
+                }
+            },
+            dismissButton = { TextButton(onClick = { reviewOrphans = false }) { Text(stringResource(Res.string.orphans_keep)) } },
+        )
     }
 }
 

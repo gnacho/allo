@@ -45,6 +45,10 @@
     <string name="frequency_weekly">Cada semana</string>
     <string name="frequency_monthly">Cada mes</string>
     <string name="frequency_yearly">Cada año</string>
+    <plurals name="orphans_found">
+        <item quantity="one">Una cosa es de alguien que ya no está</item>
+        <item quantity="other">%1$d cosas son de alguien que ya no está</item>
+    </plurals>
     <plurals name="every_n_days">
         <item quantity="one">Cada día</item>
         <item quantity="other">Cada %1$d días</item>
@@ -158,6 +162,11 @@
     <string name="home_attention">Requiere atención</string>
     <string name="home_all_clear">Todo al día</string>
     <string name="home_all_clear_hint">Esta semana no viene nada.</string>
+    <string name="orphans_hint">Su contacto ya no está en esta libreta</string>
+    <string name="orphans_title">Cosas que no son de nadie</string>
+    <string name="orphans_body">Se guardaron en un contacto que ya no está, borrado desde otro sitio y con la baja llegada por sincronización. Si las quitas, también se borran en el servidor.</string>
+    <string name="orphans_and_more">· y %1$d más</string>
+    <string name="orphans_keep">Dejarlas</string>
     <string name="home_task_due">Tarea · %1$s</string>
     <string name="home_stale_title">Hace tiempo que no hablas con %1$s</string>
     <string name="home_this_person">esta persona</string>
@@ -223,7 +232,7 @@
     <string name="action_cancel">Cancelar</string>
     <string name="action_ok">Vale</string>
     <string name="contact_delete_confirm">¿Eliminar a %1$s?</string>
-    <string name="contact_delete_confirm_hint">Se borrará también del servidor en la próxima sincronización.</string>
+    <string name="contact_delete_confirm_hint">Se va también todo lo que tengas guardado en su ficha. Las dos cosas se borran del servidor en la próxima sincronización.</string>
     <string name="contact_deleted">Contacto eliminado</string>
     <string name="item_due">Vence %1$s</string>
     <string name="item_finished">Terminado</string>

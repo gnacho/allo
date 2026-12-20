@@ -5,6 +5,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -331,6 +332,49 @@ END:VCARD]]></card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d
         assertEquals("Ana & Bea", VCard.parse(r[0].addressData!!).formattedName)
         assertEquals("Carla <c>", VCard.parse(r[1].addressData!!).formattedName)
         assertTrue(DavXml.multigetBody(listOf("/b/a&b.vcf")).contains("<d:href>/b/a&amp;b.vcf</d:href>"))
+    }
+}
+
+class OrphansTest {
+    private var n = 0
+    private fun item(contact: String?) = Item("L${++n}", n.toLong(), Kind.REMINDER, "/b/", contact, jsonObj("label" to "x"), 0)
+
+    @Test
+    fun aRowWhoseContactIsGoneBelongsToNobody() {
+        val mine = item("uid-ada")
+        val orphan = item("uid-deleted")
+        val bookwide = item(null)
+        val alive = setOf("uid-ada")
+
+        assertTrue(Orphans.isOrphan(orphan, alive))
+        assertFalse(Orphans.isOrphan(mine, alive))
+        // No contact at all is not an orphan: a task can be about the day.
+        assertFalse(Orphans.isOrphan(bookwide, alive))
+
+        val all = listOf(mine, orphan, bookwide)
+        assertEquals(listOf(mine, bookwide), Orphans.owned(all, alive))
+        assertEquals(listOf(orphan), Orphans.of(all, alive))
+    }
+
+    @Test
+    fun theTwoHalvesNeverOverlapOrLoseARow() {
+        val alive = setOf("a", "b")
+        val all = listOf(item("a"), item("gone"), item(null), item("b"), item(""), item("also-gone"))
+        val owned = Orphans.owned(all, alive)
+        val orphans = Orphans.of(all, alive)
+        assertEquals(all.size, owned.size + orphans.size)
+        assertTrue(owned.none { it in orphans })
+    }
+
+    @Test
+    fun noContactsMeansNoAnswerRatherThanEverything() {
+        // This list feeds a dialog that offers to delete, so the one input that
+        // must never be read as "all of them" is an address book that came back
+        // empty. Same refusal the module makes: orphans/scan rejects an empty
+        // list of contacts outright.
+        val all = listOf(item("a"), item("b"), item(null))
+        assertEquals(emptyList(), Orphans.of(all, emptySet()))
+        assertEquals(all, Orphans.owned(all, emptySet()))
     }
 }
 

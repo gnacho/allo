@@ -17,6 +17,7 @@ import dev.ocrm.core.LifeEvents
 import dev.ocrm.core.LocalBook
 import dev.ocrm.core.Notify
 import dev.ocrm.core.OfflineException
+import dev.ocrm.core.Orphans
 import dev.ocrm.core.PrmSync
 import dev.ocrm.core.Relationships
 import dev.ocrm.core.ServerException
@@ -314,8 +315,37 @@ class Ocrm(
         val named = itemsOfKind(Kind.JOURNAL_ENTRY).filter { Journal.mentions(it.data, uid) }
         return own + far + wasThere + named
     }
-    fun itemsOfKind(kind: Kind) = q.itemsOfKind(_book.value, kind.wire).executeAsList().mapNotNull { it.toItem() }
+    /**
+     * Rows of one kind in the open book that still belong to somebody.
+     *
+     * Everything on screen comes through here, so an orphan cannot reach a
+     * screen that would present it as a person's: the filter is in one place
+     * rather than in each caller, the way the upcoming rule is.
+     */
+    fun itemsOfKind(kind: Kind) =
+        Orphans.owned(q.itemsOfKind(_book.value, kind.wire).executeAsList().mapNotNull { it.toItem() }, aliveUids())
+
     fun allItems() = Kind.entries.flatMap(::itemsOfKind)
+
+    private fun aliveUids(): Set<String> = q.contactUids(_book.value).executeAsList().toSet()
+
+    /**
+     * Rows left pointing at a contact this phone no longer has.
+     *
+     * Deleting a contact from this app takes its rows along, so these come from
+     * a deletion made somewhere else and brought in by sync. They are offered
+     * rather than removed on sight: somebody typed them, and a card deleted by
+     * mistake in another client should not quietly take the notes written
+     * against it too.
+     */
+    fun orphans(): List<Item> =
+        Orphans.of(q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }, aliveUids())
+
+    /** Removes the rows in [orphans], each the way deleting it by hand would. */
+    fun removeOrphans() {
+        orphans().forEach { crm.delete(it.localId) }
+        changed()
+    }
 
     fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name) }
 
@@ -350,8 +380,11 @@ class Ocrm(
      * an account also keeps its own book, so one book is never the answer.
      */
     fun dueToday(): List<Notify.Due> = Notify.due(
-        q.itemsOfKindEverywhere(listOf(Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire))
-            .executeAsList().mapNotNull { it.toItem() },
+        Orphans.owned(
+            q.itemsOfKindEverywhere(listOf(Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire))
+                .executeAsList().mapNotNull { it.toItem() },
+            q.contactUidsEverywhere().executeAsList().toSet(),
+        ),
         today(),
     )
 
@@ -401,7 +434,26 @@ class Ocrm(
 
     fun newContact(name: String): StoredContact = contacts.create(_book.value, name).also { changed() }
     fun editContact(href: String, change: (VCard) -> Unit) { contacts.edit(href, change); changed() }
-    fun deleteContact(href: String) { contacts.delete(href); changed() }
+    /**
+     * Deletes a contact and everything stored against them.
+     *
+     * The rows go first and go properly - each one the way deleting it by hand
+     * would, so a row the server knows about is queued for deletion and a row
+     * it has never seen takes its queued create down with it. Leaving them
+     * behind meant a reminder being created on the server in the same sync that
+     * deleted the person it was for.
+     *
+     * Somebody who deletes a person is not asking to keep their birthdays, so
+     * this needs no confirmation of its own beyond the one already asked.
+     */
+    fun deleteContact(href: String) {
+        q.contactByHref(href).executeAsOneOrNull()?.let { row ->
+            q.itemsOfContact(row.book, row.uid).executeAsList().mapNotNull { it.toItem() }
+                .forEach { crm.delete(it.localId) }
+        }
+        contacts.delete(href)
+        changed()
+    }
     fun keepMine(href: String) { contacts.keepMine(href); changed() }
     fun keepServer(href: String) { contacts.keepServer(href); changed() }
 }
