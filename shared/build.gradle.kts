@@ -12,6 +12,9 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
+            // Only the data layer uses it: core stays stdlib-only so that
+            // tools/test-core-standalone.sh keeps compiling without Gradle.
+            implementation(libs.kotlinx.datetime)
             implementation(libs.ktor.client.core)
             implementation(libs.sqldelight.runtime)
             implementation(libs.sqldelight.coroutines)

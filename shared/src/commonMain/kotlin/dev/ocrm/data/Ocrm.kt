@@ -23,6 +23,7 @@ import dev.ocrm.core.ServerException
 import dev.ocrm.core.StoredContact
 import dev.ocrm.core.UnreadableException
 import dev.ocrm.core.VCard
+import dev.ocrm.core.Zone
 import dev.ocrm.db.OcrmDatabase
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +32,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.offsetAt
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.time.ExperimentalTime
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -72,9 +76,20 @@ class Ocrm(
     private fun now() = Clock.System.now().epochSeconds
     private fun newId() = Uuid.random().toString()
 
+    /**
+     * The phone's time zone, asked again for every instant.
+     *
+     * Read here and nowhere else: the core takes it as a [Zone] so that its
+     * tests can state a zone instead of inheriting the one the build machine
+     * happens to be in, and so that it keeps compiling with the standard
+     * library alone. `currentSystemDefault()` is not cached because somebody
+     * can fly, and because a cached offset is wrong for an hour twice a year.
+     */
+    private val zone = Zone { s -> TimeZone.currentSystemDefault().offsetAt(Instant.fromEpochSeconds(s)).totalSeconds }
+
     private val client = Http.client(httpClient)
 
-    val crm = Crm(store, ::newId, ::now)
+    val crm = Crm(store, ::newId, ::now, zone)
     val contacts = Contacts(store, ::newId)
 
     private val _connection = MutableStateFlow(secrets.load()?.let { (ConnectionCode.decode(it, allowHttp = true) as? CodeResult.Ok)?.connection })
@@ -343,7 +358,17 @@ class Ocrm(
     /** The person a notification is about, whichever book they live in. */
     fun nameAnywhere(uid: String?): String = uid?.let { q.contactNameByUid(it).executeAsOneOrNull() } ?: ""
 
-    fun today(): CivilDate = CivilDate.ofEpochSecond(now())
+    /**
+     * The civil day it is where the phone is, which is what every screen that
+     * says "today", "tomorrow" or "3 days" counts from, and the day a new
+     * journal entry is filed under.
+     *
+     * Not the day in UTC, which is what this used to be: in Spain that made
+     * the app's today *yesterday* between midnight and two in the morning, so
+     * an entry written late was filed under the day before - the one case here
+     * that writes a wrong fact into the database rather than onto a screen.
+     */
+    fun today(): CivilDate = now().let { CivilDate.ofEpochSecond(it, zone.offsetSeconds(it)) }
     fun nowSeconds() = now()
 
     // --- Writes from the screens (local first) ------------------------------

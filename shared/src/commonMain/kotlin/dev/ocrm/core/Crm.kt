@@ -15,7 +15,16 @@ class Crm(
     private val store: LocalStore,
     private val newLocalId: () -> String,
     private val now: () -> Long,
+    /**
+     * Where the phone is. A reminder's first occurrence is counted from today,
+     * and "today" in UTC is yesterday for anybody east of Greenwich in the
+     * small hours - which would file the next birthday a year early.
+     */
+    private val zone: Zone,
 ) {
+    /** The civil day it is where the phone is. */
+    private fun today(): CivilDate = now().let { CivilDate.ofEpochSecond(it, zone.offsetSeconds(it)) }
+
     fun create(kind: Kind, book: String, contact: String?, input: JsonValue.Obj): Item {
         require(kind.bookScoped || !contact.isNullOrBlank()) { "${kind.wire} needs a contact" }
         // A life event or a journal entry belongs to the book and names the
@@ -112,7 +121,7 @@ class Crm(
             val month = row.long("month")?.toInt()
             val day = row.long("day")?.toInt()
             val next = if (freq == null || month == null || day == null) null else runCatching {
-                Reminders.nextOccurrence(freq, (row.long("recur_every") ?: 1).toInt().coerceAtLeast(1), row.long("year")?.toInt(), month, day, CivilDate.ofEpochSecond(now()))
+                Reminders.nextOccurrence(freq, (row.long("recur_every") ?: 1).toInt().coerceAtLeast(1), row.long("year")?.toInt(), month, day, today())
             }.getOrNull()
             row.with("next_at", next?.let { it.toEpochDay() * 86_400L })
         }

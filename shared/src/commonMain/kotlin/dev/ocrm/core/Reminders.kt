@@ -40,7 +40,30 @@ data class CivilDate(val year: Int, val month: Int, val day: Int) : Comparable<C
             return CivilDate(y, m, d)
         }
 
+        /**
+         * The civil day an instant falls on **in UTC**.
+         *
+         * Right for every timestamp this app stores, because the module's own
+         * convention is that a civil day is midnight UTC of that day: a
+         * reminder's `next_at`, a task's `due_at` and a journal entry's `at`
+         * are all written that way, so reading them back in UTC returns the
+         * day that was meant, on any phone, anywhere.
+         *
+         * Wrong for `now`, which is a real instant and not a day written down.
+         * That is [ofEpochSecond] with an offset.
+         */
         fun ofEpochSecond(s: Long): CivilDate = ofEpochDay(s.floorDiv(86_400L))
+
+        /**
+         * The civil day an instant falls on where somebody is standing.
+         *
+         * [offsetSeconds] is the offset at that instant and not a property of
+         * the place, which is why it is passed per instant: Madrid is +1 in
+         * January and +2 in July, and a day that starts in one ends in the
+         * other twice a year.
+         */
+        fun ofEpochSecond(s: Long, offsetSeconds: Int): CivilDate =
+            ofEpochDay((s + offsetSeconds).floorDiv(86_400L))
 
         fun isLeap(y: Int) = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
 

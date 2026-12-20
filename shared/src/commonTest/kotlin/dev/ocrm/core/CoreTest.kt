@@ -89,6 +89,59 @@ class RemindersTest {
         repeat(1000) { day = day.plusDays(1).also { n -> assertEquals(day.toEpochDay() + 1, n.toEpochDay()) } }
     }
 
+    @Test
+    fun todayIsTheDayWhereThePhoneIs() {
+        // 2026-12-20 22:30 UTC. In Spain that is already half past eleven at
+        // night on the 20th in winter, and half past midnight on the 21st in
+        // summer; in Mexico City it is still half past four on the 20th.
+        val instant = CivilDate(2026, 12, 20).toEpochDay() * 86_400L + 22 * 3600 + 1800
+        assertEquals(d(2026, 12, 20), CivilDate.ofEpochSecond(instant, 3600))
+        assertEquals(d(2026, 12, 21), CivilDate.ofEpochSecond(instant, 2 * 3600))
+        assertEquals(d(2026, 12, 20), CivilDate.ofEpochSecond(instant, -6 * 3600))
+
+        // Half past midnight in Madrid on the 21st, which UTC still calls the
+        // 20th: the hours this was getting wrong, and the ones somebody writes
+        // a journal entry in.
+        val lateNight = CivilDate(2026, 12, 20).toEpochDay() * 86_400L + 23 * 3600 + 1800
+        assertEquals(d(2026, 12, 20), CivilDate.ofEpochSecond(lateNight))
+        assertEquals(d(2026, 12, 21), CivilDate.ofEpochSecond(lateNight, 3600))
+
+        // Seven in the evening in Bogota on the 20th, which UTC calls the 21st.
+        val evening = CivilDate(2026, 12, 21).toEpochDay() * 86_400L + 3600
+        assertEquals(d(2026, 12, 21), CivilDate.ofEpochSecond(evening))
+        assertEquals(d(2026, 12, 20), CivilDate.ofEpochSecond(evening, -5 * 3600))
+
+        // A stored timestamp is midnight UTC of its day, so the zone must not
+        // touch it: that is what Zone.UTC is for and why the offset is a
+        // parameter rather than something ofEpochSecond always applies.
+        val stored = CivilDate(2026, 5, 17).toEpochDay() * 86_400L
+        assertEquals(d(2026, 5, 17), CivilDate.ofEpochSecond(stored, Zone.UTC.offsetSeconds(stored)))
+    }
+
+    @Test
+    fun aReminderIsCountedFromTheDayWhereThePhoneIs() {
+        // The same instant, two phones: 2026-12-20 23:30 UTC. A yearly
+        // reminder for the 21st of December is "today" for the phone in
+        // Madrid, where it is already the 21st, and still tomorrow in UTC.
+        val instant = CivilDate(2026, 12, 20).toEpochDay() * 86_400L + 23 * 3600 + 1800
+        val madrid = CivilDate.ofEpochSecond(instant, 3600)
+        val utc = CivilDate.ofEpochSecond(instant)
+        assertEquals(
+            d(2026, 12, 21),
+            Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, 1980, 12, 21, madrid),
+        )
+        assertEquals(
+            d(2026, 12, 21),
+            Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, 1980, 12, 21, utc),
+        )
+        // And the day after it: for Madrid the 21st is over, for UTC it is not.
+        val nextDay = CivilDate.ofEpochSecond(instant + 86_400L, 3600)
+        assertEquals(
+            d(2027, 12, 21),
+            Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, 1980, 12, 21, nextDay),
+        )
+    }
+
     // Same rules as ocapps internal/prm/store/recur.go.
     @Test
     fun yearlyDueTodayStaysToday() {

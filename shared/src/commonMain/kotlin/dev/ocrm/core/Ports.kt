@@ -84,3 +84,24 @@ interface ContactStore {
     fun removeContact(href: String)
     fun <T> transaction(block: () -> T): T
 }
+
+/**
+ * Where the phone is, as far as deciding which civil day it is goes.
+ *
+ * A port and not a call to a time-zone library because the core compiles with
+ * the standard library and nothing else - `tools/test-core-standalone.sh`
+ * depends on that - and because a zone is exactly the kind of thing a test
+ * needs to state rather than inherit from the machine it runs on. The
+ * implementation is one line in the data layer.
+ *
+ * The offset is asked per instant, not once: it changes twice a year in most
+ * of the places this app will be used.
+ */
+fun interface Zone {
+    fun offsetSeconds(epochSeconds: Long): Int
+
+    companion object {
+        /** For stored timestamps, which are already midnight UTC of their day. */
+        val UTC = Zone { 0 }
+    }
+}

@@ -14,7 +14,7 @@ class PrmSyncTest {
     private val server = FakePrm()
     private var ids = 0
     private var clock = 1000L
-    private val crm = Crm(store, { "L${++ids}" }, { clock++ })
+    private val crm = Crm(store, { "L${++ids}" }, { clock++ }, Zone.UTC)
     private val sync = PrmSync(server, store, { "L${++ids}" }, { clock++ })
 
     @Test
@@ -321,7 +321,7 @@ class CrmLocalRulesTest {
     private var ids = 0
     // 2026-12-19 10:00 UTC
     private val now = CivilDate(2026, 12, 19).toEpochDay() * 86_400 + 36_000
-    private val crm = Crm(store, { "L${++ids}" }, { now })
+    private val crm = Crm(store, { "L${++ids}" }, { now }, Zone.UTC)
 
     @Test
     fun aNewReminderKnowsWhenItIsDueOffline() {
@@ -329,6 +329,31 @@ class CrmLocalRulesTest {
         assertEquals(CivilDate(2027, 1, 2), Feed.nextAt(r))
         val moved = crm.update(r.localId, jsonObj("month" to 12, "day" to 25))
         assertEquals(CivilDate(2026, 12, 25), Feed.nextAt(moved))
+    }
+
+    @Test
+    fun aNewReminderIsDatedFromTheDayWhereThePhoneIs() {
+        // Half past eleven at night in UTC on the 19th, which is already the
+        // 20th in Madrid. A reminder for the 20th of December is due today on
+        // that phone and not next year, which is what counting from the UTC day
+        // used to answer.
+        val lateNight = CivilDate(2026, 12, 19).toEpochDay() * 86_400 + 23 * 3600 + 1800
+        val reminder = jsonObj("label" to "Cumple", "frequency" to "yearly", "recur_every" to 1, "year" to null, "month" to 12, "day" to 20)
+
+        val inMadrid = Crm(MemoryStore(), { "M${++ids}" }, { lateNight }, Zone { 3600 })
+        assertEquals(CivilDate(2026, 12, 20), Feed.nextAt(inMadrid.create(Kind.REMINDER, BOOK, "u", reminder)))
+
+        // The same instant on a phone in Bogota, where it is still the 19th:
+        // the 20th is tomorrow there too, so the answer is the same day for a
+        // different reason. What must not happen is either of them answering
+        // 2027.
+        val inBogota = Crm(MemoryStore(), { "B${++ids}" }, { lateNight }, Zone { -5 * 3600 })
+        assertEquals(CivilDate(2026, 12, 20), Feed.nextAt(inBogota.create(Kind.REMINDER, BOOK, "u", reminder)))
+
+        // And a day that has passed where the phone is rolls to next year.
+        val past = jsonObj("label" to "Cumple", "frequency" to "yearly", "recur_every" to 1, "year" to null, "month" to 12, "day" to 19)
+        assertEquals(CivilDate(2027, 12, 19), Feed.nextAt(inMadrid.create(Kind.REMINDER, BOOK, "u", past)))
+        assertEquals(CivilDate(2026, 12, 19), Feed.nextAt(inBogota.create(Kind.REMINDER, BOOK, "u", past)))
     }
 
     @Test
