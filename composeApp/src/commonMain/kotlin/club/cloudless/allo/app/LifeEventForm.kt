@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Formats
 import club.cloudless.allo.core.Item
@@ -83,9 +84,8 @@ fun LifeEventForm(
     val problem = LifeEvents.check(type, parsed?.first, parsed?.second, parsed?.third, people)
     val nameOf = { uid: String -> book.firstOrNull { it.uid == uid }?.name }
     val matches = remember(query, book, people.size) {
-        val q = query.trim().lowercase()
         val already = people.mapNotNull { it.contact }.toSet()
-        book.filter { it.uid !in already }.filter { q.isEmpty() || it.name.lowercase().contains(q) }.take(6)
+        Names.search(query, book.filter { it.uid !in already }, limit = 6) { it.name }
     }
 
     AlertDialog(

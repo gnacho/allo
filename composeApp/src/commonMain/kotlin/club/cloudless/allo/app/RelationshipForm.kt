@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.JsonValue
@@ -82,8 +83,7 @@ fun RelationshipForm(
     val problem = Relationships.check(type, other, otherName, contactUid, recorded)
 
     val matches = remember(query, others) {
-        val q = query.trim().lowercase()
-        (if (q.isEmpty()) others else others.filter { it.name.lowercase().contains(q) }).take(8)
+        Names.search(query, others, limit = 8) { it.name }
     }
 
     fun build(): JsonValue.Obj =

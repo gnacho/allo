@@ -1,5 +1,6 @@
 package club.cloudless.allo.data
 
+import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.ContactStore
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.Json
@@ -168,18 +169,13 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     private fun Boolean.toLong() = if (this) 1L else 0L
 
     companion object {
-        /** Accent-insensitive sort: "Álvaro" next to "Alba", not after "Zoe". */
-        fun sortKey(name: String): String = buildString {
-            for (ch in name.lowercase()) append(FOLD[ch] ?: ch)
-        }
-
-        private val FOLD = mapOf(
-            'á' to 'a', 'à' to 'a', 'ä' to 'a', 'â' to 'a', 'ã' to 'a', 'å' to 'a',
-            'é' to 'e', 'è' to 'e', 'ë' to 'e', 'ê' to 'e',
-            'í' to 'i', 'ì' to 'i', 'ï' to 'i', 'î' to 'i',
-            'ó' to 'o', 'ò' to 'o', 'ö' to 'o', 'ô' to 'o', 'õ' to 'o',
-            'ú' to 'u', 'ù' to 'u', 'ü' to 'u', 'û' to 'u',
-            'ñ' to 'n', 'ç' to 'c',
-        )
+        /**
+         * Accent-insensitive sort: "Álvaro" next to "Alba", not after "Zoe".
+         *
+         * The same answer the search uses, which is the point of it living in
+         * `Names`: a sort key the search cannot reproduce is a column the
+         * search cannot use, which is how #76 happened.
+         */
+        fun sortKey(name: String): String = Names.fold(name)
     }
 }

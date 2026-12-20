@@ -1,5 +1,6 @@
 package club.cloudless.allo.data
 
+import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.Calls
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.CodeResult
@@ -271,8 +272,15 @@ class Ocrm(
 
     fun contactList(query: String = ""): List<ContactRow> {
         val b = _book.value
-        val rows = if (query.isBlank()) q.visibleContacts(b).executeAsList()
-        else q.searchContacts(b, query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")).executeAsList()
+        val rows = if (query.isBlank()) {
+            q.visibleContacts(b).executeAsList()
+        } else {
+            // Escaped once and folded afterwards: folding does not touch the
+            // backslashes, and escaping the folded form separately would let
+            // the two disagree about what was typed.
+            val like = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            q.searchContacts(b, like, Names.fold(like)).executeAsList()
+        }
         return rows.map { it.row() }
     }
 
