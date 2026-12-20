@@ -119,6 +119,29 @@ class RemindersTest {
     }
 
     @Test
+    fun aTypedDayWithNoYearTakesTheYearFromThePhonesDay() {
+        // Half past midnight on the 1st of January in Madrid, which UTC still
+        // calls the 31st of December. Typing `25/12` means next Christmas, and
+        // taking the year from the UTC day made it last Christmas - a task due
+        // eleven months ago, accepted without complaint because a due date in
+        // the past is a legitimate thing to type.
+        val instant = CivilDate(2026, 12, 31).toEpochDay() * 86_400L + 23 * 3600 + 1800
+        val here = CivilDate.ofEpochSecond(instant, 3600)
+        val inUtc = CivilDate.ofEpochSecond(instant)
+        assertEquals(d(2027, 1, 1), here)
+        assertEquals(d(2026, 12, 31), inUtc)
+
+        assertEquals(d(2027, 12, 25), CivilDate.ofEpochSecond(Tasks.dueAt(null, 12, 25, here)))
+        assertEquals(d(2026, 12, 25), CivilDate.ofEpochSecond(Tasks.dueAt(null, 12, 25, inUtc)))
+
+        // A typed year is always kept, and the stored value is midnight UTC of
+        // the civil day, which is how the form reads it back.
+        assertEquals(d(1980, 5, 17), CivilDate.ofEpochSecond(Tasks.dueAt(1980, 5, 17, here)))
+        assertEquals(0L, Tasks.dueAt(1970, 1, 1, here))
+        assertEquals(d(2027, 1, 1).toEpochDay() * 86_400L, Tasks.dueAt(null, 1, 1, here))
+    }
+
+    @Test
     fun aReminderIsCountedFromTheDayWhereThePhoneIs() {
         // The same instant, two phones: 2026-12-20 23:30 UTC. A yearly
         // reminder for the 21st of December is "today" for the phone in

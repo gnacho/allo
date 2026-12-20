@@ -27,6 +27,7 @@ import dev.ocrm.core.CivilDate
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
+import dev.ocrm.core.Tasks
 import dev.ocrm.core.jsonObj
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -39,7 +40,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalTime::class)
 @Composable
-fun ItemForm(kind: Kind, existing: Item?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (JsonValue.Obj) -> Unit) {
+fun ItemForm(kind: Kind, existing: Item?, today: CivilDate, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (JsonValue.Obj) -> Unit) {
     val d = existing?.data
     fun s(key: String) = d?.string(key).orEmpty()
     /** `{year, month, day}` stored under [key] (pets' born and died). */
@@ -91,7 +92,7 @@ fun ItemForm(kind: Kind, existing: Item?, onDismiss: () -> Unit, onDelete: (() -
             Kind.ACTIVITY -> put("kind" to choice, "summary" to text1.trim(), "description" to text2.trim(), "happened_at" to (d?.long("happened_at") ?: now))
             Kind.NOTE -> put("title" to text1.trim(), "body" to text2.trim())
             Kind.TASK -> put("title" to text1.trim(), "description" to text2.trim(),
-                "due_at" to parsedDate?.let { (y, m, dd) -> CivilDate(y ?: CivilDate.ofEpochSecond(now).year, m, dd).toEpochDay() * 86_400 },
+                "due_at" to parsedDate?.let { (y, m, dd) -> Tasks.dueAt(y, m, dd, today) },
                 "completed" to (d?.long("completed_at") != null))
             Kind.REMINDER -> put("label" to text1.trim(), "frequency" to choice, "recur_every" to (d?.long("recur_every") ?: 1),
                 "year" to parsedDate!!.first, "month" to parsedDate.second, "day" to parsedDate.third)
