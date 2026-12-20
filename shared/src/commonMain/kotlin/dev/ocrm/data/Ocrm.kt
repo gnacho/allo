@@ -11,7 +11,9 @@ import dev.ocrm.core.Feed
 import dev.ocrm.core.Item
 import dev.ocrm.core.Json
 import dev.ocrm.core.JsonValue
+import dev.ocrm.core.Journal
 import dev.ocrm.core.Kind
+import dev.ocrm.core.LifeEvents
 import dev.ocrm.core.LocalBook
 import dev.ocrm.core.Notify
 import dev.ocrm.core.OfflineException
@@ -287,7 +289,15 @@ class Ocrm(
         val far = itemsOfKind(Kind.RELATIONSHIP)
             .filter { it.contact != uid && it.data.string("other") == uid }
             .map(Relationships::flip)
-        return own + far
+        // A life event belongs to the book, not to a sheet: who was there is a
+        // list inside the row, and two people at the same wedding read the
+        // same row with the same id, so an edit from either sheet is an edit
+        // of the wedding. Hence no copy per participant here either.
+        val wasThere = itemsOfKind(Kind.LIFE_EVENT).filter { LifeEvents.involves(it.data, uid) }
+        // A journal entry that names somebody is part of what happened with
+        // them, which is the whole point of mentioning them in it.
+        val named = itemsOfKind(Kind.JOURNAL_ENTRY).filter { Journal.mentions(it.data, uid) }
+        return own + far + wasThere + named
     }
     fun itemsOfKind(kind: Kind) = q.itemsOfKind(_book.value, kind.wire).executeAsList().mapNotNull { it.toItem() }
     fun allItems() = Kind.entries.flatMap(::itemsOfKind)

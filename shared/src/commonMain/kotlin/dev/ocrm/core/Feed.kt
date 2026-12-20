@@ -42,8 +42,36 @@ object Feed {
         // Int and a branch returning Long type-check happily and then throw
         // when a list contains both - which the Dates tab always does.
         compareBy<Item> { if (it.kind == Kind.REMINDER) nextAt(it)?.toEpochDay() ?: Long.MAX_VALUE else 0L }
-            .thenByDescending { it.data.long("happened_at") ?: it.data.long("created_at") ?: it.updatedAt },
+            .thenByDescending { ownDate(it) ?: it.data.long("happened_at") ?: it.data.long("created_at") ?: it.updatedAt },
     )
+
+    /**
+     * When the thing itself happened, for the two kinds that carry a date of
+     * their own and can be written years afterwards. Null for everything else,
+     * where the row is the record and its timestamps are the date.
+     *
+     * Used by both the timeline and the tabs, because a list that disagrees
+     * with the timeline about the order of the same rows is two answers to one
+     * question.
+     */
+    /**
+     * The contacts a row is about: the sheet it belongs to, or, for the two
+     * kinds that belong to the book, the people named inside it.
+     *
+     * A timeline row with nobody on it reads as something that happened to no
+     * one, which is not what a wedding with two people in it is.
+     */
+    fun peopleIn(i: Item): List<String> = when (i.kind) {
+        Kind.LIFE_EVENT -> LifeEvents.participantsOf(i.data).mapNotNull { it.contact }
+        Kind.JOURNAL_ENTRY -> Journal.mentionsOf(i.data)
+        else -> listOfNotNull(i.contact)
+    }
+
+    fun ownDate(i: Item): Long? = when (i.kind) {
+        Kind.LIFE_EVENT -> LifeEvents.happenedAt(i.data)
+        Kind.JOURNAL_ENTRY -> Journal.writtenAbout(i.data)
+        else -> null
+    }
 
     fun reminders(items: List<Item>, today: CivilDate): List<Pair<Reminders.Bucket, List<Attention.Reminder>>> {
         val dated = items.filter { it.kind == Kind.REMINDER }.mapNotNull { r ->
@@ -97,7 +125,7 @@ object Feed {
                 Kind.ACTIVITY -> i.data.long("happened_at")
                 Kind.NOTE, Kind.GIFT, Kind.DEBT, Kind.PET, Kind.RELATIONSHIP -> i.data.long("created_at")
                 Kind.TASK -> i.data.long("completed_at") ?: i.data.long("created_at")
-                Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> i.data.long("created_at")
+                Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> ownDate(i) ?: i.data.long("created_at")
                 else -> null
             } ?: return@mapNotNull null
             TimelineEntry(i, at)

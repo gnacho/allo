@@ -5,6 +5,7 @@ import dev.ocrm.app.resources.*
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
+import dev.ocrm.core.LifeEvents
 import dev.ocrm.core.Relationships
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -141,6 +142,69 @@ fun relationshipLabel(slug: String?): String = when (slug) {
     else -> slug.orEmpty()
 }
 
+/**
+ * The wording of the life event catalogue, the web app's word for word
+ * (`event-labels.ts`), so the two clients do not name the same event twice.
+ */
+@Composable
+fun eventTypeLabel(slug: String?): String = when (slug) {
+    "new_job" -> stringResource(Res.string.ev_new_job)
+    "left_job" -> stringResource(Res.string.ev_left_job)
+    "promotion" -> stringResource(Res.string.ev_promotion)
+    "retired" -> stringResource(Res.string.ev_retired)
+    "moved" -> stringResource(Res.string.ev_moved)
+    "bought_home" -> stringResource(Res.string.ev_bought_home)
+    "married" -> stringResource(Res.string.ev_married)
+    "engaged" -> stringResource(Res.string.ev_engaged)
+    "separated" -> stringResource(Res.string.ev_separated)
+    "child_born" -> stringResource(Res.string.ev_child_born)
+    "bereavement" -> stringResource(Res.string.ev_bereavement)
+    "surgery" -> stringResource(Res.string.ev_surgery)
+    "diagnosis" -> stringResource(Res.string.ev_diagnosis)
+    "recovered" -> stringResource(Res.string.ev_recovered)
+    "started_studies" -> stringResource(Res.string.ev_started_studies)
+    "graduated" -> stringResource(Res.string.ev_graduated)
+    "trip" -> stringResource(Res.string.ev_trip)
+    "other" -> stringResource(Res.string.ev_other)
+    // Somebody's data, from a server that knows an event this build does not.
+    else -> slug.orEmpty()
+}
+
+@Composable
+fun eventGroupLabel(group: String): String = when (group) {
+    LifeEvents.WORK -> stringResource(Res.string.ev_group_work)
+    LifeEvents.HOME -> stringResource(Res.string.ev_group_home)
+    LifeEvents.FAMILY -> stringResource(Res.string.ev_group_family)
+    LifeEvents.HEALTH -> stringResource(Res.string.ev_group_health)
+    LifeEvents.EDUCATION -> stringResource(Res.string.ev_group_education)
+    LifeEvents.TRAVEL -> stringResource(Res.string.ev_group_travel)
+    else -> stringResource(Res.string.ev_group_other)
+}
+
+@Composable
+fun moodLabel(mood: String?): String = when (mood) {
+    "great" -> stringResource(Res.string.mood_great)
+    "good" -> stringResource(Res.string.mood_good)
+    "ok" -> stringResource(Res.string.mood_ok)
+    "down" -> stringResource(Res.string.mood_down)
+    "awful" -> stringResource(Res.string.mood_awful)
+    else -> mood.orEmpty()
+}
+
+/**
+ * The date of a life event, which may be a year, a month or a day. Shown as
+ * what is known and no more: padding a year out to the first of January reads
+ * as a date somebody gave.
+ */
+@Composable
+fun eventDate(d: JsonValue.Obj?): String {
+    val year = d?.long("year") ?: return ""
+    val month = d.long("month")?.toInt() ?: return "$year"
+    val day = d.long("day")?.toInt()
+        ?: return stringResource(Res.string.date_month_year, longMonth(month), year.toInt())
+    return stringResource(Res.string.date_day_month_year, day, longMonth(month), year.toInt())
+}
+
 @Composable
 fun relationshipGroupLabel(group: String): String = when (group) {
     Relationships.FAMILY -> stringResource(Res.string.rel_group_family)
@@ -172,7 +236,11 @@ fun itemTitle(i: Item, nameOf: (String) -> String? = { null }): String {
         // the subtitle; when there is no name to show at all - a UID whose
         // contact has not synced yet - the type is better than nothing.
         Kind.RELATIONSHIP -> otherEnd(d, nameOf) ?: relationshipLabel(d.string("type"))
-        Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> d.string("title").orEmpty()
+        // A title is optional on both: "Moved house" or the day it is about
+        // says more than the word "life event" repeated down a list.
+        Kind.LIFE_EVENT -> d.string("title")?.ifBlank { null } ?: eventTypeLabel(d.string("type"))
+        Kind.JOURNAL_ENTRY -> d.string("title")?.ifBlank { null }
+            ?: d.string("body").orEmpty().lineSequence().firstOrNull().orEmpty()
     }
     return if (raw.isBlank()) kindLabel(i.kind) else raw
 }

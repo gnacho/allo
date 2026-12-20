@@ -109,6 +109,9 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
         item { SectionTitle(stringResource(Res.string.more_things)) }
         if (sync.crmAvailable != false) {
             item { ListItem(headlineContent = { Text(stringResource(Res.string.more_pets)) }, modifier = Modifier.clickable { nav.go(Screen.Pets) }) }
+            // The journal belongs to the book rather than to anybody in it, so
+            // this is the only way in: there is no sheet to hang it off.
+            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_journal)) }, modifier = Modifier.clickable { nav.go(Screen.Journal) }) }
         }
         item { SectionTitle(stringResource(Res.string.more_settings)) }
         item {

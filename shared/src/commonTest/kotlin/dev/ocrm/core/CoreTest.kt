@@ -261,6 +261,43 @@ class FeedTest {
         assertEquals(listOf(Reminders.Bucket.THIS_WEEK, Reminders.Bucket.LATER), Feed.reminders(items, today).map { it.first })
         assertEquals(listOf(2026, 2025), Feed.timeline(items).map { it.first })
     }
+
+    @Test
+    fun aLifeEventIsFiledUnderTheYearItHappened() {
+        // Typed today, happened in 1998. Filing it by `created_at` put a
+        // wedding under this year, between two phone calls, which is the one
+        // thing a timeline is for.
+        val wedding = item(Kind.LIFE_EVENT, null, "created_at" to day(CivilDate(2026, 5, 2))).let {
+            it.copy(data = LifeEvents.input("married", 1998, 6, 5, "", "", "", listOf(LifeEvents.Participant("a", null, null))))
+        }
+        val entry = item(Kind.JOURNAL_ENTRY, null, "created_at" to day(CivilDate(2026, 5, 2))).let {
+            it.copy(data = Journal.input(2011, 3, 14, "A walk", "", null, listOf("a")))
+        }
+        assertEquals(listOf(2011, 1998), Feed.timeline(listOf(wedding, entry)).map { it.first })
+
+        // A row whose date the phone cannot read is still shown, under the day
+        // it was written: hiding somebody's wedding is worse than misfiling it.
+        val undated = item(Kind.LIFE_EVENT, null, "created_at" to day(CivilDate(2026, 5, 2)))
+        assertEquals(listOf(2026), Feed.timeline(listOf(undated)).map { it.first })
+
+        // And a tab orders by the same date the timeline files it under, so
+        // the two do not disagree about the order of the same rows.
+        assertEquals(listOf(entry.localId, wedding.localId), Feed.inOrder(listOf(wedding, entry)).map { it.localId })
+    }
+
+    @Test
+    fun aBookScopedRowIsAboutThePeopleNamedInIt() {
+        val wedding = item(Kind.LIFE_EVENT, null).copy(data = LifeEvents.input(
+            "married", 2010, null, null, "", "", "",
+            listOf(LifeEvents.Participant("a", null, null), LifeEvents.Participant(null, "Alex", null), LifeEvents.Participant("b", null, null)),
+        ))
+        // The guest with no sheet is left out: there is nothing to open.
+        assertEquals(listOf("a", "b"), Feed.peopleIn(wedding))
+        val entry = item(Kind.JOURNAL_ENTRY, null).copy(data = Journal.input(2026, 1, 2, "t", "", null, listOf("c")))
+        assertEquals(listOf("c"), Feed.peopleIn(entry))
+        // Everything else is about the sheet it is filed under.
+        assertEquals(listOf("a"), Feed.peopleIn(item(Kind.NOTE, "a", "body" to "x")))
+    }
 }
 
 /**
