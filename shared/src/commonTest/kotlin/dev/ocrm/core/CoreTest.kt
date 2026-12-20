@@ -335,6 +335,200 @@ END:VCARD]]></card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d
     }
 }
 
+class ImportTest {
+    private fun card(vararg lines: String) =
+        VCard.parse(("BEGIN:VCARD\r\nVERSION:3.0\r\n" + lines.joinToString("\r\n") + "\r\nEND:VCARD\r\n"))
+
+    private fun person(
+        name: String = "Ada Lovelace",
+        phones: List<Import.Entry> = emptyList(),
+        emails: List<Import.Entry> = emptyList(),
+        birthday: Triple<Int?, Int, Int>? = null,
+        organization: String? = null,
+        note: String? = null,
+    ) = Import.Person("1", name, phones, emails, birthday, organization, note)
+
+    @Test
+    fun theSameNumberWrittenTwoWaysIsOneNumber() {
+        assertTrue(Import.sameNumber("+34 600 123 456", "600123456"))
+        assertTrue(Import.sameNumber("0034600123456", "600 12 34 56"))
+        assertTrue(Import.sameNumber("600-123-456", "+34600123456"))
+        assertFalse(Import.sameNumber("600123456", "700123456"))
+        // Short numbers are compared whole: 112 ending 900112 is a coincidence.
+        assertFalse(Import.sameNumber("112", "900112"))
+        assertTrue(Import.sameNumber("112", "112"))
+        assertFalse(Import.sameNumber("", "600123456"))
+    }
+
+    @Test
+    fun somebodyIsMatchedByNumberOrAddressAndNeverByName() {
+        val known = listOf(Import.Known("uid-ada", card("FN:Ada Lovelace", "TEL:+34600123456")))
+
+        val byPhone = Import.plan(person(name = "Ada L.", phones = listOf(Import.Entry("600 123 456", "cell"))), known)
+        assertEquals("uid-ada", byPhone.match)
+
+        val byEmail = Import.plan(
+            person(name = "Whoever", emails = listOf(Import.Entry("ADA@example.org"))),
+            listOf(Import.Known("uid-ada", card("FN:Ada", "EMAIL:ada@example.org"))),
+        )
+        assertEquals("uid-ada", byEmail.match)
+
+        // The one that must not match: same name, nothing in common. A father
+        // and a son share a name; merging them is the mistake with no undo.
+        val sameName = Import.plan(person(name = "Ada Lovelace", phones = listOf(Import.Entry("700999888"))), known)
+        assertNull(sameName.match)
+        assertTrue(sameName.isNew)
+    }
+
+    @Test
+    fun anExistingCardIsOnlyOfferedWhatItLacks() {
+        val known = listOf(
+            Import.Known(
+                "uid-ada",
+                card("FN:Ada Lovelace", "TEL;TYPE=CELL:+34600123456", "BDAY:1815-12-10", "NOTE:Written here on purpose"),
+            ),
+        )
+        val plan = Import.plan(
+            person(
+                phones = listOf(Import.Entry("600123456", "cell"), Import.Entry("911223344", "work")),
+                emails = listOf(Import.Entry("ada@example.org")),
+                birthday = Triple(1900, 1, 1),
+                organization = "Analytical Engines",
+                note = "Whatever the phone says",
+            ),
+            known,
+        )
+        assertEquals("uid-ada", plan.match)
+        // The number it already has is not offered again; the new one is.
+        assertEquals(listOf("911223344"), plan.phones.map { it.value })
+        assertEquals(listOf("ada@example.org"), plan.emails.map { it.value })
+        // Filled fields are left alone, whatever the phone holds.
+        assertNull(plan.birthday)
+        assertNull(plan.note)
+        assertEquals("Analytical Engines", plan.organization)
+        assertEquals(3, plan.additions)
+        assertFalse(plan.isNoop)
+    }
+
+    @Test
+    fun somebodyAlreadyHereWithNothingToAddIsANoop() {
+        val known = listOf(Import.Known("uid-ada", card("FN:Ada", "TEL:600123456", "EMAIL:ada@example.org")))
+        val plan = Import.plan(
+            person(phones = listOf(Import.Entry("+34 600 123 456")), emails = listOf(Import.Entry("Ada@Example.org"))),
+            known,
+        )
+        assertTrue(plan.isNoop)
+        assertEquals(0, plan.additions)
+    }
+
+    @Test
+    fun applyAddsToACardWithoutDisturbingIt() {
+        val c = card("FN:Ada Lovelace", "TEL;TYPE=CELL:600123456", "NOTE:Keep me")
+        val plan = Import.plan(
+            person(
+                phones = listOf(Import.Entry("+34 600 123 456", "cell"), Import.Entry("911223344", "work")),
+                birthday = Triple(null, 12, 10),
+                note = "Replace me",
+            ),
+            listOf(Import.Known("uid-ada", c)),
+        )
+        assertEquals("uid-ada", plan.match)
+        val out = Import.apply(c, plan).write()
+        assertTrue(out.contains("TEL;TYPE=WORK:911223344"), out)
+        assertTrue(out.contains("TEL;TYPE=CELL:600123456"), out)
+        assertTrue(out.contains("BDAY:--12-10"), out)
+        assertTrue(out.contains("NOTE:Keep me"), out)
+        assertFalse(out.contains("Replace me"), out)
+        // One BDAY, not two: no client reads a card with the day said twice.
+        assertEquals(1, VCard.parse(out).all("BDAY").size)
+    }
+
+    @Test
+    fun aCardWithNothingButANameIsProposedRatherThanDuplicated() {
+        // Measured on the emulator before this existed: a card typed into the
+        // app when it could not yet write phone numbers has nothing to match
+        // on, so an import made a second Mary Greig.
+        val known = listOf(Import.Known("uid-mary", card("FN:Mary Greig", "N:Greig;Mary;;;")))
+        val plan = Import.plan(person(name = "Mary Greig", phones = listOf(Import.Entry("611222333", "cell"))), known)
+        assertEquals("uid-mary", plan.match)
+        assertTrue(plan.uncertain)
+        assertFalse(plan.isNew)
+        assertEquals(listOf("611222333"), plan.phones.map { it.value })
+    }
+
+    @Test
+    fun aNameGuessIsOnlyMadeWhereThereIsNothingToContradictIt() {
+        // A card that holds a number is not guessed at by name: the number is
+        // evidence, and it says this is somebody else.
+        val hasPhone = listOf(Import.Known("uid-ada", card("FN:Ada Lovelace", "TEL:700999888")))
+        val other = Import.plan(person(name = "Ada Lovelace", phones = listOf(Import.Entry("600123456"))), hasPhone)
+        assertNull(other.match)
+
+        // Two empty cards with the same name: the ambiguity is not resolved
+        // quietly, so the person comes through as new.
+        val twice = listOf(
+            Import.Known("uid-1", card("FN:Mary Greig")),
+            Import.Known("uid-2", card("FN:Mary Greig")),
+        )
+        assertNull(Import.plan(person(name = "Mary Greig", phones = listOf(Import.Entry("611222333"))), twice).match)
+
+        // A different name is still a different person.
+        val empty = listOf(Import.Known("uid-mary", card("FN:Mary Greig")))
+        assertNull(Import.plan(person(name = "Mary Somerville", phones = listOf(Import.Entry("611222333"))), empty).match)
+    }
+
+    @Test
+    fun applyRefusesToOverwriteEvenWhenToldTo() {
+        // A plan built against another card, or reused after an edit, must not
+        // be able to blank what somebody typed. Found by a test of mine that
+        // passed the wrong card and quietly replaced a note.
+        val c = card("FN:Ada", "TEL:600123456", "BDAY:1815-12-10", "ORG:Here first", "NOTE:Keep me")
+        val wrong = Import.Plan(
+            person(phones = listOf(Import.Entry("600 123 456"))),
+            match = null,
+            phones = listOf(Import.Entry("600123456")),
+            birthday = Triple(1900, 1, 1),
+            organization = "Should not win",
+            note = "Should not win",
+        )
+        val back = VCard.parse(Import.apply(c, wrong).write())
+        assertEquals(Triple(1815, 12, 10), back.birthday)
+        assertEquals("Here first", back.organization)
+        assertEquals("Keep me", back.note)
+        // And the number it already had is not written a second time.
+        assertEquals(listOf("600123456"), back.phones)
+    }
+
+    @Test
+    fun aNewCardCarriesEverythingThePhoneHad() {
+        val out = Import.card(
+            "uid-new",
+            person(
+                name = "Mary Somerville",
+                phones = listOf(Import.Entry("600111222", "cell"), Import.Entry("911000111", "home")),
+                emails = listOf(Import.Entry("mary@example.org", "work")),
+                birthday = Triple(1780, 12, 26),
+                organization = "Royal Astronomical Society",
+            ),
+        ).write()
+        val back = VCard.parse(out)
+        assertEquals("Mary Somerville", back.formattedName)
+        assertEquals(listOf("600111222", "911000111"), back.phones)
+        assertEquals(listOf("mary@example.org"), back.emails)
+        assertEquals(Triple(1780, 12, 26), back.birthday)
+        assertEquals("Royal Astronomical Society", back.organization)
+        // The structured name too, or the web app would show the card as half
+        // named - the same defect fixed for renames.
+        assertEquals("Somerville;Mary;;;", back.first("N")?.value)
+    }
+
+    @Test
+    fun aPersonWithNoNameIsCalledSomethingRatherThanNothing() {
+        val out = Import.card("uid-x", person(name = "  ", phones = listOf(Import.Entry("600123456"))))
+        assertEquals("600123456", out.formattedName)
+    }
+}
+
 class OrphansTest {
     private var n = 0
     private fun item(contact: String?) = Item("L${++n}", n.toLong(), Kind.REMINDER, "/b/", contact, jsonObj("label" to "x"), 0)

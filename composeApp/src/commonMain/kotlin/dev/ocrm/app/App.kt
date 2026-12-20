@@ -41,6 +41,9 @@ sealed interface Screen {
     data object Journal : Screen
     data object Sync : Screen
 
+    /** Copying people out of the phone's own address book. */
+    data object Import : Screen
+
     /** Pairing an account from inside the app, once it is already in use.
      *  [code] is filled in when a link brought one, so the field is not empty
      *  in front of somebody who just tapped a link that had the code in it. */
@@ -115,13 +118,14 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
             val m = Modifier.padding(padding)
             when (screen) {
                 Screen.Home -> HomeScreen(ocrm, nav, m)
-                Screen.People -> PeopleScreen(ocrm, nav, notify, m)
+                Screen.People -> PeopleScreen(ocrm, nav, platform, notify, m)
                 Screen.Upcoming -> UpcomingScreen(ocrm, nav, notify, m)
-                Screen.More -> MoreScreen(ocrm, nav, m)
+                Screen.More -> MoreScreen(ocrm, nav, platform, m)
                 is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
                 Screen.Journal -> JournalScreen(ocrm, nav, notify, m)
                 Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
+                Screen.Import -> ImportScreen(ocrm, nav, platform, notify, m)
                 // Connecting after the fact: the same screen, without the
                 // offer to carry on without an account, since the person is
                 // already doing exactly that.

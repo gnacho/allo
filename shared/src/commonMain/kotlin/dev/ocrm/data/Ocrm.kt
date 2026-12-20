@@ -8,6 +8,7 @@ import dev.ocrm.core.ContactSync
 import dev.ocrm.core.Contacts
 import dev.ocrm.core.Crm
 import dev.ocrm.core.Feed
+import dev.ocrm.core.Import
 import dev.ocrm.core.Item
 import dev.ocrm.core.Json
 import dev.ocrm.core.JsonValue
@@ -433,6 +434,50 @@ class Ocrm(
     }
 
     fun newContact(name: String): StoredContact = contacts.create(_book.value, name).also { changed() }
+
+    /**
+     * The cards of the open book, parsed, for the importer to compare against.
+     *
+     * Read once per import rather than per person: matching is by number and
+     * address, which means every card has to be looked at anyway, and parsing
+     * the same book once per contact turned a hundred cards into ten thousand
+     * parses.
+     */
+    fun knownForImport(): List<Import.Known> =
+        q.visibleContacts(_book.value).executeAsList().mapNotNull { row ->
+            val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
+            Import.Known(row.uid, card)
+        }
+
+    /**
+     * Carries out [plans]: a new card for each person this app did not have,
+     * and the missing fields added to the cards it did.
+     *
+     * One transaction and one redraw, because importing is one action from
+     * where somebody is standing, however many people it touches. Returns how
+     * many cards were written, which is not the number of plans: a plan with
+     * nothing to add writes nothing.
+     */
+    fun importPeople(plans: List<Import.Plan>): Int {
+        if (plans.isEmpty()) return 0
+        val hrefByUid = q.visibleContacts(_book.value).executeAsList().associate { it.uid to it.href }
+        var written = 0
+        store.transaction {
+            for (p in plans) {
+                if (p.isNew) {
+                    contacts.create(_book.value, p.person)
+                    written++
+                } else {
+                    if (p.additions == 0) continue
+                    val href = hrefByUid[p.match] ?: continue
+                    contacts.edit(href) { card -> Import.apply(card, p) }
+                    written++
+                }
+            }
+        }
+        changed()
+        return written
+    }
     fun editContact(href: String, change: (VCard) -> Unit) { contacts.edit(href, change); changed() }
     /**
      * Deletes a contact and everything stored against them.

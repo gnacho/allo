@@ -141,6 +141,20 @@ class Contacts(private val store: ContactStore, private val newUid: () -> String
         return c
     }
 
+    /**
+     * Adds somebody copied from the phone's address book, with everything the
+     * phone had: numbers, addresses, birthday, organisation, note.
+     *
+     * Separate from [create] above, which takes a name because that is all a
+     * person typing into this app can give it.
+     */
+    fun create(book: String, person: Import.Person): StoredContact {
+        val uid = newUid()
+        val c = StoredContact(book + uid + ".vcf", book, null, Import.card(uid, person).write(), dirty = true, isNew = true)
+        store.upsertContact(c)
+        return c
+    }
+
     fun edit(href: String, change: (VCard) -> Unit): StoredContact {
         val c = store.contact(href) ?: throw NoSuchElementException(href)
         val card = VCard.parse(c.vcard).also(change)

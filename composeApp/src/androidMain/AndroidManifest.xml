@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Only for the importer, only read, and only when it is started. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Asked for at runtime on Android 13 and later; granted on install below
          that, which is why the app still has to check rather than assume. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

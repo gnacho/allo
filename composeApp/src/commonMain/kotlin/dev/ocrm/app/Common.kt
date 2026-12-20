@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.ocrm.core.Import
 import dev.ocrm.app.resources.*
 import dev.ocrm.core.CivilDate
 import dev.ocrm.core.LocalBook
@@ -122,6 +123,18 @@ interface PlatformActions {
 
     /** Ask the system for permission, if it has not answered already. */
     fun askNotify() {}
+
+    /** Whether this platform has an address book of its own to copy from. */
+    val canImportContacts: Boolean get() = false
+
+    /**
+     * Asks for permission if needed and reads the phone's address book.
+     *
+     * Answers `null` when permission was refused, which is a different thing
+     * from an empty address book and has to be told apart on screen: one says
+     * "let me look", the other says "there is nobody there".
+     */
+    fun readSystemContacts(onResult: (List<Import.Person>?) -> Unit) { onResult(null) }
 }
 
 /**
