@@ -340,4 +340,49 @@
     <string name="notify_hour">Hora del aviso</string>
     <string name="notify_blocked">Las notificaciones de esta app están desactivadas en los ajustes del sistema.</string>
     <string name="notify_allow">Permitir notificaciones</string>
+
+    <!-- El catálogo de relaciones. El texto responde a "qué es la otra persona
+         para este contacto": una fila en la ficha de Ada que ponga Padre o
+         madre significa el padre o la madre de Ada. Mismas palabras que la
+         aplicación web, a propósito. -->
+    <string name="rel_parent">Padre o madre</string>
+    <string name="rel_child">Hijo o hija</string>
+    <string name="rel_sibling">Hermano o hermana</string>
+    <string name="rel_grandparent">Abuelo o abuela</string>
+    <string name="rel_grandchild">Nieto o nieta</string>
+    <string name="rel_uncle_aunt">Tío o tía</string>
+    <string name="rel_nephew_niece">Sobrino o sobrina</string>
+    <string name="rel_cousin">Primo o prima</string>
+    <string name="rel_godparent">Padrino o madrina</string>
+    <string name="rel_godchild">Ahijado o ahijada</string>
+    <string name="rel_spouse">Cónyuge</string>
+    <string name="rel_partner">Pareja</string>
+    <string name="rel_ex_spouse">Excónyuge</string>
+    <string name="rel_friend">Amigo o amiga</string>
+    <string name="rel_best_friend">Mejor amigo o amiga</string>
+    <string name="rel_boss">Jefe o jefa</string>
+    <string name="rel_subordinate">A su cargo</string>
+    <string name="rel_colleague">Compañero o compañera</string>
+    <string name="rel_mentor">Mentor o mentora</string>
+    <string name="rel_mentee">Aprendiz</string>
+    <string name="rel_neighbour">Vecino o vecina</string>
+    <string name="rel_teacher">Profesor o profesora</string>
+    <string name="rel_student">Alumno o alumna</string>
+    <string name="rel_group_family">Familia</string>
+    <string name="rel_group_romantic">Pareja</string>
+    <string name="rel_group_friendship">Amistades</string>
+    <string name="rel_group_work">Trabajo</string>
+    <string name="rel_group_other">Otro</string>
+    <string name="contact_sheet_relationship">Relación</string>
+    <string name="rel_type_for">Qué es para %1$s</string>
+    <string name="rel_who">Quién</string>
+    <string name="rel_in_address_book">En esta libreta</string>
+    <string name="rel_by_name">Alguien que no está</string>
+    <string name="rel_name">Su nombre</string>
+    <string name="rel_pick">Elige un contacto</string>
+    <string name="rel_search">Busca en esta libreta</string>
+    <string name="rel_no_match">Aquí no hay nadie con ese nombre</string>
+    <string name="rel_alone_in_book">En esta libreta todavía no hay nadie más, así que el otro extremo tiene que ser un nombre.</string>
+    <string name="rel_error_duplicate">Esa relación ya está anotada.</string>
+    <string name="rel_error_self">Nadie puede tener una relación consigo mismo.</string>
 </resources>

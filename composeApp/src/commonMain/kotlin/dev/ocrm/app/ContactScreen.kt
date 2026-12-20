@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.ocrm.app.resources.*
 import dev.ocrm.core.Feed
 import dev.ocrm.core.Item
+import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
 import dev.ocrm.core.jsonObj
 import dev.ocrm.data.Ocrm
@@ -72,6 +73,16 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     val sync by ocrm.sync.collectAsState()
     val contact = load(ocrm, href, initial = null) { ocrm.contact(href) }
     val items = load(ocrm, href, contact?.uid, initial = emptyList<Item>()) { contact?.uid?.let(ocrm::itemsOf).orEmpty() }
+    // The rest of the address book: a relationship points at the other end by
+    // UID, and the screen has to turn that into a person's name. Read once for
+    // the screen rather than once per row, and reused by the form's picker.
+    val book = load(ocrm, href, initial = emptyList<Feed.Person>()) { ocrm.people() }
+    val nameOf: (String) -> String? = { uid -> book.firstOrNull { it.uid == uid }?.name }
+    // What is already recorded, for the rule that the same pair and type is
+    // one relationship. Both directions, because the server checks both.
+    val related = load(ocrm, href, contact?.uid, initial = emptyList<dev.ocrm.core.Relationships.Existing>()) {
+        contact?.uid?.let(ocrm::relationshipsAbout).orEmpty()
+    }
     var tab by remember { mutableStateOf(ContactTab.ACTIVITY) }
     var sheet by remember { mutableStateOf(false) }
     var form by remember { mutableStateOf<Kind?>(null) }
@@ -184,7 +195,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                             { done -> ocrm.edit(i.localId, jsonObj("completed" to done)) }
                         } else null, onDismiss = if (i.kind == Kind.REMINDER && Feed.nextAt(i) != null) {
                             { ocrm.dismiss(i.localId); notify(doneMsg) }
-                        } else null)
+                        } else null, nameOf = nameOf)
                     }
                 }
             }
@@ -209,6 +220,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                 Kind.TASK to Res.string.kind_task,
                 Kind.REMINDER to Res.string.kind_reminder,
                 Kind.DATE to Res.string.contact_sheet_date,
+                Kind.RELATIONSHIP to Res.string.contact_sheet_relationship,
                 Kind.PET to Res.string.kind_pet,
                 Kind.GIFT to Res.string.kind_gift,
                 Kind.DEBT to Res.string.kind_debt,
@@ -220,19 +232,25 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     }
 
     form?.let { k ->
-        ItemForm(kind = k, existing = null, onDismiss = { form = null }) { input ->
+        val save: (JsonValue.Obj) -> Unit = { input ->
             ocrm.add(k, c.uid, input)
             form = null
             notify(savedMsg)
             tab = ContactTab.entries.first { k in it.kinds }
         }
+        if (k == Kind.RELATIONSHIP) {
+            RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = null, onDismiss = { form = null }, onSave = save)
+        } else {
+            ItemForm(kind = k, existing = null, onDismiss = { form = null }, onSave = save)
+        }
     }
     editing?.let { i ->
-        ItemForm(kind = i.kind, existing = i, onDismiss = { editing = null }, onDelete = {
-            ocrm.remove(i.localId); editing = null; notify(deletedMsg)
-        }) { input ->
-            ocrm.edit(i.localId, input)
-            editing = null
+        val remove = { ocrm.remove(i.localId); editing = null; notify(deletedMsg) }
+        val save: (JsonValue.Obj) -> Unit = { input -> ocrm.edit(i.localId, input); editing = null }
+        if (i.kind == Kind.RELATIONSHIP) {
+            RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
+        } else {
+            ItemForm(kind = i.kind, existing = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
         }
     }
     if (renaming) {
@@ -272,7 +290,7 @@ private fun QuickAction(label: String, button: @Composable () -> Unit) {
 }
 
 @Composable
-fun ItemRow(i: Item, now: Long, today: dev.ocrm.core.CivilDate, onClick: () -> Unit, onToggle: ((Boolean) -> Unit)? = null, onDismiss: (() -> Unit)? = null) {
+fun ItemRow(i: Item, now: Long, today: dev.ocrm.core.CivilDate, onClick: () -> Unit, onToggle: ((Boolean) -> Unit)? = null, onDismiss: (() -> Unit)? = null, nameOf: (String) -> String? = { null }) {
     val d = i.data
     val sub = when (i.kind) {
         Kind.ACTIVITY -> {
@@ -311,10 +329,17 @@ fun ItemRow(i: Item, now: Long, today: dev.ocrm.core.CivilDate, onClick: () -> U
             val dir = if (d.string("direction") == "i_owe") stringResource(Res.string.debt_i_owe) else stringResource(Res.string.debt_they_owe)
             dir + if (d.string("status") == "settled") stringResource(Res.string.debt_settled) else ""
         }
+        Kind.RELATIONSHIP -> {
+            // The type, which is the half the title does not carry. Dropped
+            // when there is no name to pair it with, since the title is then
+            // showing the type itself.
+            val type = if (otherEnd(d, nameOf) != null) relationshipLabel(d.string("type")) else ""
+            listOf(type, d.string("note").orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+        }
         else -> ""
     }
     ListItem(
-        headlineContent = { Text(itemTitle(i), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(itemTitle(i, nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = if (sub.isNotEmpty()) { { Text(sub, maxLines = 3, overflow = TextOverflow.Ellipsis) } } else null,
         overlineContent = { Text(kindLabel(i.kind) + if (i.serverId == null) " · " + stringResource(Res.string.item_unsynced) else "") },
         leadingContent = if (onToggle != null) {

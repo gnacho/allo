@@ -16,6 +16,7 @@ import dev.ocrm.core.LocalBook
 import dev.ocrm.core.Notify
 import dev.ocrm.core.OfflineException
 import dev.ocrm.core.PrmSync
+import dev.ocrm.core.Relationships
 import dev.ocrm.core.ServerException
 import dev.ocrm.core.StoredContact
 import dev.ocrm.core.UnreadableException
@@ -270,6 +271,28 @@ class Ocrm(
     fun allItems() = Kind.entries.flatMap(::itemsOfKind)
 
     fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name) }
+
+    /**
+     * Every relationship already recorded between [uid] and somebody else,
+     * read from [uid]'s side: rows stored on this contact as they are, rows
+     * stored on the other end inverted.
+     *
+     * The far end is in here because the server's duplicate rule looks at both
+     * directions. Recording "Ada is Byron's child" when the server already
+     * holds "Byron is Ada's parent" comes back a 400, and a rejected create is
+     * deleted rather than parked, so asking locally is the difference between
+     * a greyed-out Save and typing that disappears a sync later.
+     */
+    fun relationshipsAbout(uid: String): List<Relationships.Existing> =
+        itemsOfKind(Kind.RELATIONSHIP).mapNotNull { i ->
+            val type = i.data.string("type").orEmpty()
+            val other = i.data.string("other")
+            when {
+                i.contact == uid -> Relationships.Existing(other, type)
+                other == uid -> Relationships.Existing(i.contact, Relationships.inverseOf(type))
+                else -> null
+            }
+        }
     fun nameOf(uid: String?): String = uid?.let { u -> q.visibleContacts(_book.value).executeAsList().firstOrNull { it.uid == u }?.name } ?: ""
 
     /**

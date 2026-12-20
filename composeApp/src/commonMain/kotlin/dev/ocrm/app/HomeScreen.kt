@@ -137,7 +137,9 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                 items(entries) { e ->
                     val name = data.names[e.item.contact].orEmpty()
                     ListItem(
-                        headlineContent = { Text(itemTitle(e.item), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        // The timeline carries relationships too, and the other
+                        // end of one is a UID until somebody resolves it.
+                        headlineContent = { Text(itemTitle(e.item) { data.names[it] }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(listOf(name, kindLabel(e.item.kind), ago(e.at, now)).filter { it.isNotEmpty() }.joinToString(" · ")) },
                         leadingContent = { Avatar(name.ifEmpty { "?" }, e.item.contact ?: "?", 36.dp) },
                         modifier = Modifier.clickable { data.hrefByUid[e.item.contact]?.let { nav.go(Screen.Contact(it)) } },

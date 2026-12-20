@@ -340,4 +340,48 @@
     <string name="notify_hour">Time of the reminder</string>
     <string name="notify_blocked">Notifications are switched off for this app in the system settings.</string>
     <string name="notify_allow">Allow notifications</string>
+
+    <!-- The relationship catalogue. The wording answers "what is the other
+         person to this contact": a row on Ada's sheet reading Parent means
+         Ada's parent. Same words as the web app, on purpose. -->
+    <string name="rel_parent">Parent</string>
+    <string name="rel_child">Child</string>
+    <string name="rel_sibling">Sibling</string>
+    <string name="rel_grandparent">Grandparent</string>
+    <string name="rel_grandchild">Grandchild</string>
+    <string name="rel_uncle_aunt">Uncle or aunt</string>
+    <string name="rel_nephew_niece">Nephew or niece</string>
+    <string name="rel_cousin">Cousin</string>
+    <string name="rel_godparent">Godparent</string>
+    <string name="rel_godchild">Godchild</string>
+    <string name="rel_spouse">Spouse</string>
+    <string name="rel_partner">Partner</string>
+    <string name="rel_ex_spouse">Former spouse</string>
+    <string name="rel_friend">Friend</string>
+    <string name="rel_best_friend">Best friend</string>
+    <string name="rel_boss">Manager</string>
+    <string name="rel_subordinate">Reports to them</string>
+    <string name="rel_colleague">Colleague</string>
+    <string name="rel_mentor">Mentor</string>
+    <string name="rel_mentee">Mentee</string>
+    <string name="rel_neighbour">Neighbour</string>
+    <string name="rel_teacher">Teacher</string>
+    <string name="rel_student">Student</string>
+    <string name="rel_group_family">Family</string>
+    <string name="rel_group_romantic">Partner</string>
+    <string name="rel_group_friendship">Friends</string>
+    <string name="rel_group_work">Work</string>
+    <string name="rel_group_other">Other</string>
+    <string name="contact_sheet_relationship">Relationship</string>
+    <string name="rel_type_for">What they are to %1$s</string>
+    <string name="rel_who">Who</string>
+    <string name="rel_in_address_book">In this address book</string>
+    <string name="rel_by_name">Somebody not in it</string>
+    <string name="rel_name">Their name</string>
+    <string name="rel_pick">Choose a contact</string>
+    <string name="rel_search">Search this address book</string>
+    <string name="rel_no_match">Nobody here by that name</string>
+    <string name="rel_alone_in_book">This address book has nobody else in it yet, so the other end has to be a name.</string>
+    <string name="rel_error_duplicate">That relationship is already recorded.</string>
+    <string name="rel_error_self">Somebody cannot be related to themselves.</string>
 </resources>
