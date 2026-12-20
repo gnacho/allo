@@ -37,6 +37,9 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 class MainActivity : FragmentActivity() {
+    /** Key the saved back stack is written under. */
+    private val STATE_STACK = "nav.stack"
+
     private val nav = Navigator()
     private var unlocked by mutableStateOf(false)
     private var incomingCode by mutableStateOf<String?>(null)
@@ -192,6 +195,21 @@ class MainActivity : FragmentActivity() {
         runCatching { startActivity(i) } // no app for it: nothing to do
     }
 
+    /**
+     * Keeps the back stack across a configuration change.
+     *
+     * [Navigator] is a property of this activity, and Android throws the
+     * activity away and builds a new one whenever the configuration changes:
+     * rotating the phone, light to dark, a font size changed in the system
+     * settings. Rebuilt, the stack starts at `Home`, so whatever was open was
+     * lost without a word, together with anything half typed on it. Measured
+     * before fixing: a contact's card open, phone turned, home screen.
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_STACK, ScreenState.write(nav.stack))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val ocrm = AndroidPlatform.ocrm(this, BuildConfig.ALLOW_HTTP)
@@ -201,8 +219,20 @@ class MainActivity : FragmentActivity() {
         // reminder app that never asked is a reminder app that never reminds.
         // Once only: after that it is the switch in settings that asks.
         if (settings.notifyEnabled && !settings.notifyAsked && !Notifications.allowed(this)) requestNotifications()
-        incomingCode = codeFrom(intent)
-        openScreen(intent)
+        // Either this activity is being rebuilt, and the stack it had goes
+        // back exactly as it was, or it is being started, and the intent that
+        // started it is read. Never both: the intent that opened a screen
+        // belongs to the activity that already acted on it, and reading it
+        // again on a rotation pushes that screen a second time. Measured: a
+        // pairing link, phone turned, and the pairing screen was on the stack
+        // twice - two presses of back to leave what was opened once.
+        val saved = savedInstanceState?.getString(STATE_STACK)
+        if (saved != null) {
+            nav.restore(ScreenState.read(saved))
+        } else {
+            incomingCode = codeFrom(intent)
+            openScreen(intent)
+        }
         unlocked = !actions.lockEnabled
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
