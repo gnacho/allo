@@ -26,7 +26,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import club.cloudless.allo.core.Palette
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +111,7 @@ fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifie
 }
 
 @Composable
-fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, modifier: Modifier) {
+fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: AccentChoice, modifier: Modifier) {
     val sync by ocrm.sync.collectAsState()
     val connection by ocrm.connection.collectAsState()
     val book by ocrm.book.collectAsState()
@@ -134,6 +144,7 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, modifier: 
             item { ListItem(headlineContent = { Text(stringResource(Res.string.more_import)) }, modifier = Modifier.clickable { nav.go(Screen.Import) }) }
         }
         item { SectionTitle(stringResource(Res.string.more_settings)) }
+        item { AccentRow(accent) }
         item {
             ListItem(
                 headlineContent = { Text(stringResource(Res.string.more_sync_account)) },
@@ -408,3 +419,55 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     }
 }
 
+/** The name of a colour, for anybody who cannot tell them apart by looking. */
+@Composable
+private fun accentLabel(a: Palette.Accent): String = stringResource(
+    when (a) {
+        Palette.Accent.VIOLET -> Res.string.colour_violet
+        Palette.Accent.BLUE -> Res.string.colour_blue
+        Palette.Accent.GREEN -> Res.string.colour_green
+        Palette.Accent.AMBER -> Res.string.colour_amber
+    },
+)
+
+/**
+ * The colour of the app, as the colours themselves rather than as a list of
+ * their names. A swatch is its own label, and the one in use wears a ring:
+ * a tick inside the circle would have to be readable on four backgrounds.
+ *
+ * Still named, in the content description, because somebody using a screen
+ * reader is choosing a colour for the people who can see their phone.
+ */
+@Composable
+private fun AccentRow(accent: AccentChoice) {
+    // The swatch shows the tone of the scheme in force, not always the light
+    // one: at night the app is painted in the lighter tone, and a row of
+    // daytime colours on a black screen would be promising the wrong thing.
+    val dark = isSystemInDarkTheme()
+    ListItem(
+        headlineContent = { Text(stringResource(Res.string.more_colour)) },
+        supportingContent = { Text(accentLabel(accent.current)) },
+        trailingContent = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (a in Palette.Accent.entries) {
+                    val chosen = a == accent.current
+                    val label = accentLabel(a)
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .border(2.dp, if (chosen) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                            .padding(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(a.swatch(dark)))
+                            .clickable(onClickLabel = label) { accent.choose(a) }
+                            .semantics { contentDescription = label },
+                    )
+                }
+            }
+        },
+    )
+}
+
+/** What a swatch shows: the colour the app would actually be painted in. */
+private fun Palette.Accent.swatch(dark: Boolean): Long =
+    if (dark) Palette.dark(this).primary else Palette.light(this).primary

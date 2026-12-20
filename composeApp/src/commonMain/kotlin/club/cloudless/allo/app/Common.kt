@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,12 @@ import org.jetbrains.compose.resources.stringResource
  * The palette, as Material sees it. The numbers are in `core/Palette.kt`,
  * where they can be held to a contrast ratio by a test; this only shapes them
  * into the two schemes.
+ *
+ * `background` is set from `surface` rather than left alone, which it was
+ * until now. Material's own default is #FEF7FF, a pink-tinted white nobody
+ * here chose, and it is what a Scaffold paints the page with - so the app
+ * opened on the window colour from `colors.xml` (#FAFBFF) and then repainted
+ * itself a slightly different white a frame later.
  */
 private fun Palette.Scheme.light(): ColorScheme = lightColorScheme(
     primary = Color(primary),
@@ -66,6 +73,8 @@ private fun Palette.Scheme.light(): ColorScheme = lightColorScheme(
     onSurfaceVariant = Color(onSurfaceVariant),
     outline = Color(outline),
     outlineVariant = Color(outlineVariant),
+    background = Color(surface),
+    onBackground = Color(onSurface),
 )
 
 private fun Palette.Scheme.dark(): ColorScheme = darkColorScheme(
@@ -82,10 +91,28 @@ private fun Palette.Scheme.dark(): ColorScheme = darkColorScheme(
     onSurfaceVariant = Color(onSurfaceVariant),
     outline = Color(outline),
     outlineVariant = Color(outlineVariant),
+    background = Color(surface),
+    onBackground = Color(onSurface),
 )
 
 val OcrmColors: ColorScheme = Palette.light.light()
 val OcrmColorsDark: ColorScheme = Palette.dark.dark()
+
+/**
+ * Which accent is in use, and how to change it. Compose state rather than a
+ * value read once, because the whole app has to repaint when it moves; the
+ * platform is handed the new one to keep, and is free to ignore it.
+ */
+@Stable
+class AccentChoice(initial: Palette.Accent, private val keep: (Palette.Accent) -> Unit) {
+    var current by mutableStateOf(initial)
+        private set
+
+    fun choose(accent: Palette.Accent) {
+        current = accent
+        keep(accent)
+    }
+}
 
 /**
  * Follows the system, which is the only setting nobody has to be told about.
@@ -93,8 +120,16 @@ val OcrmColorsDark: ColorScheme = Palette.dark.dark()
  * night to check a birthday, and it used to answer with a white screen.
  */
 @Composable
-fun OcrmTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (dark) OcrmColorsDark else OcrmColors, content = content)
+fun OcrmTheme(
+    accent: Palette.Accent = Palette.Accent.DEFAULT,
+    dark: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) = MaterialTheme(
+    colorScheme = remember(accent, dark) {
+        if (dark) Palette.dark(accent).dark() else Palette.light(accent).light()
+    },
+    content = content,
+)
 
 /** Things only the platform can do. Desktop leaves most of them out. */
 interface PlatformActions {
@@ -105,6 +140,15 @@ interface PlatformActions {
     fun message(number: String) {}
     val canLock: Boolean get() = false
     var lockEnabled: Boolean
+
+    /**
+     * The accent, by name, kept wherever this platform keeps things. It is a
+     * preference about this phone rather than data about anybody, so it never
+     * goes near the server.
+     */
+    var accentName: String
+        get() = Palette.Accent.DEFAULT.name
+        set(_) {}
 
     /** Whether this platform can put a reminder on the device at all. */
     val canNotify: Boolean get() = false

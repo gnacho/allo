@@ -261,6 +261,11 @@
     <string name="more_things">Things</string>
     <string name="more_pets">Pets</string>
     <string name="more_settings">Settings</string>
+    <string name="more_colour">Colour</string>
+    <string name="colour_violet">Violet</string>
+    <string name="colour_blue">Blue</string>
+    <string name="colour_green">Green</string>
+    <string name="colour_amber">Amber</string>
     <string name="more_sync_account">Sync and account</string>
     <string name="more_crm_off">The server doesn't have the CRM enabled (or it's a version without a change log), so the app only shows contacts.</string>
 

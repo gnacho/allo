@@ -43,12 +43,74 @@ object Palette {
         )
     }
 
-    /** The mockup's palette: Material 3 with a blue accent. */
+    /**
+     * The colours somebody can choose between, and the only part of the
+     * palette a choice is allowed to move.
+     *
+     * Everything else - surface, outline, the text colours - stays neutral on
+     * purpose. One reason is taste: an app tinted end to end is a theme engine
+     * and this is a contacts app. The other is mechanical: the surface colour
+     * is duplicated in `colors.xml`, because Android paints the window before
+     * Compose runs, and a static resource cannot follow a runtime choice.
+     *
+     * None of these numbers were picked by eye. Each one is the blue's own
+     * lightness and chroma rotated to another hue in OKLCH, with the lightness
+     * then walked until it clears 4.5:1 against whatever it sits on, which is
+     * what `PaletteTest` checks for every accent in both schemes. A rose was
+     * tried and left out: its light and dark tones land 15.2 degrees apart in
+     * hue, past the 12 the test allows, and the nearby hues that do pass are
+     * indistinguishable from the amber.
+     */
+    enum class Accent(
+        internal val lightPrimary: Long,
+        internal val container: Long,
+        internal val onContainer: Long,
+        internal val darkPrimary: Long,
+        internal val darkOnPrimary: Long,
+        internal val darkContainer: Long,
+    ) {
+        /** The icon's violet, and so the app's. */
+        VIOLET(0xFF6B3DC6, 0xFFE3DEFC, 0xFF50398A, 0xFFC8BDFA, 0xFF362064, 0xFF4E308E),
+
+        /** What the app looked like before it had a face of its own. */
+        BLUE(0xFF0B57D0, 0xFFD6E3FF, 0xFF0B4A8F, 0xFFAAC7FF, 0xFF002E69, 0xFF004395),
+        GREEN(0xFF007F25, 0xFFCFEBD7, 0xFF005E29, 0xFF9AD8AF, 0xFF004014, 0xFF005D1F),
+        AMBER(0xFF9F4500, 0xFFF3E0C6, 0xFF723D00, 0xFFE8BF88, 0xFF512400, 0xFF733500),
+        ;
+
+        companion object {
+            val DEFAULT = VIOLET
+
+            /** Reads back what was stored, tolerating anything that is not a name. */
+            fun of(name: String?): Accent = entries.firstOrNull { it.name == name } ?: DEFAULT
+        }
+    }
+
+    /** The light scheme in a given accent. */
+    fun light(accent: Accent): Scheme = light.copy(
+        primary = accent.lightPrimary,
+        primaryContainer = accent.container,
+        onPrimaryContainer = accent.onContainer,
+    )
+
+    /** The dark one. The container's light tone becomes the text on it. */
+    fun dark(accent: Accent): Scheme = dark.copy(
+        primary = accent.darkPrimary,
+        onPrimary = accent.darkOnPrimary,
+        primaryContainer = accent.darkContainer,
+        onPrimaryContainer = accent.container,
+    )
+
+    /**
+     * The default scheme, spelled out rather than built from [Accent.DEFAULT],
+     * because the build checks these literals against `colors.xml`. A test
+     * holds the two copies of the accent together.
+     */
     val light = Scheme(
-        primary = 0xFF0B57D0,
+        primary = 0xFF6B3DC6,
         onPrimary = 0xFFFFFFFF,
-        primaryContainer = 0xFFD6E3FF,
-        onPrimaryContainer = 0xFF0B4A8F,
+        primaryContainer = 0xFFE3DEFC,
+        onPrimaryContainer = 0xFF50398A,
         secondaryContainer = 0xFFC4EED0,
         onSecondaryContainer = 0xFF0F5223,
         tertiary = 0xFF8C5000,
@@ -63,13 +125,13 @@ object Palette {
     /**
      * The same hues at night. Light and dark are not each other's inverse in
      * Material: the accent gets lighter rather than the background getting
-     * darker, because a saturated blue that reads on white glows on black.
+     * darker, because a saturated colour that reads on white glows on black.
      */
     val dark = Scheme(
-        primary = 0xFFAAC7FF,
-        onPrimary = 0xFF002E69,
-        primaryContainer = 0xFF004395,
-        onPrimaryContainer = 0xFFD6E3FF,
+        primary = 0xFFC8BDFA,
+        onPrimary = 0xFF362064,
+        primaryContainer = 0xFF4E308E,
+        onPrimaryContainer = 0xFFE3DEFC,
         secondaryContainer = 0xFF28513A,
         onSecondaryContainer = 0xFFC4EED0,
         tertiary = 0xFFFFB871,
