@@ -12,6 +12,7 @@ import dev.ocrm.core.Kind
 import dev.ocrm.core.OfflineException
 import dev.ocrm.core.PrmRemote
 import dev.ocrm.core.ServerException
+import dev.ocrm.core.UnreadableException
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.HttpRequestBuilder
@@ -66,6 +67,23 @@ class Http(private val client: HttpClient, private val connection: Connection) {
     }
 }
 
+/**
+ * Reads a response body, turning "this is not what I asked for" into a server
+ * problem rather than letting a parser throw from the middle of sync.
+ *
+ * The first part of the body goes into the message, because when this happens
+ * the first line is usually the whole diagnosis: `<!DOCTYPE html>` from a proxy
+ * or a login page, `<?xml` from a server that routed the request somewhere
+ * else entirely.
+ */
+private inline fun <T> read(what: String, body: String, parse: (String) -> T): T = try {
+    parse(body)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    throw UnreadableException("$what: ${body.trim().take(120).ifEmpty { "empty body" }}", e)
+}
+
 /** The ocapps prm module (`/index.php/apps/prm/api/v1/`). */
 class KtorPrmRemote(private val http: Http, private val connection: Connection) : PrmRemote {
     private fun url(path: String, vararg params: Pair<String, String?>): String {
@@ -75,29 +93,38 @@ class KtorPrmRemote(private val http: Http, private val connection: Connection) 
     }
 
     override suspend fun changes(book: String, since: Long, limit: Int): ChangePage =
-        ChangePage.parse(http.send(HttpMethod.Get, url("changes", "book" to book, "since" to "$since", "limit" to "$limit")).bodyAsText())
+        read("changes", http.send(HttpMethod.Get, url("changes", "book" to book, "since" to "$since", "limit" to "$limit")).bodyAsText(), ChangePage::parse)
 
     override suspend fun create(kind: Kind, book: String, contact: String?, input: JsonValue.Obj): JsonValue.Obj {
         val u = url(kind.collection, "book" to book, "contact" to if (kind.bookScoped) null else contact)
-        return Json.parseObject(http.send(HttpMethod.Post, u, Json.write(input)).bodyAsText())
+        return read("create ${kind.collection}", http.send(HttpMethod.Post, u, Json.write(input)).bodyAsText(), Json::parseObject)
     }
 
     override suspend fun update(kind: Kind, id: Long, input: JsonValue.Obj): JsonValue.Obj =
-        Json.parseObject(http.send(HttpMethod.Put, url("${kind.collection}/$id"), Json.write(input)).bodyAsText())
+        read("update ${kind.collection}", http.send(HttpMethod.Put, url("${kind.collection}/$id"), Json.write(input)).bodyAsText(), Json::parseObject)
 
     override suspend fun delete(kind: Kind, id: Long) {
         http.send(HttpMethod.Delete, url("${kind.collection}/$id"))
     }
 
     override suspend fun dismissReminder(id: Long): JsonValue.Obj =
-        Json.parseObject(http.send(HttpMethod.Post, url("reminders/$id/dismiss")).bodyAsText())
+        read("dismiss reminder", http.send(HttpMethod.Post, url("reminders/$id/dismiss")).bodyAsText(), Json::parseObject)
 
-    /** Whether the server has the module at all (the CRM is optional there). */
+    /**
+     * Whether the server has the module at all (the CRM is optional there).
+     *
+     * A 404 is the polite no. The other no is a page of HTML with a 200, which
+     * is what a reverse proxy or a web route serves when nothing is listening
+     * on the API, so the body has to be read rather than only counted: taking
+     * that for a yes is what used to send the next request into the parser.
+     */
     suspend fun available(book: String): Boolean = try {
-        http.send(HttpMethod.Get, url("changes/latest", "book" to book))
+        read("changes/latest", http.send(HttpMethod.Get, url("changes/latest", "book" to book)).bodyAsText(), Json::parseObject)
         true
     } catch (e: ServerException) {
         if (e.status == 404) false else throw e
+    } catch (e: UnreadableException) {
+        false
     }
 }
 
@@ -109,12 +136,12 @@ class KtorDavRemote(private val http: Http) : DavRemote {
 
     override suspend fun syncCollection(book: String, token: String?): DavSync {
         val r = http.send(report, http.absolute(book), DavXml.syncCollectionBody(token), xml) { header("Depth", "1") }
-        return DavXml.toSync(DavXml.parse(r.bodyAsText()))
+        return DavXml.toSync(read("sync-collection", r.bodyAsText(), DavXml::parse))
     }
 
     override suspend fun multiget(book: String, hrefs: List<String>): List<DavCard> {
         val r = http.send(report, http.absolute(book), DavXml.multigetBody(hrefs), xml) { header("Depth", "1") }
-        return DavXml.parse(r.bodyAsText()).responses
+        return read("addressbook-multiget", r.bodyAsText(), DavXml::parse).responses
             .filter { it.addressData != null && (it.status == null || it.status in 200..299) }
             .map { DavCard(it.href, it.etag, it.addressData!!) }
     }

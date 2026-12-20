@@ -263,6 +263,7 @@
     <string name="sync_syncing">Syncing…</string>
     <string name="sync_unauthorized">The server no longer accepts the token (did you revoke it?). Disconnect and reconnect with a new code.</string>
     <string name="sync_error">Server error (%1$s). It will retry.</string>
+    <string name="sync_unreadable">The server answered with something this app cannot read. The address may point at a different site, or a proxy may be answering for it. Your data on this phone is untouched.</string>
     <string name="sync_offline_full">Offline. Changes are saved here and sent once you're back online.</string>
     <string name="sync_up_to_date">Up to date · last sync %1$s</string>
     <string name="sync_never">Not synced yet.</string>

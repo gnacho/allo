@@ -33,6 +33,7 @@ object DavXml {
         var propEtag: String? = null
         var propData: String? = null
         var inResponse = false
+        var multistatus = false
         val path = ArrayDeque<String>()
         val text = StringBuilder()
 
@@ -41,6 +42,7 @@ object DavXml {
                 is Ev.Open -> {
                     path.addLast(ev.name)
                     text.clear()
+                    if (ev.name == "multistatus") multistatus = true
                     if (ev.name == "response") {
                         inResponse = true
                         href = null; status = null; propStatus = null; etag = null; data = null
@@ -81,6 +83,12 @@ object DavXml {
                 }
             }
         }
+        // A document with no `multistatus` in it is not an empty address book,
+        // it is a different document: a login page, a proxy's error page. The
+        // difference matters more than it looks, because a first sync treats
+        // "the server listed nothing" as "everything here was deleted there",
+        // so reading HTML as an empty answer would delete the contacts.
+        if (!multistatus) throw IllegalArgumentException("not a multistatus: " + xml.trim().take(80))
         return Multistatus(responses, token)
     }
 

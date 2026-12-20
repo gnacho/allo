@@ -87,3 +87,13 @@ class OfflineException(message: String, cause: Throwable? = null) : Exception(me
 
 /** The server answered and refused. [status] is the HTTP status. */
 class ServerException(val status: Int, message: String) : Exception(message)
+
+/**
+ * The server answered with something this app cannot read: a login page, a
+ * proxy's error page, HTML where JSON was asked for.
+ *
+ * It is a success as far as HTTP is concerned, which is why it needs a name of
+ * its own: without one the parser throws from inside sync, and sync runs when
+ * the app opens, so the app dies on launch and dies again on the next launch.
+ */
+class UnreadableException(message: String, cause: Throwable? = null) : Exception(message, cause)
