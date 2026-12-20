@@ -7,7 +7,9 @@ package club.cloudless.allo.core
  * people whose last activity is more than `staleDays` old.
  */
 object Feed {
-    data class Person(val uid: String, val name: String)
+    /** Somebody the attention list can be about, with the rhythm they were
+     *  given, if any. Null is the default and means never chased. */
+    data class Person(val uid: String, val name: String, val cadence: Cadence? = null)
 
     sealed interface Attention {
         val sort: Long
@@ -20,8 +22,21 @@ object Feed {
             override val sort get() = days
         }
 
-        data class Stale(val person: Person, val days: Long) : Attention {
-            override val sort get() = 1000 + (100_000 - days)
+        /**
+         * Somebody whose own cadence has run out.
+         *
+         * [days] is null when nothing has ever been logged for them. That is
+         * not the same as a long silence and is not written as a big number:
+         * the app does not know when they were last spoken to, only that it
+         * was asked to keep track and has nothing. It sorts above every
+         * measured silence, because a person marked monthly with no history at
+         * all is the one the list exists for.
+         */
+        data class Stale(val person: Person, val days: Long?) : Attention {
+            /** How long the silence is for sorting: unknown is the longest. */
+            val silence: Long get() = days ?: Long.MAX_VALUE
+
+            override val sort get() = 1000 + (100_000 - minOf(silence, 100_000L))
         }
     }
 
@@ -123,7 +138,17 @@ object Feed {
         return out
     }
 
-    fun attention(items: List<Item>, people: List<Person>, today: CivilDate, nowSeconds: Long, staleDays: Int, staleLimit: Int = 5): List<Attention> {
+    /**
+     * What the home screen leads with: what is about to happen, and who has
+     * gone quiet for longer than they were given.
+     *
+     * There is no global staleness number any more. A person is listed when
+     * their own [Cadence] has run out, so the list is the people who were put
+     * there on purpose rather than everybody in the address book measured
+     * against a constant - which was either noise or empty, and both are read
+     * once and then ignored.
+     */
+    fun attention(items: List<Item>, people: List<Person>, today: CivilDate, nowSeconds: Long, staleLimit: Int = 5): List<Attention> {
         val out = mutableListOf<Attention>()
         for (r in items.filter { it.kind in UPCOMING_KINDS }) {
             val d = upcomingAt(r, today) ?: continue
@@ -136,13 +161,17 @@ object Feed {
             val days = CivilDate.ofEpochSecond(due).toEpochDay() - today.toEpochDay()
             if (days <= 7) out += Attention.Task(t, days)
         }
-        // Someone with no activity at all is not listed: logging one is how a
-        // contact opts in (most of an address book is the plumber).
-        val names = people.associateBy { it.uid }
-        out += lastActivity(items).mapNotNull { (uid, at) ->
+        // Having a cadence is the opt-in, which is why somebody with nothing
+        // logged at all is listed rather than skipped: marking your mother
+        // monthly and watching nothing happen until you log a conversation
+        // would make the feature look broken on the day it was switched on.
+        val last = lastActivity(items)
+        out += people.mapNotNull { p ->
+            val cadence = p.cadence ?: return@mapNotNull null
+            val at = last[p.uid] ?: return@mapNotNull Attention.Stale(p, null)
             val days = (nowSeconds - at).floorDiv(86_400L)
-            if (days > staleDays) Attention.Stale(names[uid] ?: Person(uid, ""), days) else null
-        }.sortedWith(compareByDescending<Attention.Stale> { it.days }.thenBy { it.person.uid }).take(staleLimit)
+            if (days > cadence.days) Attention.Stale(p, days) else null
+        }.sortedWith(compareByDescending<Attention.Stale> { it.silence }.thenBy { it.person.uid }).take(staleLimit)
         return out.sortedBy { it.sort }
     }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.Kind
@@ -36,7 +37,6 @@ import club.cloudless.allo.data.Ocrm
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-private const val STALE_DAYS = 60
 
 private data class HomeData(
     val people: Int,
@@ -61,13 +61,13 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     val data = load(ocrm, book, initial = null) {
         val contacts = ocrm.contactList()
         val items = ocrm.allItems()
-        val people = contacts.map { Feed.Person(it.uid, it.name) }
+        val people = contacts.map { Feed.Person(it.uid, it.name, Cadence.of(it.card)) }
         val today = ocrm.today()
         HomeData(
             people = contacts.size,
             reminders = items.count { Feed.upcomingAt(it, today)?.let { d -> d.toEpochDay() - today.toEpochDay() <= 30 } == true },
             tasks = items.count { it.kind == Kind.TASK && it.data.long("completed_at") == null },
-            attention = Feed.attention(items, people, today, ocrm.nowSeconds(), STALE_DAYS),
+            attention = Feed.attention(items, people, today, ocrm.nowSeconds()),
             timeline = Feed.timeline(items).map { (y, e) -> y to e.take(20) }.take(3),
             favorites = ocrm.favorites(),
             recents = ocrm.recents(),
@@ -149,7 +149,15 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                         countdown(a.days),
                     )
                     is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: stringResource(Res.string.kind_task), stringResource(Res.string.home_task_due, countdown(a.days)))
-                    is Feed.Attention.Stale -> Triple(a.person.uid, stringResource(Res.string.home_stale_title, a.person.name.ifBlank { thisPerson }), stringResource(Res.string.home_last_contact, a.days))
+                    // A person whose cadence is set but who has nothing
+                    // logged is not "0 days ago": the app does not know when
+                    // they were last spoken to, and saying a number it made up
+                    // is how a list like this stops being believed.
+                    is Feed.Attention.Stale -> Triple(
+                        a.person.uid,
+                        stringResource(Res.string.home_stale_title, a.person.name.ifBlank { thisPerson }),
+                        a.days?.let { stringResource(Res.string.home_last_contact, it) } ?: stringResource(Res.string.home_never_contacted),
+                    )
                 }
                 val name = data.names[uid].orEmpty()
                 ListItem(

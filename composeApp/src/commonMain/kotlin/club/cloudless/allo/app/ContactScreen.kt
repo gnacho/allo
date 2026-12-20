@@ -2,6 +2,8 @@ package club.cloudless.allo.app
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -48,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.JsonValue
@@ -192,6 +196,15 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             }
             when (shownTab) {
                 ContactTab.DETAILS -> {
+                    // Above the fields read off the card rather than below
+                    // them: it is the one thing on this tab that is a decision
+                    // rather than a fact, and a card with no phone and no
+                    // birthday would otherwise bury it under an empty state.
+                    item {
+                        CadencePicker(Cadence.of(c.card)) { picked ->
+                            ocrm.editContact(href) { card -> Cadence.put(card, picked) }
+                        }
+                    }
                     if (detailRows.isEmpty()) item { EmptyState(stringResource(Res.string.contact_empty), stringResource(Res.string.contact_empty_hint)) }
                     items(detailRows) { (label, value) -> ListItem(overlineContent = { Text(label) }, headlineContent = { Text(value) }) }
                 }
@@ -391,4 +404,35 @@ fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onCli
         } else null,
         modifier = Modifier.clickable(onClick = onClick),
     )
+}
+
+/**
+ * How often this person is worth hearing from.
+ *
+ * Shown as chips with "never" among them rather than as a switch plus a
+ * length: not being chased is a choice of the same kind as being chased
+ * monthly, and it is the default, so it reads better as the first option than
+ * as the absence of the others.
+ *
+ * Written straight to the card on every tap, with no confirmation. There is
+ * nothing to lose by it - the previous value was one chip away - and a
+ * "save" on a single choice is a step that only exists to be forgotten.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CadencePicker(current: Cadence?, onPick: (Cadence?) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(stringResource(Res.string.cadence_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(Res.string.cadence_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+            for (option in listOf(null) + Cadence.entries) {
+                FilterChip(selected = current == option, onClick = { onPick(option) }, label = { Text(cadenceLabel(option)) })
+            }
+        }
+    }
 }

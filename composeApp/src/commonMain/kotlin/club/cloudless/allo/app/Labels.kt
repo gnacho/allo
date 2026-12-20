@@ -3,6 +3,7 @@ package club.cloudless.allo.app
 import androidx.compose.runtime.Composable
 import club.cloudless.allo.app.resources.*
 import androidx.compose.ui.text.intl.Locale
+import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Formats
 import club.cloudless.allo.core.Item
@@ -17,6 +18,17 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Wording for the server's slugs. The web app's catalogue
  *  (`relationship-types`, `pet-species`) has more; these cover the lists. */
+
+/** How often somebody is worth hearing from. Null is the default and is
+ *  worded as a choice ("never remind me") rather than as a blank. */
+@Composable
+fun cadenceLabel(c: Cadence?): String = stringResource(when (c) {
+    null -> Res.string.cadence_none
+    Cadence.WEEKLY -> Res.string.cadence_weekly
+    Cadence.MONTHLY -> Res.string.cadence_monthly
+    Cadence.QUARTERLY -> Res.string.cadence_quarterly
+    Cadence.YEARLY -> Res.string.cadence_yearly
+})
 
 @Composable
 fun kindLabel(k: Kind): String = stringResource(when (k) {

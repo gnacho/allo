@@ -594,9 +594,15 @@ class FeedTest {
             item(Kind.ACTIVITY, "e", "happened_at" to now - 90 * 86_400),
             item(Kind.NOTE, "f", "created_at" to 0),
         )
-        val people = listOf(Feed.Person("c", "Carla"), Feed.Person("e", "Eva"), Feed.Person("f", "Fran"))
-        val a = Feed.attention(items, people, today, now, staleDays = 60)
-        assertEquals(listOf(-2L, 1L, 3L, 200L, 90L), a.map {
+        // Fran has no cadence, so the note logged for them is not a reason to
+        // chase anybody: the list is the people who were put in it.
+        val people = listOf(
+            Feed.Person("c", "Carla", Cadence.QUARTERLY),
+            Feed.Person("e", "Eva", Cadence.MONTHLY),
+            Feed.Person("f", "Fran"),
+        )
+        val a = Feed.attention(items, people, today, now)
+        assertEquals(listOf<Long?>(-2L, 1L, 3L, 200L, 90L), a.map {
             when (it) {
                 is Feed.Attention.Reminder -> it.days
                 is Feed.Attention.Task -> it.days
@@ -618,7 +624,7 @@ class FeedTest {
         assertEquals(CivilDate(2026, 12, 22), Feed.upcomingAt(birthday, today))
         assertNull(Feed.upcomingAt(note, today))
 
-        val a = Feed.attention(listOf(birthday, note), emptyList(), today, now, staleDays = 60)
+        val a = Feed.attention(listOf(birthday, note), emptyList(), today, now)
         assertEquals(1, a.size)
         assertEquals(3L, (a[0] as Feed.Attention.Reminder).days)
 

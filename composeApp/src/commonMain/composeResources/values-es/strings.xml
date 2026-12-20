@@ -531,4 +531,12 @@
     <string name="share_everybody">Todas las personas</string>
     <string name="share_saved">Guardado en %1$s</string>
     <string name="share_nobody_hint">Añade primero a alguien y lo compartido tendrá dónde ir.</string>
+    <string name="cadence_title">Cada cuánto quieres saber de esta persona</string>
+    <string name="cadence_hint">Solo se avisa de las personas con un ritmo puesto. Del resto, nada.</string>
+    <string name="cadence_none">No avisarme</string>
+    <string name="cadence_weekly">Cada semana</string>
+    <string name="cadence_monthly">Cada mes</string>
+    <string name="cadence_quarterly">Cada tres meses</string>
+    <string name="cadence_yearly">Una vez al año</string>
+    <string name="home_never_contacted">Sin nada registrado todavía</string>
 </resources>
