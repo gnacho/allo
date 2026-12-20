@@ -17,6 +17,26 @@ class PrmSyncTest {
     private val sync = PrmSync(server, store, { "L${++ids}" }, { clock++ })
 
     @Test
+    fun aBookScopedKindIsNotFiledUnderTheSheetItWasWrittenFrom() {
+        // A life event is written from somebody's sheet and belongs to the
+        // book: the people in it are a list inside the row. Keeping the sheet
+        // in the `contact` column as well showed the row twice there - once by
+        // the column, once by the list - and sent a contact the API has no
+        // field for.
+        val event = crm.create(Kind.LIFE_EVENT, BOOK, "uid-1", LifeEvents.input(
+            "married", 2010, 6, 5, "", "", "", listOf(LifeEvents.Participant("uid-1", null, null)),
+        ))
+        assertNull(event.contact)
+        assertNull(event.data.string("contact"))
+        assertEquals("uid-1", LifeEvents.participantsOf(event.data).single().contact)
+        assertNull((store.ops.single() as PendingOp.Create).contact)
+
+        // A kind that does belong to a sheet still keeps it.
+        val note = crm.create(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "x"))
+        assertEquals("uid-1", note.contact)
+    }
+
+    @Test
     fun offlineWritesAreSentLaterAndCompacted() {
         server.offline = true
         val note = crm.create(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "first"))

@@ -18,12 +18,18 @@ class Crm(
 ) {
     fun create(kind: Kind, book: String, contact: String?, input: JsonValue.Obj): Item {
         require(kind.bookScoped || !contact.isNullOrBlank()) { "${kind.wire} needs a contact" }
+        // A life event or a journal entry belongs to the book and names the
+        // people inside the row, so the sheet it was written from is not its
+        // owner. Dropping it here rather than at every caller keeps the row
+        // from being read twice on that sheet - once by the column, once by
+        // the list of people in it.
+        val owner = contact?.takeIf { !kind.bookScoped }
         val localId = newLocalId()
-        val data = local(kind, input.with("book", book).let { if (contact != null) it.with("contact", contact) else it }.with("created_at", now()))
-        val item = Item(localId, null, kind, book, contact, data, now())
+        val data = local(kind, input.with("book", book).let { if (owner != null) it.with("contact", owner) else it }.with("created_at", now()))
+        val item = Item(localId, null, kind, book, owner, data, now())
         store.transaction {
             store.upsertItem(item)
-            store.enqueue(PendingOp.Create(store.nextOpId(), localId, kind, book, contact, input))
+            store.enqueue(PendingOp.Create(store.nextOpId(), localId, kind, book, owner, input))
         }
         return item
     }

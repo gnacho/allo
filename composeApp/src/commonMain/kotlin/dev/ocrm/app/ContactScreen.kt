@@ -51,7 +51,9 @@ import dev.ocrm.app.resources.*
 import dev.ocrm.core.Feed
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
+import dev.ocrm.core.Journal
 import dev.ocrm.core.Kind
+import dev.ocrm.core.LifeEvents
 import dev.ocrm.core.jsonObj
 import dev.ocrm.data.Ocrm
 import org.jetbrains.compose.resources.StringResource
@@ -60,9 +62,14 @@ import org.jetbrains.compose.resources.stringResource
 /** The tabs of a contact, the same split as the web app's PRM panel. */
 private enum class ContactTab(val label: StringResource, val kinds: Set<Kind>) {
     DETAILS(Res.string.contact_tab_details, emptySet()),
-    ACTIVITY(Res.string.contact_tab_activity, setOf(Kind.ACTIVITY, Kind.NOTE, Kind.TASK)),
+    // A journal entry that names this person is part of what happened with
+    // them; the server's own journal filter takes a contact for the same
+    // reason. It is read here and written from the journal screen, which is
+    // where a diary is kept.
+    ACTIVITY(Res.string.contact_tab_activity, setOf(Kind.ACTIVITY, Kind.NOTE, Kind.TASK, Kind.JOURNAL_ENTRY)),
     DATES(Res.string.contact_tab_dates, setOf(Kind.DATE, Kind.REMINDER)),
     PEOPLE(Res.string.contact_tab_people, setOf(Kind.RELATIONSHIP)),
+    EVENTS(Res.string.contact_tab_events, setOf(Kind.LIFE_EVENT)),
     PETS(Res.string.contact_tab_pets, setOf(Kind.PET)),
     THINGS(Res.string.contact_tab_things, setOf(Kind.GIFT, Kind.DEBT)),
 }
@@ -221,6 +228,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                 Kind.REMINDER to Res.string.kind_reminder,
                 Kind.DATE to Res.string.contact_sheet_date,
                 Kind.RELATIONSHIP to Res.string.contact_sheet_relationship,
+                Kind.LIFE_EVENT to Res.string.contact_sheet_life_event,
                 Kind.PET to Res.string.kind_pet,
                 Kind.GIFT to Res.string.kind_gift,
                 Kind.DEBT to Res.string.kind_debt,
@@ -238,19 +246,20 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             notify(savedMsg)
             tab = ContactTab.entries.first { k in it.kinds }
         }
-        if (k == Kind.RELATIONSHIP) {
-            RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = null, onDismiss = { form = null }, onSave = save)
-        } else {
-            ItemForm(kind = k, existing = null, onDismiss = { form = null }, onSave = save)
+        when (k) {
+            Kind.RELATIONSHIP -> RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = null, onDismiss = { form = null }, onSave = save)
+            Kind.LIFE_EVENT -> LifeEventForm(book = book, writtenFrom = c.uid, item = null, onDismiss = { form = null }, onSave = save)
+            else -> ItemForm(kind = k, existing = null, onDismiss = { form = null }, onSave = save)
         }
     }
     editing?.let { i ->
         val remove = { ocrm.remove(i.localId); editing = null; notify(deletedMsg) }
         val save: (JsonValue.Obj) -> Unit = { input -> ocrm.edit(i.localId, input); editing = null }
-        if (i.kind == Kind.RELATIONSHIP) {
-            RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
-        } else {
-            ItemForm(kind = i.kind, existing = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
+        when (i.kind) {
+            Kind.RELATIONSHIP -> RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
+            Kind.LIFE_EVENT -> LifeEventForm(book = book, writtenFrom = c.uid, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
+            Kind.JOURNAL_ENTRY -> JournalForm(people = book, today = today, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
+            else -> ItemForm(kind = i.kind, existing = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
         }
     }
     if (renaming) {
@@ -336,15 +345,40 @@ fun ItemRow(i: Item, now: Long, today: dev.ocrm.core.CivilDate, onClick: () -> U
             val type = if (otherEnd(d, nameOf) != null) relationshipLabel(d.string("type")) else ""
             listOf(type, d.string("note").orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
         }
+        Kind.LIFE_EVENT -> {
+            // When, where, and who else was there, because an event belongs to
+            // several people and a row on one sheet that does not name the
+            // others reads as something that happened alone.
+            val type = if (d.string("title")?.isNotBlank() == true) eventTypeLabel(d.string("type")) else ""
+            val others = LifeEvents.participantsOf(d)
+                .mapNotNull { p -> p.contact?.let(nameOf) ?: p.name }
+                .filter { it.isNotBlank() }
+            listOf(type, eventDate(d.obj("date")), d.string("place").orEmpty(), others.joinToString(", "))
+                .filter { it.isNotEmpty() }.joinToString(" · ")
+        }
+        Kind.JOURNAL_ENTRY -> {
+            val day = Journal.writtenAbout(d)?.let { shortDate(dev.ocrm.core.CivilDate.ofEpochSecond(it), today) }.orEmpty()
+            // The glyph is already the row's leading content, so the word on
+            // its own: "🙂 · 🙂 Good" is one mood said twice.
+            val mood = if (d.string("mood").isNullOrBlank()) "" else moodLabel(d.string("mood"))
+            val body = d.string("body").orEmpty().takeIf { d.string("title")?.isNotBlank() == true }.orEmpty()
+            listOf(day, mood, body).filter { it.isNotEmpty() }.joinToString(" · ")
+        }
         else -> ""
     }
     ListItem(
         headlineContent = { Text(itemTitle(i, nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = if (sub.isNotEmpty()) { { Text(sub, maxLines = 3, overflow = TextOverflow.Ellipsis) } } else null,
         overlineContent = { Text(kindLabel(i.kind) + if (i.serverId == null) " · " + stringResource(Res.string.item_unsynced) else "") },
-        leadingContent = if (onToggle != null) {
-            { Checkbox(checked = d.long("completed_at") != null, onCheckedChange = onToggle) }
-        } else null,
+        leadingContent = when {
+            onToggle != null -> { { Checkbox(checked = d.long("completed_at") != null, onCheckedChange = onToggle) } }
+            // The glyph the web app uses, for the reason it gives: a history
+            // read down its left edge, instead of a column of identical rows.
+            i.kind == Kind.LIFE_EVENT -> { { Text(LifeEvents.emojiOf(d.string("type")), style = MaterialTheme.typography.headlineSmall) } }
+            i.kind == Kind.JOURNAL_ENTRY && !d.string("mood").isNullOrBlank() ->
+                { { Text(Journal.emojiOf(d.string("mood")), style = MaterialTheme.typography.headlineSmall) } }
+            else -> null
+        },
         trailingContent = if (onDismiss != null) {
             { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_done)) } }
         } else null,

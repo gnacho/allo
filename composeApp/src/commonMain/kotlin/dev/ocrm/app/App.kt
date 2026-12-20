@@ -38,6 +38,7 @@ sealed interface Screen {
     data object More : Screen
     data class Contact(val href: String) : Screen
     data object Pets : Screen
+    data object Journal : Screen
     data object Sync : Screen
 
     /** Pairing an account from inside the app, once it is already in use.
@@ -119,6 +120,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 Screen.More -> MoreScreen(ocrm, nav, m)
                 is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
+                Screen.Journal -> JournalScreen(ocrm, nav, notify, m)
                 Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
                 // Connecting after the fact: the same screen, without the
                 // offer to carry on without an account, since the person is

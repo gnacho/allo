@@ -135,14 +135,19 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             for ((year, entries) in data.timeline) {
                 item { Text("$year", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 20.dp, top = 8.dp)) }
                 items(entries) { e ->
-                    val name = data.names[e.item.contact].orEmpty()
+                    // Who the row is about: its sheet, or the people named
+                    // inside a life event or a journal entry, which belong to
+                    // the book and have no sheet of their own.
+                    val about = Feed.peopleIn(e.item)
+                    val name = about.mapNotNull { data.names[it] }.joinToString(", ")
+                    val first = about.firstOrNull()
                     ListItem(
                         // The timeline carries relationships too, and the other
                         // end of one is a UID until somebody resolves it.
                         headlineContent = { Text(itemTitle(e.item) { data.names[it] }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(listOf(name, kindLabel(e.item.kind), ago(e.at, now)).filter { it.isNotEmpty() }.joinToString(" · ")) },
-                        leadingContent = { Avatar(name.ifEmpty { "?" }, e.item.contact ?: "?", 36.dp) },
-                        modifier = Modifier.clickable { data.hrefByUid[e.item.contact]?.let { nav.go(Screen.Contact(it)) } },
+                        leadingContent = { Avatar(data.names[first].orEmpty().ifEmpty { "?" }, first ?: "?", 36.dp) },
+                        modifier = Modifier.clickable { data.hrefByUid[first]?.let { nav.go(Screen.Contact(it)) } },
                     )
                 }
             }
