@@ -29,6 +29,22 @@ object Feed {
 
     fun nextAt(item: Item): CivilDate? = item.data.long("next_at")?.let(CivilDate::ofEpochSecond)
 
+    /**
+     * The rows of one tab on a person's card, in the order they are read:
+     * everything that already happened first, newest at the top, and pending
+     * reminders after it, soonest first.
+     *
+     * Here rather than in the screen because a comparator is exactly the kind
+     * of thing that looks right and throws, and a screen cannot be tested.
+     */
+    fun inOrder(items: List<Item>): List<Item> = items.sortedWith(
+        // 0L, not 0. `compareBy` takes a `Comparable<*>`, so a branch returning
+        // Int and a branch returning Long type-check happily and then throw
+        // when a list contains both - which the Dates tab always does.
+        compareBy<Item> { if (it.kind == Kind.REMINDER) nextAt(it)?.toEpochDay() ?: Long.MAX_VALUE else 0L }
+            .thenByDescending { it.data.long("happened_at") ?: it.data.long("created_at") ?: it.updatedAt },
+    )
+
     fun reminders(items: List<Item>, today: CivilDate): List<Pair<Reminders.Bucket, List<Attention.Reminder>>> {
         val dated = items.filter { it.kind == Kind.REMINDER }.mapNotNull { r ->
             val d = nextAt(r) ?: return@mapNotNull null
