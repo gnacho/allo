@@ -9,7 +9,7 @@ for development). It works fully offline and syncs with OpenCloud:
   module of [ocapps](https://github.com/gnacho/ocapps).
 
 You connect with a single code (QR or text). The web app generates it at
-**Contactos → Ajustes → Conectar la app móvil**.
+**Contacts → Settings → Phone app**.
 
 ## Modules
 
