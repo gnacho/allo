@@ -184,6 +184,7 @@
     <string name="people_empty">Aún no hay contactos</string>
     <string name="people_no_match">Nadie coincide con "%1$s"</string>
     <string name="people_empty_hint">Añade uno con el botón + o espera a la primera sincronización.</string>
+    <string name="people_empty_hint_no_account">Añade uno con el botón +.</string>
     <string name="people_no_match_hint">Prueba con otra parte del nombre, un teléfono o un correo.</string>
     <string name="contact_no_name">Sin nombre</string>
     <string name="contact_conflict_icon">Conflicto</string>

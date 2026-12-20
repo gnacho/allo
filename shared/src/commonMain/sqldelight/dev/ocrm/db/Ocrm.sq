@@ -161,8 +161,18 @@ DELETE FROM item WHERE local_id = ?;
 pendingOps:
 SELECT * FROM pending_op ORDER BY op_id;
 
+-- What can actually be sent. An op queued for a row in the phone's own book
+-- (a `local:` book, which sync never touches) is not counted: it is waiting to
+-- be moved into an account's book, not waiting to be sent. A create or a delete
+-- carries its book on the op itself; an update or a dismiss does not (its book
+-- column is null), so the row's book decides.
 pendingCount:
-SELECT count(*) FROM pending_op;
+SELECT count(*) FROM pending_op
+LEFT JOIN item ON item.local_id = pending_op.local_id
+WHERE
+  (pending_op.book IS NULL AND item.book IS NOT NULL AND item.book NOT LIKE 'local:%')
+  OR
+  (pending_op.book IS NOT NULL AND pending_op.book NOT LIKE 'local:%');
 
 insertOp:
 INSERT INTO pending_op(op_id, type, local_id, kind, book, contact, server_id, input) VALUES (?, ?, ?, ?, ?, ?, ?, ?);

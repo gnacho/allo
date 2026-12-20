@@ -41,6 +41,7 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
     var adding by remember { mutableStateOf(false) }
     val rows = load(ocrm, query, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactList(query) }
     val book by ocrm.book.collectAsState()
+    val connection by ocrm.connection.collectAsState()
     val version by ocrm.version.collectAsState()
     val books = remember(version, book) { ocrm.visibleBooks() }
 
@@ -58,7 +59,9 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier:
             if (rows.isEmpty()) {
                 EmptyState(
                     if (query.isBlank()) stringResource(Res.string.people_empty) else stringResource(Res.string.people_no_match, query),
-                    if (query.isBlank()) stringResource(Res.string.people_empty_hint) else stringResource(Res.string.people_no_match_hint),
+                    if (query.isBlank())
+                        stringResource(if (connection != null) Res.string.people_empty_hint else Res.string.people_empty_hint_no_account)
+                    else stringResource(Res.string.people_no_match_hint),
                 )
             }
             LazyColumn {
