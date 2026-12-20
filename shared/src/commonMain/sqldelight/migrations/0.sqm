@@ -1,0 +1,59 @@
+-- Version 1: the schema as first shipped, moved here unchanged so that the
+-- database has a starting point a migration can be measured against.
+
+-- Contacts, one vCard per row, as CardDAV stores them.
+CREATE TABLE contact (
+    href TEXT NOT NULL PRIMARY KEY,
+    book TEXT NOT NULL,
+    etag TEXT,
+    vcard TEXT NOT NULL,
+    -- Derived from the vCard on write, for lists and search without parsing.
+    uid TEXT NOT NULL,
+    name TEXT NOT NULL,
+    sort_key TEXT NOT NULL,
+    is_group INTEGER NOT NULL DEFAULT 0,
+    dirty INTEGER NOT NULL DEFAULT 0,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    conflict TEXT,
+    favorite INTEGER NOT NULL DEFAULT 0,
+    last_viewed_at INTEGER
+);
+CREATE INDEX contact_book ON contact(book, sort_key);
+CREATE INDEX contact_uid ON contact(uid);
+
+-- Relationship rows (notes, reminders, pets…), in the server's own JSON.
+CREATE TABLE item (
+    local_id TEXT NOT NULL PRIMARY KEY,
+    server_id INTEGER,
+    kind TEXT NOT NULL,
+    book TEXT NOT NULL,
+    contact TEXT,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    -- Copied out of `data` for the home and reminders screens.
+    next_at INTEGER
+);
+CREATE UNIQUE INDEX item_server ON item(kind, server_id);
+CREATE INDEX item_contact ON item(book, contact, kind);
+CREATE INDEX item_next ON item(kind, next_at);
+
+-- What is still to be sent, oldest first.
+CREATE TABLE pending_op (
+    op_id INTEGER NOT NULL PRIMARY KEY,
+    type TEXT NOT NULL,          -- create | update | delete | dismiss
+    local_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    book TEXT,
+    contact TEXT,
+    server_id INTEGER,
+    input TEXT
+);
+
+CREATE TABLE book_state (
+    book TEXT NOT NULL PRIMARY KEY,
+    prm_cursor INTEGER NOT NULL DEFAULT 0,
+    dav_token TEXT,
+    last_sync_at INTEGER
+);
+

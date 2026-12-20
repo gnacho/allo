@@ -48,6 +48,12 @@ jobs:
       # The whole core: sync rules, conflict rules, the outbox, the local book.
       - run: ./gradlew :shared:desktopTest --console=plain
 
+      # Schema changes break the phones that already have the app, never the
+      # build, so this is the one check that has to be named out loud: it fails
+      # when the CREATE statements and the migrations stop describing the same
+      # database.
+      - run: ./gradlew :shared:verifySqlDelightMigration --console=plain
+
       # Compiling the UI for the JVM catches what `shared` alone cannot, and
       # does it without an Android SDK, so a broken screen fails here in a
       # minute rather than in the slower job below.

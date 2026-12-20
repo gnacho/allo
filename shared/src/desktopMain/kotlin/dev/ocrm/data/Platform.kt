@@ -26,9 +26,13 @@ object DesktopPlatform {
     fun ocrm(dir: File = File(System.getProperty("user.home"), ".ocrm")): Ocrm {
         dir.mkdirs()
         val dbFile = File(dir, "ocrm.db")
-        val fresh = !dbFile.exists()
         val driver = JdbcSqliteDriver("jdbc:sqlite:${dbFile.absolutePath}")
-        if (fresh) OcrmDatabase.Schema.create(driver)
+        // Not `if (fresh) create(...)`: that opened an existing file without
+        // ever asking what version it was, so a migrated build would have read
+        // an old file as though it were current. The Android driver does this
+        // itself; the JDBC one does not, and the difference was invisible until
+        // there was a migration to miss.
+        Migrations.open(driver)
         return Ocrm(OcrmDatabase(driver), FileSecretStore(File(dir, "connection")), HttpClient(CIO), allowHttp = true)
     }
 }

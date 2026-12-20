@@ -81,6 +81,27 @@ Without Gradle, the core is tested with only the Kotlin compiler and JUnit 4:
 KOTLINC_HOME=… JUNIT_JAR=… HAMCREST_JAR=… tools/test-core-standalone.sh
 ```
 
+### Changing the database
+
+A schema change is the one change that cannot be caught by testing the thing
+you just built: a fresh install is always fine, and only the phones that
+already have the app break. So the schema lives in two places that the build
+keeps in agreement.
+
+1. Edit the `CREATE` statements in `shared/src/commonMain/sqldelight/dev/ocrm/db/Ocrm.sq`.
+   That is what a fresh install gets, and where the generated types come from.
+2. Add the next numbered file in `shared/src/commonMain/sqldelight/migrations/`
+   (`1.sqm`, `2.sqm`, …) with the `ALTER`/`CREATE` that walks an existing
+   database to the same place. Never edit a migration that has been released:
+   it has already run on other people's phones, and only a new one reaches them.
+3. Freeze the new schema: `./gradlew :shared:generateCommonMainOcrmDatabaseSchema`,
+   which writes `shared/src/commonMain/sqldelight/databases/<version>.db`.
+
+`./gradlew :shared:verifySqlDelightMigration` fails if steps 1 and 2 disagree,
+and runs as part of `check` and in CI. `MigrationTest` starts from the oldest
+frozen `.db`, migrates it all the way up and reads a row back, which is what
+catches a released migration being edited after the fact.
+
 ## Status
 
 - **Builds:** core, `data/`, the Android app (debug and minified release) and the

@@ -53,6 +53,29 @@ sqldelight {
     databases {
         create("OcrmDatabase") {
             packageName.set("dev.ocrm.db")
+            // One .db per shipped version, kept in the repository, so there is
+            // a record of what each release actually put on a phone.
+            schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
+            // The point of all this. The CREATE statements in the .sq describe
+            // what a fresh install gets; migrations/*.sqm describe what an
+            // existing install is walked through. This fails the build when the
+            // two stop agreeing, which is the mistake that cannot be caught by
+            // testing - a fresh install is always fine, and only the phones
+            // that already had the app break.
+            //
+            // Before this, migrate() was generated empty: adding a column would
+            // have produced `no such column` on every installed copy, with
+            // nothing in the build or in CI saying so.
+            //
+            // The first migration is 0.sqm on purpose, which keeps the derived
+            // version at 1 - the same version already in the field. Numbering
+            // it 1.sqm makes the schema version 2, and then every installed
+            // copy tries to create tables it already has.
+            verifyMigrations.set(true)
         }
     }
 }
+
+// Hooked onto `check` rather than left as a task somebody has to remember:
+// a migration gate that only runs when invoked by hand is not a gate.
+tasks.named("check") { dependsOn("verifySqlDelightMigration") }
