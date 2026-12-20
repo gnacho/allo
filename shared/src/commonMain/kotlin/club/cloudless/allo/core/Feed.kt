@@ -1,0 +1,163 @@
+package club.cloudless.allo.core
+
+/**
+ * What the home screen shows, worked out from the local rows only, so it is
+ * right offline. The same choices as the web app's `src/utils/crm-feed.ts`:
+ * reminders due within a week or overdue, open tasks due within a week, and
+ * people whose last activity is more than `staleDays` old.
+ */
+object Feed {
+    data class Person(val uid: String, val name: String)
+
+    sealed interface Attention {
+        val sort: Long
+
+        data class Reminder(val item: Item, val date: CivilDate, val days: Long) : Attention {
+            override val sort get() = days
+        }
+
+        data class Task(val item: Item, val days: Long) : Attention {
+            override val sort get() = days
+        }
+
+        data class Stale(val person: Person, val days: Long) : Attention {
+            override val sort get() = 1000 + (100_000 - days)
+        }
+    }
+
+    data class TimelineEntry(val item: Item, val at: Long)
+
+    fun nextAt(item: Item): CivilDate? = item.data.long("next_at")?.let(CivilDate::ofEpochSecond)
+
+    /**
+     * The rows of one tab on a person's card, in the order they are read:
+     * everything that already happened first, newest at the top, and pending
+     * reminders after it, soonest first.
+     *
+     * Here rather than in the screen because a comparator is exactly the kind
+     * of thing that looks right and throws, and a screen cannot be tested.
+     */
+    fun inOrder(items: List<Item>): List<Item> = items.sortedWith(
+        // 0L, not 0. `compareBy` takes a `Comparable<*>`, so a branch returning
+        // Int and a branch returning Long type-check happily and then throw
+        // when a list contains both - which the Dates tab always does.
+        compareBy<Item> { if (it.kind == Kind.REMINDER) nextAt(it)?.toEpochDay() ?: Long.MAX_VALUE else 0L }
+            .thenByDescending { ownDate(it) ?: it.data.long("happened_at") ?: it.data.long("created_at") ?: it.updatedAt },
+    )
+
+    /**
+     * When the thing itself happened, for the two kinds that carry a date of
+     * their own and can be written years afterwards. Null for everything else,
+     * where the row is the record and its timestamps are the date.
+     *
+     * Used by both the timeline and the tabs, because a list that disagrees
+     * with the timeline about the order of the same rows is two answers to one
+     * question.
+     */
+    /**
+     * The contacts a row is about: the sheet it belongs to, or, for the two
+     * kinds that belong to the book, the people named inside it.
+     *
+     * A timeline row with nobody on it reads as something that happened to no
+     * one, which is not what a wedding with two people in it is.
+     */
+    fun peopleIn(i: Item): List<String> = when (i.kind) {
+        Kind.LIFE_EVENT -> LifeEvents.participantsOf(i.data).mapNotNull { it.contact }
+        Kind.JOURNAL_ENTRY -> Journal.mentionsOf(i.data)
+        else -> listOfNotNull(i.contact)
+    }
+
+    fun ownDate(i: Item): Long? = when (i.kind) {
+        Kind.LIFE_EVENT -> LifeEvents.happenedAt(i.data)
+        Kind.JOURNAL_ENTRY -> Journal.writtenAbout(i.data)
+        else -> null
+    }
+
+    /** The kinds that are something coming up rather than something that happened. */
+    val UPCOMING_KINDS = setOf(Kind.REMINDER, Kind.DATE)
+
+    /**
+     * When a row is next expected, or null if it is not that sort of row.
+     *
+     * A reminder carries its own `next_at`, computed by whoever wrote it. An
+     * important date carries a day of the year, so its next occurrence is
+     * worked out here with the same yearly recurrence the server uses - which
+     * is why 29 February lands on the 28th in ordinary years rather than being
+     * skipped.
+     *
+     * One function because the home screen, the upcoming list and the daily
+     * notification all have to agree about what is coming: they used not to,
+     * and a birthday two days away read as "all caught up" on the one screen
+     * whose job is to say what is coming.
+     */
+    fun upcomingAt(i: Item, today: CivilDate): CivilDate? = when (i.kind) {
+        Kind.REMINDER -> nextAt(i)
+        Kind.DATE -> {
+            val month = i.data.long("month")?.toInt()
+            val day = i.data.long("day")?.toInt()
+            if (month == null || day == null) null
+            else Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, null, month, day, today)
+        }
+        else -> null
+    }
+
+    fun reminders(items: List<Item>, today: CivilDate): List<Pair<Reminders.Bucket, List<Attention.Reminder>>> {
+        val dated = items.mapNotNull { r ->
+            val d = upcomingAt(r, today) ?: return@mapNotNull null
+            Attention.Reminder(r, d, d.toEpochDay() - today.toEpochDay())
+        }.sortedWith(compareBy({ it.days }, { it.item.localId }))
+        return Reminders.Bucket.entries.filter { it != Reminders.Bucket.DONE }
+            .map { b -> b to dated.filter { Reminders.bucket(it.date, today) == b } }
+            .filter { it.second.isNotEmpty() }
+    }
+
+    /** Each person's latest logged activity (unix seconds). */
+    fun lastActivity(items: List<Item>): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        for (i in items) {
+            if (i.kind != Kind.ACTIVITY) continue
+            val c = i.contact ?: continue
+            val at = i.data.long("happened_at") ?: continue
+            if (at > (out[c] ?: Long.MIN_VALUE)) out[c] = at
+        }
+        return out
+    }
+
+    fun attention(items: List<Item>, people: List<Person>, today: CivilDate, nowSeconds: Long, staleDays: Int, staleLimit: Int = 5): List<Attention> {
+        val out = mutableListOf<Attention>()
+        for (r in items.filter { it.kind in UPCOMING_KINDS }) {
+            val d = upcomingAt(r, today) ?: continue
+            val days = d.toEpochDay() - today.toEpochDay()
+            if (days <= 7) out += Attention.Reminder(r, d, days)
+        }
+        for (t in items.filter { it.kind == Kind.TASK }) {
+            if (t.data.long("completed_at") != null) continue
+            val due = t.data.long("due_at") ?: continue
+            val days = CivilDate.ofEpochSecond(due).toEpochDay() - today.toEpochDay()
+            if (days <= 7) out += Attention.Task(t, days)
+        }
+        // Someone with no activity at all is not listed: logging one is how a
+        // contact opts in (most of an address book is the plumber).
+        val names = people.associateBy { it.uid }
+        out += lastActivity(items).mapNotNull { (uid, at) ->
+            val days = (nowSeconds - at).floorDiv(86_400L)
+            if (days > staleDays) Attention.Stale(names[uid] ?: Person(uid, ""), days) else null
+        }.sortedWith(compareByDescending<Attention.Stale> { it.days }.thenBy { it.person.uid }).take(staleLimit)
+        return out.sortedBy { it.sort }
+    }
+
+    /** The timeline, newest first, grouped by year as Monica does. */
+    fun timeline(items: List<Item>): List<Pair<Int, List<TimelineEntry>>> {
+        val entries = items.mapNotNull { i ->
+            val at = when (i.kind) {
+                Kind.ACTIVITY -> i.data.long("happened_at")
+                Kind.NOTE, Kind.GIFT, Kind.DEBT, Kind.PET, Kind.RELATIONSHIP -> i.data.long("created_at")
+                Kind.TASK -> i.data.long("completed_at") ?: i.data.long("created_at")
+                Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> ownDate(i) ?: i.data.long("created_at")
+                else -> null
+            } ?: return@mapNotNull null
+            TimelineEntry(i, at)
+        }.sortedByDescending { it.at }
+        return entries.groupBy { CivilDate.ofEpochSecond(it.at).year }.toList()
+    }
+}

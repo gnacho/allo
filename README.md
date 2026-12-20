@@ -1,4 +1,4 @@
-# ocrm-mobile
+# Allo
 
 Personal CRM in the style of Monica for Android (Kotlin Multiplatform, desktop
 for development). It works fully offline and syncs with OpenCloud:
@@ -9,7 +9,9 @@ for development). It works fully offline and syncs with OpenCloud:
   module of [ocapps](https://github.com/gnacho/ocapps).
 
 You connect with a single code (QR or text). The web app generates it at
-**Contacts → Settings → Phone app**.
+**Contacts → Settings → Phone app**. The code still begins with `ocrm1:`: the
+server writes it, so it is a wire format rather than a name, and renaming it
+would only break pairing against servers that already work.
 
 ## Modules
 
@@ -89,7 +91,7 @@ you just built: a fresh install is always fine, and only the phones that
 already have the app break. So the schema lives in two places that the build
 keeps in agreement.
 
-1. Edit the `CREATE` statements in `shared/src/commonMain/sqldelight/dev/ocrm/db/Ocrm.sq`.
+1. Edit the `CREATE` statements in `shared/src/commonMain/sqldelight/club/cloudless/allo/db/Ocrm.sq`.
    That is what a fresh install gets, and where the generated types come from.
 2. Add the next numbered file in `shared/src/commonMain/sqldelight/migrations/`
    (`1.sqm`, `2.sqm`, …) with the `ALTER`/`CREATE` that walks an existing

@@ -1,0 +1,170 @@
+package club.cloudless.allo.app
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Kind
+import club.cloudless.allo.core.Notify
+import club.cloudless.allo.data.AndroidPlatform
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.getString
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
+
+/**
+ * Says once a day what is due, and then books tomorrow's run.
+ *
+ * A one-off that re-enqueues itself rather than a periodic job, because a
+ * periodic job cannot be aimed at a time of day: WorkManager would fire it
+ * whenever its 24-hour window came round, which for a morning reminder is the
+ * wrong thing. Android still decides the exact minute, which is fine for a
+ * reminder and is why nothing here is sold as an alarm.
+ *
+ * No network constraint: what is due is worked out from local rows, so this
+ * is exactly as useful on a phone that has never seen a server.
+ */
+class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val settings = Settings(applicationContext)
+        // Switched off: the switch itself cancels the chain, so this run is a
+        // leftover and must not book another one.
+        if (!settings.notifyEnabled) return Result.success()
+        if (!Notifications.allowed(applicationContext)) {
+            // Wanted, but silenced from outside. Tomorrow is still booked: the
+            // permission may be granted by then, and dropping the chain would
+            // mean never looking again.
+            schedule(applicationContext, settings)
+            return Result.success()
+        }
+
+        val ocrm = AndroidPlatform.ocrm(applicationContext, BuildConfig.ALLOW_HTTP)
+        val today = ocrm.today().toEpochDay()
+        val due = withContext(Dispatchers.IO) { ocrm.dueToday() }
+
+        // One announcement per thing per day. Without this, every run after the
+        // first would buzz the phone again for the same overdue reminder.
+        val already = if (settings.notifiedDay == today) settings.notifiedIds else emptySet()
+        val fresh = due.filter { it.localId !in already }
+
+        if (fresh.isNotEmpty()) {
+            Notifications.channel(
+                applicationContext,
+                getString(Res.string.notify_channel_name),
+                getString(Res.string.notify_channel_desc),
+            )
+            val lines = mutableListOf<String>()
+            for (d in fresh) {
+                val who = withContext(Dispatchers.IO) { ocrm.nameAnywhere(d.contact) }
+                val title = title(d, who)
+                Notifications.post(
+                    applicationContext, d.localId, d.kind, title, detail(d, who),
+                    done = if (d.kind == Kind.DATE) null else getString(Res.string.notify_action_done),
+                )
+                lines += title
+            }
+            if (due.size > 1) {
+                Notifications.summary(
+                    applicationContext,
+                    getPluralString(Res.plurals.notify_summary, due.size, due.size),
+                    lines,
+                )
+            }
+        }
+
+        settings.notifiedDay = today
+        settings.notifiedIds = already + fresh.map { it.localId }
+        schedule(applicationContext, settings)
+        return Result.success()
+    }
+
+    /** What the person reads first: their own words for the thing. */
+    private suspend fun title(d: Notify.Due, who: String): String =
+        d.label.ifBlank { who }.ifBlank { getString(Res.string.notify_channel_name) }
+
+    /** The second line: what kind of thing it is, who it is about, how late. */
+    private suspend fun detail(d: Notify.Due, who: String): String {
+        val kind = when (d.kind) {
+            Kind.REMINDER -> getString(Res.string.kind_reminder)
+            Kind.TASK -> getString(Res.string.kind_task)
+            else -> dateKind(d.dateKind)
+        }
+        val late = if (d.days < 0) getPluralString(Res.plurals.date_days_ago, (-d.days).toInt(), (-d.days).toInt()) else null
+        // The label already said the thing, so the name is only repeated here
+        // when it adds something.
+        val about = who.takeIf { it.isNotBlank() && it != d.label }
+        return listOfNotNull(kind, about, late).joinToString(" · ")
+    }
+
+    private suspend fun dateKind(wire: String?): String = when (wire) {
+        "anniversary" -> getString(Res.string.date_kind_anniversary)
+        "deceased" -> getString(Res.string.date_kind_deceased)
+        "custom" -> getString(Res.string.date_kind_other)
+        else -> getString(Res.string.date_kind_birthday)
+    }
+
+    companion object {
+        private const val NAME = "allo-due"
+
+        /** Books the next run for the chosen hour, tomorrow if today's has gone. */
+        fun schedule(context: Context, settings: Settings = Settings(context)) {
+            val now = Calendar.getInstance()
+            val minuteOfDay = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+                .setInitialDelay(Notify.minutesUntil(settings.notifyHour, minuteOfDay), TimeUnit.MINUTES)
+                .build()
+            // REPLACE, not KEEP: changing the hour in settings has to move the
+            // run that is already booked, or the change would take a day to
+            // appear and look broken.
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, request)
+        }
+
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        }
+    }
+}
+
+/**
+ * The phone's own settings: what it was told to do and what it has already
+ * said. Not in the database, which holds what the server and the phone agree
+ * on - "I already buzzed about this today" is neither, and belongs to this
+ * phone alone.
+ */
+class Settings(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("allo.settings", Context.MODE_PRIVATE)
+
+    var notifyEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ENABLED, true)
+        set(v) = prefs.edit().putBoolean(KEY_ENABLED, v).apply()
+
+    var notifyHour: Int
+        get() = prefs.getInt(KEY_HOUR, 9)
+        set(v) = prefs.edit().putInt(KEY_HOUR, v.coerceIn(0, 23)).apply()
+
+    /** Whether the system permission has been asked for, so it is asked once. */
+    var notifyAsked: Boolean
+        get() = prefs.getBoolean(KEY_ASKED, false)
+        set(v) = prefs.edit().putBoolean(KEY_ASKED, v).apply()
+
+    var notifiedDay: Long
+        get() = prefs.getLong(KEY_DAY, Long.MIN_VALUE)
+        set(v) = prefs.edit().putLong(KEY_DAY, v).apply()
+
+    var notifiedIds: Set<String>
+        get() = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty()
+        set(v) = prefs.edit().putStringSet(KEY_IDS, v).apply()
+
+    private companion object {
+        const val KEY_ENABLED = "notify"
+        const val KEY_HOUR = "notify_hour"
+        const val KEY_ASKED = "notify_asked"
+        const val KEY_DAY = "notified_day"
+        const val KEY_IDS = "notified_ids"
+    }
+}

@@ -50,16 +50,16 @@ kotlin {
 // module-derived package the plugin would otherwise invent.
 compose.resources {
     publicResClass = true
-    packageOfResClass = "dev.ocrm.app.resources"
+    packageOfResClass = "club.cloudless.allo.app.resources"
     generateResClass = always
 }
 
 android {
-    namespace = "dev.ocrm.app"
+    namespace = "club.cloudless.allo.app"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "dev.ocrm.app"
+        applicationId = "club.cloudless.allo"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
@@ -87,10 +87,10 @@ android {
 
 compose.desktop {
     application {
-        mainClass = "dev.ocrm.app.MainKt"
+        mainClass = "club.cloudless.allo.app.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Dmg, TargetFormat.Msi)
-            packageName = "ocrm"
+            packageName = "Allo"
             // Native installers (dmg/msi) require MAJOR > 0. The app version is
             // android.defaultConfig.versionName; the desktop target is for development.
             packageVersion = "1.0.0"
@@ -103,7 +103,7 @@ compose.desktop {
 // a test can check it reads, and once in res/values*/colors.xml. Two copies of
 // a number drift. This fails the build when they do.
 val checkSurfaceColors by tasks.registering {
-    val palette = rootProject.file("shared/src/commonMain/kotlin/dev/ocrm/core/Palette.kt")
+    val palette = rootProject.file("shared/src/commonMain/kotlin/club/cloudless/allo/core/Palette.kt")
     val resources = mapOf(
         "light" to file("src/androidMain/res/values/colors.xml"),
         "dark" to file("src/androidMain/res/values-night/colors.xml"),

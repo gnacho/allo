@@ -1,0 +1,410 @@
+package club.cloudless.allo.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Feed
+import club.cloudless.allo.core.Item
+import club.cloudless.allo.core.Kind
+import club.cloudless.allo.core.Reminders
+import club.cloudless.allo.data.Ocrm
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+private fun bucketLabel(b: Reminders.Bucket): String = stringResource(when (b) {
+    Reminders.Bucket.OVERDUE -> Res.string.bucket_overdue
+    Reminders.Bucket.THIS_WEEK -> Res.string.bucket_this_week
+    Reminders.Bucket.THIS_MONTH -> Res.string.bucket_this_month
+    Reminders.Bucket.LATER -> Res.string.bucket_later
+    Reminders.Bucket.DONE -> Res.string.bucket_done
+})
+
+/** Everything the book has coming - reminders and the anniversaries of
+ *  important dates - by when it falls. Marking a reminder done works offline:
+ *  it moves to its next date at once. A date has nothing to mark: it is a fact
+ *  about somebody, and it comes round again next year regardless. */
+@Composable
+fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
+    val book by ocrm.book.collectAsState()
+    val data = load(ocrm, book, initial = null) {
+        val contacts = ocrm.contactList()
+        val items = Feed.UPCOMING_KINDS.flatMap { ocrm.itemsOfKind(it) }
+        Triple(Feed.reminders(items, ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
+    } ?: return
+    val (groups, names, hrefs) = data
+    val today = ocrm.today()
+    val doneLabel = stringResource(Res.string.action_done)
+    LazyColumn(modifier.fillMaxSize()) {
+        item { Text(stringResource(Res.string.upcoming_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(20.dp, 24.dp, 20.dp, 0.dp)) }
+        if (groups.isEmpty()) item { EmptyState(stringResource(Res.string.upcoming_empty), stringResource(Res.string.upcoming_empty_hint)) }
+        for ((bucket, list) in groups) {
+            item { SectionTitle(bucketLabel(bucket)) }
+            items(list, key = { it.item.localId }) { r ->
+                val name = names[r.item.contact].orEmpty()
+                val isDate = r.item.kind == Kind.DATE
+                // What the row is: how often a reminder repeats, or what sort
+                // of date an anniversary is. A date says "Birthday" rather
+                // than "every year", which is true of all of them and so says
+                // nothing.
+                val what = if (isDate) dateKindLabel(r.item.data.string("kind"))
+                else frequencyLabel(r.item.data.string("frequency"), r.item.data.long("recur_every"))
+                ListItem(
+                    headlineContent = { Text(r.item.data.string("label").orEmpty()) },
+                    supportingContent = { Text(listOf(name, "${shortDate(r.date, today)} · ${countdown(r.days)}", what).filter { it.isNotEmpty() }.joinToString(" · ")) },
+                    leadingContent = { Avatar(name.ifEmpty { "?" }, r.item.contact ?: "?") },
+                    // A date has nothing to mark done: it is not something
+                    // somebody asked to be reminded of, and dismissing it
+                    // would have to mean hiding a birthday.
+                    trailingContent = if (isDate) null else {
+                        { TextButton(onClick = { ocrm.dismiss(r.item.localId); notify(doneLabel) }) { Text(doneLabel) } }
+                    },
+                    modifier = Modifier.clickable { hrefs[r.item.contact]?.let { nav.go(Screen.Contact(it)) } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, modifier: Modifier) {
+    val sync by ocrm.sync.collectAsState()
+    val connection by ocrm.connection.collectAsState()
+    val book by ocrm.book.collectAsState()
+    val version by ocrm.version.collectAsState()
+    // Counts rows, so it has to be read again after a write: the phone's own
+    // book appears in this list the moment it holds its first contact.
+    val books = remember(version, book, connection) { ocrm.visibleBooks() }
+    LazyColumn(modifier.fillMaxSize()) {
+        item { Text(stringResource(Res.string.more_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(20.dp, 24.dp, 20.dp, 8.dp)) }
+        if (books.size > 1) {
+            item { SectionTitle(stringResource(Res.string.more_book)) }
+            items(books) { b ->
+                ListItem(
+                    headlineContent = { Text(bookName(b)) },
+                    trailingContent = { if (b == book) Text("✓", color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { ocrm.selectBook(b) },
+                )
+            }
+        }
+        item { SectionTitle(stringResource(Res.string.more_things)) }
+        if (sync.crmAvailable != false) {
+            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_pets)) }, modifier = Modifier.clickable { nav.go(Screen.Pets) }) }
+            // The journal belongs to the book rather than to anybody in it, so
+            // this is the only way in: there is no sheet to hang it off.
+            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_journal)) }, modifier = Modifier.clickable { nav.go(Screen.Journal) }) }
+        }
+        // Next to the things rather than to the settings: copying people in is
+        // something somebody does once, on purpose, not a preference.
+        if (platform.canImportContacts) {
+            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_import)) }, modifier = Modifier.clickable { nav.go(Screen.Import) }) }
+        }
+        item { SectionTitle(stringResource(Res.string.more_settings)) }
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(Res.string.more_sync_account)) },
+                supportingContent = { Text(connection?.let { "${it.user} · ${it.server.removePrefix("https://")}" }.orEmpty()) },
+                modifier = Modifier.clickable { nav.go(Screen.Sync) },
+            )
+        }
+        if (sync.crmAvailable == false) {
+            item {
+                Text(
+                    stringResource(Res.string.more_crm_off),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** All the pets of the book, with their people (Monica keeps pets too). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PetsScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
+    val book by ocrm.book.collectAsState()
+    val data = load(ocrm, book, initial = null) {
+        val contacts = ocrm.contactList()
+        ocrm.itemsOfKind(Kind.PET).sortedBy { it.data.string("name")?.lowercase() } to contacts.associateBy { it.uid }
+    } ?: return
+    val (pets, people) = data
+    var editing by remember { mutableStateOf<Item?>(null) }
+    Column(modifier.fillMaxSize()) {
+        TopAppBar(title = { Text(stringResource(Res.string.pets_title)) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } })
+        if (pets.isEmpty()) EmptyState(stringResource(Res.string.pets_empty), stringResource(Res.string.pets_empty_hint))
+        LazyColumn {
+            items(pets, key = { it.localId }) { p ->
+                val owner = people[p.contact]
+                val died = p.data.obj("died") != null
+                ListItem(
+                    headlineContent = { Text(p.data.string("name").orEmpty() + if (died) " †" else "") },
+                    supportingContent = { Text(listOfNotNull(speciesLabel(p.data.string("species")), p.data.string("breed")?.ifBlank { null }, owner?.name).joinToString(" · ")) },
+                    leadingContent = { Avatar(p.data.string("name").orEmpty(), "pet" + p.localId, 40.dp) },
+                    modifier = Modifier.clickable { editing = p },
+                )
+            }
+        }
+    }
+    editing?.let { p ->
+        ItemForm(Kind.PET, p, ocrm.today(), onDismiss = { editing = null }, onDelete = { ocrm.remove(p.localId); editing = null }) {
+            ocrm.edit(p.localId, it); editing = null
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (String) -> Unit, modifier: Modifier) {
+    val sync by ocrm.sync.collectAsState()
+    val connection by ocrm.connection.collectAsState()
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var skipped by remember { mutableStateOf<Int?>(null) }
+    var lock by remember { mutableStateOf(platform.lockEnabled) }
+    var notify by remember { mutableStateOf(platform.notifyEnabled) }
+    var hour by remember { mutableStateOf(platform.notifyHour) }
+    var pickingHour by remember { mutableStateOf(false) }
+    val now = ocrm.nowSeconds()
+    val version by ocrm.version.collectAsState()
+    // Recomputed whenever anything is written, so the offer to move disappears
+    // the moment there is nothing left to move.
+    val local = remember(version) { ocrm.localCounts() }
+
+    val syncOfflineMsg = stringResource(Res.string.sync_offline)
+    val syncFailedMsg = stringResource(Res.string.sync_failed)
+    val syncDoneMsg = stringResource(Res.string.sync_done)
+
+    Column(modifier.fillMaxSize()) {
+        TopAppBar(title = { Text(stringResource(Res.string.sync_title)) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } })
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // With no account there is nothing to say about syncing, and a
+            // "Sync now" button would be a button that does nothing: `syncNow`
+            // returns immediately without a connection.
+            if (connection != null) {
+                val syncError = sync.error
+                val state = when {
+                    sync.running -> stringResource(Res.string.sync_syncing)
+                    syncError == "unauthorized" -> stringResource(Res.string.sync_unauthorized)
+                    syncError == "unreadable" -> stringResource(Res.string.sync_unreadable)
+                    syncError != null -> stringResource(Res.string.sync_error, syncError)
+                    sync.offline -> stringResource(Res.string.sync_offline_full)
+                    sync.lastSyncAt != null -> stringResource(Res.string.sync_up_to_date, ago(sync.lastSyncAt!!, now))
+                    else -> stringResource(Res.string.sync_never)
+                }
+                Text(state, style = MaterialTheme.typography.bodyLarge)
+                Text(pluralStringResource(Res.plurals.changes_pending_send, sync.pending.toInt(), sync.pending.toInt()), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (sync.conflicts > 0) Text(pluralStringResource(Res.plurals.contacts_conflict, sync.conflicts, sync.conflicts), color = MaterialTheme.colorScheme.tertiary)
+                if (sync.rejected > 0) Text(pluralStringResource(Res.plurals.changes_rejected, sync.rejected, sync.rejected), color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(enabled = !sync.running, onClick = {
+                        scope.launch {
+                            val r = ocrm.syncNow()
+                            notify(if (r.offline) syncOfflineMsg else if (r.error != null) syncFailedMsg else syncDoneMsg)
+                        }
+                    }) {
+                        if (sync.running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(Res.string.sync_now))
+                    }
+                }
+                HorizontalDivider()
+            }
+            connection?.let { c ->
+                ListItem(overlineContent = { Text(stringResource(Res.string.sync_server)) }, headlineContent = { Text(c.server) })
+                ListItem(overlineContent = { Text(stringResource(Res.string.sync_user)) }, headlineContent = { Text(c.user) })
+                c.expires?.let { ListItem(overlineContent = { Text(stringResource(Res.string.sync_token_expires)) }, headlineContent = { Text(it.substringBefore('T')) }) }
+                // Only worth offering while there is something to offer, and
+                // only with an account to offer it to.
+                if (local.first > 0 || local.second > 0) {
+                    ListItem(
+                        overlineContent = { Text(stringResource(Res.string.local_move_title)) },
+                        headlineContent = { Text(stringResource(Res.string.local_move_counts, local.first, local.second)) },
+                        supportingContent = { Text(stringResource(Res.string.local_move_note)) },
+                        trailingContent = {
+                            TextButton(onClick = { moving = true }) { Text(stringResource(Res.string.local_move_action)) }
+                        },
+                    )
+                }
+            }
+            if (connection == null) {
+                ListItem(
+                    overlineContent = { Text(stringResource(Res.string.sync_no_account)) },
+                    headlineContent = { Text(stringResource(Res.string.sync_no_account_hint)) },
+                )
+                Button(onClick = { nav.go(Screen.Connect()) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.sync_connect_account))
+                }
+            }
+            // Reminders are a phone setting, not an account one: they are
+            // worked out from local rows and are just as useful with no server.
+            if (platform.canNotify) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.notify_setting)) },
+                    supportingContent = { Text(stringResource(Res.string.notify_setting_hint)) },
+                    trailingContent = {
+                        Switch(checked = notify, onCheckedChange = {
+                            notify = it
+                            platform.notifyEnabled = it
+                            // Asking here rather than on the first run only: the
+                            // person has just said they want this, which is the
+                            // one moment the system dialog makes sense.
+                            if (it && !platform.notifyAllowed) platform.askNotify()
+                        })
+                    },
+                )
+                if (notify) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.notify_hour)) },
+                        trailingContent = {
+                            TextButton(onClick = { pickingHour = true }) {
+                                Text(hour.toString().padStart(2, '0') + ":00")
+                            }
+                        },
+                    )
+                    // Said plainly, because the switch above being on while the
+                    // system is silencing the app is exactly the situation where
+                    // somebody concludes the app is broken.
+                    if (!platform.notifyAllowed) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(Res.string.notify_blocked)) },
+                            trailingContent = {
+                                TextButton(onClick = { platform.askNotify() }) { Text(stringResource(Res.string.notify_allow)) }
+                            },
+                        )
+                    }
+                }
+            }
+            if (platform.canLock) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.sync_lock)) },
+                    supportingContent = { Text(stringResource(Res.string.sync_lock_hint)) },
+                    trailingContent = { Switch(checked = lock, onCheckedChange = { lock = it; platform.lockEnabled = it }) },
+                )
+            }
+            if (connection != null) {
+                HorizontalDivider()
+                OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.sync_disconnect_action), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(Res.string.disconnect_confirm_title)) },
+            text = {
+                Text(
+                    listOf(
+                        stringResource(Res.string.disconnect_confirm_body),
+                        if (sync.pending > 0) pluralStringResource(Res.plurals.disconnect_unsent, sync.pending.toInt(), sync.pending.toInt()) else null,
+                        stringResource(Res.string.disconnect_confirm_revoke),
+                    ).filterNotNull().joinToString(" "),
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirm = false; ocrm.disconnect() }) { Text(stringResource(Res.string.action_disconnect), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    if (pickingHour) {
+        // A plain list of hours rather than a clock dial: the choice is which
+        // hour, minutes would be false precision for a job the system is
+        // allowed to delay anyway.
+        AlertDialog(
+            onDismissRequest = { pickingHour = false },
+            title = { Text(stringResource(Res.string.notify_hour)) },
+            text = {
+                LazyColumn {
+                    items(24) { h ->
+                        ListItem(
+                            headlineContent = { Text(h.toString().padStart(2, '0') + ":00") },
+                            trailingContent = { if (h == hour) Text("✓", color = MaterialTheme.colorScheme.primary) },
+                            modifier = Modifier.clickable {
+                                hour = h
+                                platform.notifyHour = h
+                                pickingHour = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickingHour = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    if (moving) {
+        val movedMsg = stringResource(Res.string.local_move_done)
+        // Which book, asked only because an account can have several and the
+        // app has no business guessing which one somebody's own notes belong
+        // in. With one book there is still a tap, but it is a tap that shows
+        // where things are about to go.
+        AlertDialog(
+            onDismissRequest = { moving = false },
+            title = { Text(stringResource(Res.string.local_move_pick)) },
+            text = {
+                Column {
+                    for (b in ocrm.books().filter { !club.cloudless.allo.core.LocalBook.isLocal(it) }) {
+                        ListItem(
+                            headlineContent = { Text(bookName(b)) },
+                            modifier = Modifier.clickable {
+                                moving = false
+                                val r = ocrm.adoptLocal(b)
+                                notify(movedMsg)
+                                if (r.skipped > 0) skipped = r.skipped.toInt()
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { moving = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    // Said in its own dialog rather than in the snackbar, because "two contacts
+    // did not move and here is why" is not a sentence anybody reads in two
+    // seconds at the bottom of a screen.
+    skipped?.let { n ->
+        AlertDialog(
+            onDismissRequest = { skipped = null },
+            title = { Text(stringResource(Res.string.local_move_title)) },
+            text = { Text(pluralStringResource(Res.plurals.local_move_skipped, n, n)) },
+            confirmButton = { TextButton(onClick = { skipped = null }) { Text(stringResource(Res.string.action_ok)) } },
+        )
+    }
+}
+

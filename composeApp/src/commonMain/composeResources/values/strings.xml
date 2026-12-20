@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">ocrm</string>
-    <string name="app_title">Contacts</string>
+    <string name="app_name">Allo</string>
+    <string name="app_title">Allo</string>
 
     <!-- Tabs (App.kt) -->
     <string name="tab_home">Home</string>
@@ -335,7 +335,7 @@
 
     <!-- Lock screen (MainActivity.kt, ScanActivity.kt) -->
     <string name="action_unlock">Unlock</string>
-    <string name="unlock_title">Unlock Contacts</string>
+    <string name="unlock_title">Unlock Allo</string>
     <string name="scan_no_camera">No camera: paste the code by hand.</string>
 
     <!-- Daily notification (ReminderWorker.kt, OtherScreens.kt) -->

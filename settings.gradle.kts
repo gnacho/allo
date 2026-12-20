@@ -1,4 +1,4 @@
-rootProject.name = "ocrm-mobile"
+rootProject.name = "allo"
 
 pluginManagement {
     repositories {

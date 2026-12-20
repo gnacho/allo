@@ -1,0 +1,294 @@
+package club.cloudless.allo.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import club.cloudless.allo.core.Import
+import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.CivilDate
+import club.cloudless.allo.core.LocalBook
+import club.cloudless.allo.core.Palette
+import club.cloudless.allo.data.Ocrm
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The palette, as Material sees it. The numbers are in `core/Palette.kt`,
+ * where they can be held to a contrast ratio by a test; this only shapes them
+ * into the two schemes.
+ */
+private fun Palette.Scheme.light(): ColorScheme = lightColorScheme(
+    primary = Color(primary),
+    onPrimary = Color(onPrimary),
+    primaryContainer = Color(primaryContainer),
+    onPrimaryContainer = Color(onPrimaryContainer),
+    secondaryContainer = Color(secondaryContainer),
+    onSecondaryContainer = Color(onSecondaryContainer),
+    tertiary = Color(tertiary),
+    surface = Color(surface),
+    onSurface = Color(onSurface),
+    surfaceVariant = Color(surfaceVariant),
+    onSurfaceVariant = Color(onSurfaceVariant),
+    outline = Color(outline),
+    outlineVariant = Color(outlineVariant),
+)
+
+private fun Palette.Scheme.dark(): ColorScheme = darkColorScheme(
+    primary = Color(primary),
+    onPrimary = Color(onPrimary),
+    primaryContainer = Color(primaryContainer),
+    onPrimaryContainer = Color(onPrimaryContainer),
+    secondaryContainer = Color(secondaryContainer),
+    onSecondaryContainer = Color(onSecondaryContainer),
+    tertiary = Color(tertiary),
+    surface = Color(surface),
+    onSurface = Color(onSurface),
+    surfaceVariant = Color(surfaceVariant),
+    onSurfaceVariant = Color(onSurfaceVariant),
+    outline = Color(outline),
+    outlineVariant = Color(outlineVariant),
+)
+
+val OcrmColors: ColorScheme = Palette.light.light()
+val OcrmColorsDark: ColorScheme = Palette.dark.dark()
+
+/**
+ * Follows the system, which is the only setting nobody has to be told about.
+ * A phone left on dark stays dark here too: this is an app people open at
+ * night to check a birthday, and it used to answer with a white screen.
+ */
+@Composable
+fun OcrmTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = if (dark) OcrmColorsDark else OcrmColors, content = content)
+
+/** Things only the platform can do. Desktop leaves most of them out. */
+interface PlatformActions {
+    val canScan: Boolean get() = false
+    fun scan(onCode: (String) -> Unit) {}
+    fun dial(number: String) {}
+    fun email(address: String) {}
+    fun message(number: String) {}
+    val canLock: Boolean get() = false
+    var lockEnabled: Boolean
+
+    /** Whether this platform can put a reminder on the device at all. */
+    val canNotify: Boolean get() = false
+
+    /** Whether the system is currently letting it, which is a separate thing:
+     *  the app can be set to remind and still be silenced from outside. */
+    val notifyAllowed: Boolean get() = false
+    var notifyEnabled: Boolean
+        get() = false
+        set(_) {}
+
+    /** Hour of the day, 0-23, for the daily reminder. */
+    var notifyHour: Int
+        get() = 9
+        set(_) {}
+
+    /** Ask the system for permission, if it has not answered already. */
+    fun askNotify() {}
+
+    /** Whether this platform has an address book of its own to copy from. */
+    val canImportContacts: Boolean get() = false
+
+    /**
+     * Asks for permission if needed and reads the phone's address book.
+     *
+     * Answers `null` when permission was refused, which is a different thing
+     * from an empty address book and has to be told apart on screen: one says
+     * "let me look", the other says "there is nobody there".
+     */
+    fun readSystemContacts(onResult: (List<Import.Person>?) -> Unit) { onResult(null) }
+}
+
+/**
+ * Reads from the database off the main thread, again whenever the data
+ * changes (`Ocrm.version`) or one of [keys] does.
+ */
+@Composable
+fun <T> load(ocrm: Ocrm, vararg keys: Any?, initial: T, read: () -> T): T {
+    val version by ocrm.version.collectAsState()
+    return produceState(initial, version, *keys) {
+        value = withContext(Dispatchers.Default) { read() }
+    }.value
+}
+
+// --- Avatars, as in the web app (src/utils/avatar.ts) -----------------------
+
+private val AVATAR_COLORS = listOf(
+    0xFF5B6CFF, 0xFF0E9F6E, 0xFFD97706, 0xFFDB2777, 0xFF7C3AED, 0xFF0891B2, 0xFFDC2626, 0xFF65A30D,
+).map { Color(it) }
+
+fun avatarColor(seed: String): Color {
+    var h = 0
+    for (c in seed) h = (h * 31 + c.code) and 0x7fffffff
+    return AVATAR_COLORS[h % AVATAR_COLORS.size]
+}
+
+fun initials(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return when {
+        parts.isEmpty() -> "?"
+        parts.size == 1 -> parts[0].take(2).uppercase()
+        else -> (parts.first().take(1) + parts.last().take(1)).uppercase()
+    }
+}
+
+@Composable
+fun Avatar(name: String, seed: String = name, size: Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(avatarColor(seed)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initials(name), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+fun EmptyState(title: String, hint: String) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun Pill(text: String, container: Color = MaterialTheme.colorScheme.surfaceVariant, content: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Row(Modifier.clip(CircleShape).background(container).padding(horizontal = 10.dp, vertical = 3.dp)) {
+        Text(text, color = content, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+// --- Dates ---------------------------------------------------------------
+
+private val MONTHS = listOf(
+    Res.string.month_short_jan, Res.string.month_short_feb, Res.string.month_short_mar, Res.string.month_short_apr,
+    Res.string.month_short_may, Res.string.month_short_jun, Res.string.month_short_jul, Res.string.month_short_aug,
+    Res.string.month_short_sep, Res.string.month_short_oct, Res.string.month_short_nov, Res.string.month_short_dec,
+)
+private val MONTHS_LONG = listOf(
+    Res.string.month_long_january, Res.string.month_long_february, Res.string.month_long_march, Res.string.month_long_april,
+    Res.string.month_long_may, Res.string.month_long_june, Res.string.month_long_july, Res.string.month_long_august,
+    Res.string.month_long_september, Res.string.month_long_october, Res.string.month_long_november, Res.string.month_long_december,
+)
+
+@Composable
+fun shortDate(d: CivilDate, today: CivilDate): String {
+    val m = stringResource(MONTHS[d.month - 1])
+    return if (d.year == today.year) "${d.day} $m" else "${d.day} $m ${d.year}"
+}
+
+@Composable
+fun longMonth(month: Int): String = stringResource(MONTHS_LONG[month - 1])
+
+@Composable
+fun countdown(days: Long): String = when {
+    days < -1 -> pluralStringResource(Res.plurals.date_days_ago, (-days).toInt(), (-days).toInt())
+    days == -1L -> stringResource(Res.string.date_yesterday)
+    days == 0L -> stringResource(Res.string.date_today)
+    days == 1L -> stringResource(Res.string.date_tomorrow)
+    else -> pluralStringResource(Res.plurals.date_in_days, days.toInt(), days.toInt())
+}
+
+@Composable
+fun ago(seconds: Long, now: Long): String {
+    val d = (now - seconds) / 86_400
+    return when {
+        d <= 0 -> stringResource(Res.string.date_today)
+        d == 1L -> stringResource(Res.string.date_yesterday)
+        d < 30 -> pluralStringResource(Res.plurals.date_days_ago, d.toInt(), d.toInt())
+        d < 365 -> pluralStringResource(Res.plurals.date_months_ago, (d / 30).toInt(), (d / 30).toInt())
+        else -> pluralStringResource(Res.plurals.date_years_ago, (d / 365).toInt(), (d / 365).toInt())
+    }
+}
+
+/**
+ * A book as somebody would say it. The phone's own has a name; an account's is
+ * a collection path, which is genuinely the only name it has - inventing a
+ * prettier one would hide which of several books a contact is actually in.
+ */
+@Composable
+fun bookName(book: String): String =
+    if (LocalBook.isLocal(book)) stringResource(Res.string.book_local_name) else book
+
+/**
+ * Which book is being read, when there is more than one to read.
+ *
+ * Shown only when the choice exists, because a picker with one option is a
+ * control that teaches nothing and still has to be ignored.
+ */
+@Composable
+fun BookPicker(books: List<String>, current: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(start = 8.dp, top = 4.dp)) {
+        TextButton(onClick = { open = true }) {
+            Text(bookName(current))
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (b in books) {
+                DropdownMenuItem(
+                    text = { Text(bookName(b)) },
+                    onClick = { open = false; onPick(b) },
+                )
+            }
+        }
+    }
+    // Said where the rows are, not in a settings screen somebody has to go
+    // looking for: a contact typed into this book exists on one device, and the
+    // moment to know that is while looking at it.
+    if (LocalBook.isLocal(current)) {
+        Text(
+            stringResource(Res.string.book_local_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+    }
+}

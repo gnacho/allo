@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="ocrm.secret.xml" />
-        <exclude domain="database" path="ocrm.db" />
+        <exclude domain="sharedpref" path="allo.secret.xml" />
+        <exclude domain="database" path="allo.db" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="ocrm.secret.xml" />
-        <exclude domain="database" path="ocrm.db" />
+        <exclude domain="sharedpref" path="allo.secret.xml" />
+        <exclude domain="database" path="allo.db" />
     </device-transfer>
 </data-extraction-rules>
