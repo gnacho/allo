@@ -2,6 +2,6 @@
 <!-- The connection secret is bound to this device's Keystore and the
      database is a copy of the server: neither goes into backups. -->
 <full-backup-content>
-    <exclude domain="sharedpref" path="ocrm.secret.xml" />
-    <exclude domain="database" path="ocrm.db" />
+    <exclude domain="sharedpref" path="allo.secret.xml" />
+    <exclude domain="database" path="allo.db" />
 </full-backup-content>

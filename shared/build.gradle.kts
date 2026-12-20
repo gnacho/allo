@@ -43,7 +43,7 @@ kotlin {
 }
 
 android {
-    namespace = "dev.ocrm.shared"
+    namespace = "club.cloudless.allo.shared"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
     defaultConfig { minSdk = libs.versions.android.minSdk.get().toInt() }
     compileOptions {
@@ -55,7 +55,7 @@ android {
 sqldelight {
     databases {
         create("OcrmDatabase") {
-            packageName.set("dev.ocrm.db")
+            packageName.set("club.cloudless.allo.db")
             // One .db per shipped version, kept in the repository, so there is
             // a record of what each release actually put on a phone.
             schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))

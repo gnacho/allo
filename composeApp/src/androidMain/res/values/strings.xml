@@ -4,7 +4,7 @@
          resource rather than a Compose one, because the manifest is read by
          the system long before any of the app's own code runs.
 
-         English is the base here, as it is for the interface strings: a phone
-         set to a language this app does not speak gets English, not Spanish. -->
-    <string name="app_name">Contacts</string>
+         A name, so it is the same in every language and has no translated
+         copy: a Spanish phone shows "Allo" too. -->
+    <string name="app_name">Allo</string>
 </resources>

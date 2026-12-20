@@ -9,5 +9,5 @@ CP=$LIB/kotlin-stdlib.jar:$LIB/kotlin-test.jar:$LIB/kotlin-test-junit.jar:${JUNI
 OUT=${TMPDIR:-/tmp}/ocrm-core-out
 rm -rf $OUT && mkdir -p $OUT
 cd "$(dirname "$0")/../shared/src"
-$KT/bin/kotlinc -nowarn -Werror -cp $CP -d $OUT commonMain/kotlin/dev/ocrm/core commonTest/kotlin 2>&1
-java -cp $OUT:$CP org.junit.runner.JUnitCore dev.ocrm.core.JsonTest dev.ocrm.core.ConnectionCodeTest dev.ocrm.core.RemindersTest dev.ocrm.core.VCardTest dev.ocrm.core.PrmSyncTest dev.ocrm.core.ContactSyncTest dev.ocrm.core.RecurParityTest dev.ocrm.core.DavXmlTest dev.ocrm.core.FeedTest dev.ocrm.core.CrmLocalRulesTest dev.ocrm.core.OrphansTest dev.ocrm.core.ImportTest
+$KT/bin/kotlinc -nowarn -Werror -cp $CP -d $OUT commonMain/kotlin/club/cloudless/allo/core commonTest/kotlin 2>&1
+java -cp $OUT:$CP org.junit.runner.JUnitCore club.cloudless.allo.core.JsonTest club.cloudless.allo.core.ConnectionCodeTest club.cloudless.allo.core.RemindersTest club.cloudless.allo.core.VCardTest club.cloudless.allo.core.PrmSyncTest club.cloudless.allo.core.ContactSyncTest club.cloudless.allo.core.RecurParityTest club.cloudless.allo.core.DavXmlTest club.cloudless.allo.core.FeedTest club.cloudless.allo.core.CrmLocalRulesTest club.cloudless.allo.core.OrphansTest club.cloudless.allo.core.ImportTest

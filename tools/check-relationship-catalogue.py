@@ -25,7 +25,7 @@ import urllib.error
 import urllib.request
 
 GO = "https://raw.githubusercontent.com/gnacho/ocapps/main/internal/prm/store/reltypes.go"
-KT = "shared/src/commonMain/kotlin/dev/ocrm/core/Relationships.kt"
+KT = "shared/src/commonMain/kotlin/club/cloudless/allo/core/Relationships.kt"
 STRINGS = (
     "composeApp/src/commonMain/composeResources/values/strings.xml",
     "composeApp/src/commonMain/composeResources/values-es/strings.xml",
