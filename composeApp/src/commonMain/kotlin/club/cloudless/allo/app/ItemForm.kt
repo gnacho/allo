@@ -40,8 +40,22 @@ import org.jetbrains.compose.resources.stringResource
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalTime::class)
 @Composable
-fun ItemForm(kind: Kind, existing: Item?, today: CivilDate, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (JsonValue.Obj) -> Unit) {
-    val d = existing?.data
+fun ItemForm(
+    kind: Kind,
+    existing: Item?,
+    today: CivilDate,
+    onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    /**
+     * Fields to open with, for a row that does not exist yet: text shared from
+     * another app arrives this way. Not an [existing] row with a blank id,
+     * which would say "edit" in the title and offer to delete something that
+     * was never written.
+     */
+    prefill: JsonValue.Obj? = null,
+    onSave: (JsonValue.Obj) -> Unit,
+) {
+    val d = existing?.data ?: prefill
     fun s(key: String) = d?.string(key).orEmpty()
     /** `{year, month, day}` stored under [key] (pets' born and died). */
     fun civilField(key: String): String = d?.obj(key)?.let { o ->

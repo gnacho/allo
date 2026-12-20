@@ -525,4 +525,9 @@
     </plurals>
     <string name="import_section_maybe">Might be the same person</string>
     <string name="import_section_maybe_hint">Same name, and the card already here holds no number and no address to check it against. Tick one and it is completed instead of copied again.</string>
+    <string name="share_title">Save to Allo</string>
+    <string name="share_who">Who is this about?</string>
+    <string name="share_everybody">Everybody</string>
+    <string name="share_saved">Saved to %1$s</string>
+    <string name="share_nobody_hint">Add somebody first and the share will have somewhere to go.</string>
 </resources>

@@ -55,7 +55,7 @@ Reminders use the server's rules, ported line by line from `recur.go`, so they s
 - On the phone it is encrypted with an AES-GCM key held in the Android Keystore. It is excluded from backups, and so is the database.
 - The app refuses `http://` servers except in debug builds, and it never follows redirects, so the `Authorization` header is never resent to another host.
 - An `ocrm1:` link only connects when the app is not connected yet; a link cannot swap the account.
-- Optional fingerprint or PIN lock.
+- Optional fingerprint or PIN lock. Text shared into the app waits behind it: the share arrives at the same activity as everything else, so there is one lock rather than one per way in.
 - `READ_CONTACTS` is asked for only when the importer is started, never at install, and the app carries on without it. It reads the phone's address book and never writes to it; nothing is sent anywhere that the contacts of the book were not already sent to.
 - `READ_PHONE_STATE` and `READ_CALL_LOG` are asked for only when "Tell me who is ringing" is switched on, never at install, and the receiver does nothing at all while it is off. Nothing about a call leaves the phone unless you tap to record it, and nothing is recorded for a number that is not already somebody's card, so a stranger's number is never written down. The second permission is not for mining the log: since Android 9 it is what the number in the ringing broadcast is gated on, and only the most recent row is ever read.
 - "Desconectar" deletes the token and the local copy. The screen reminds you to revoke the token on the web too.
@@ -75,6 +75,16 @@ The format is deliberately plain, because an export nobody can read without this
 Headings, rather than bullet lists, because a note with two paragraphs in it ends a list and silently reparents everything after it.
 
 Reading an export back in is not implemented yet, and is tracked separately: a backup without a restore is misleading, so the two belong together rather than half each.
+
+## Sharing into it
+
+Anything that shares plain text - a browser, a messaging app, a notes app - offers Allo as a destination. The text arrives on a screen that asks who it is about, with a search box over the address book and the people most recently opened at the top, and the form it opens is the ordinary one, so the text can be edited before it is kept.
+
+It is filed as a **note** by default rather than as an interaction, and that is a deliberate choice rather than an oversight. An interaction says "we were in contact on this date", and that is what the recall features count: the point of the staleness figures is to answer "you have not spoken in five months". Filing a link somebody sent as an interaction invents contact that did not happen. The interaction is one tap away for the case where the share really is the record of a conversation.
+
+A subject is used as the title when the sharing app sends one, and dropped from the body when it was sent twice, which is what a page shared from a browser usually looks like. A share with no subject becomes a note with no title, shown by its first line - except as an interaction, which keeps its title in a field of its own and so gives up the first line to it.
+
+Images are out of scope: there is nowhere to keep an attachment yet.
 
 ## Requirements on the server
 
