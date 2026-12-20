@@ -57,6 +57,7 @@ Reminders use the server's rules, ported line by line from `recur.go`, so they s
 - An `ocrm1:` link only connects when the app is not connected yet; a link cannot swap the account.
 - Optional fingerprint or PIN lock.
 - `READ_CONTACTS` is asked for only when the importer is started, never at install, and the app carries on without it. It reads the phone's address book and never writes to it; nothing is sent anywhere that the contacts of the book were not already sent to.
+- `READ_PHONE_STATE` and `READ_CALL_LOG` are asked for only when "Tell me who is ringing" is switched on, never at install, and the receiver does nothing at all while it is off. Nothing about a call leaves the phone unless you tap to record it, and nothing is recorded for a number that is not already somebody's card, so a stranger's number is never written down. The second permission is not for mining the log: since Android 9 it is what the number in the ringing broadcast is gated on, and only the most recent row is ever read.
 - "Desconectar" deletes the token and the local copy. The screen reminds you to revoke the token on the web too.
 
 ## Requirements on the server

@@ -168,6 +168,21 @@ interface PlatformActions {
     /** Ask the system for permission, if it has not answered already. */
     fun askNotify() {}
 
+    /**
+     * Whether this platform can tell who is ringing. A desktop cannot, which
+     * is the whole point of the feature being here.
+     */
+    val canWatchCalls: Boolean get() = false
+
+    /** Whether the system is currently letting it, which is separate again. */
+    val callsAllowed: Boolean get() = false
+    var callsEnabled: Boolean
+        get() = false
+        set(_) {}
+
+    /** Ask for the call permissions, which are only ever asked for here. */
+    fun askCalls() {}
+
     /** Whether this platform has an address book of its own to copy from. */
     val canImportContacts: Boolean get() = false
 

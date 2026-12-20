@@ -182,6 +182,20 @@ class Settings(context: Context) {
      * for the same reason as the line above: "not this morning" is a thing
      * this phone was told, not a thing the server and the phone agree on.
      */
+    /** Whether the phone's own calls are watched at all. Off until asked for. */
+    var callsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CALLS, false)
+        set(v) = prefs.edit().putBoolean(KEY_CALLS, v).apply()
+
+    /**
+     * The last call already dealt with, so hanging up twice does not offer the
+     * same call twice, and so a phone that was rung before this was switched
+     * on does not get asked about its history.
+     */
+    var lastCallAt: Long
+        get() = prefs.getLong(KEY_LAST_CALL, 0)
+        set(v) = prefs.edit().putLong(KEY_LAST_CALL, v).apply()
+
     var snoozed: Snooze.State
         get() = Snooze.decode(prefs.getStringSet(KEY_SNOOZED, emptySet()).orEmpty())
         set(v) = prefs.edit().putStringSet(KEY_SNOOZED, Snooze.encode(v)).apply()
@@ -193,5 +207,7 @@ class Settings(context: Context) {
         const val KEY_DAY = "notified_day"
         const val KEY_IDS = "notified_ids"
         const val KEY_SNOOZED = "snoozed"
+        const val KEY_CALLS = "calls"
+        const val KEY_LAST_CALL = "last_call_at"
     }
 }

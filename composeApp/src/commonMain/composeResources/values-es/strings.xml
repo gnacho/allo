@@ -352,6 +352,23 @@
         <item quantity="one">1 cosa pendiente</item>
         <item quantity="other">%1$d cosas pendientes</item>
     </plurals>
+    <string name="calls_setting">Avisarme de quién llama</string>
+    <string name="calls_setting_hint">Mientras suena el teléfono, lo que esta app sabe de esa persona. Al colgar, la opción de anotar la llamada.</string>
+    <string name="calls_channel_name">Llamadas</string>
+    <string name="calls_channel_desc">Quién llama, y anotar la llamada después</string>
+    <string name="call_brief_today">Hablasteis hoy</string>
+    <string name="call_record_title">¿Anotar esta llamada?</string>
+    <string name="call_record_action">Anotar</string>
+    <string name="call_summary_in">Llamada recibida</string>
+    <string name="call_summary_out">Llamada hecha</string>
+    <plurals name="call_seconds">
+        <item quantity="one">1 segundo</item>
+        <item quantity="other">%1$d segundos</item>
+    </plurals>
+    <plurals name="call_minutes">
+        <item quantity="one">1 minuto</item>
+        <item quantity="other">%1$d minutos</item>
+    </plurals>
     <string name="notify_setting">Avisarme en este móvil</string>
     <string name="notify_setting_hint">Una vez al día, con lo que toca hoy o se ha pasado.</string>
     <string name="notify_hour">Hora del aviso</string>

@@ -352,6 +352,23 @@
         <item quantity="one">1 thing due</item>
         <item quantity="other">%1$d things due</item>
     </plurals>
+    <string name="calls_setting">Tell me who is ringing</string>
+    <string name="calls_setting_hint">While the phone rings, what this app knows about them. After the call, an offer to write it down.</string>
+    <string name="calls_channel_name">Calls</string>
+    <string name="calls_channel_desc">Who is ringing, and recording the call afterwards</string>
+    <string name="call_brief_today">Spoke today</string>
+    <string name="call_record_title">Write this call down?</string>
+    <string name="call_record_action">Record</string>
+    <string name="call_summary_in">Incoming call</string>
+    <string name="call_summary_out">Call made</string>
+    <plurals name="call_seconds">
+        <item quantity="one">1 second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <plurals name="call_minutes">
+        <item quantity="one">1 minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
     <string name="notify_setting">Remind me on this phone</string>
     <string name="notify_setting_hint">Once a day, with what is due today or late.</string>
     <string name="notify_hour">Time of the reminder</string>
