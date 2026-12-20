@@ -5,6 +5,7 @@ import dev.ocrm.app.resources.*
 import dev.ocrm.core.Item
 import dev.ocrm.core.JsonValue
 import dev.ocrm.core.Kind
+import dev.ocrm.core.Relationships
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -108,9 +109,56 @@ fun parseMoney(text: String, currency: String): Long? {
     return m.groupValues[1].toLong() * div + (frac.padEnd(digits, '0').ifEmpty { "0" }).toLong()
 }
 
-/** A one-line title for any row. */
+/**
+ * Wording for a relationship type. Unknown slugs come back as they are: a row
+ * written by a newer server has to stay readable and deletable, not blank.
+ */
 @Composable
-fun itemTitle(i: Item): String {
+fun relationshipLabel(slug: String?): String = when (slug) {
+    "parent" -> stringResource(Res.string.rel_parent)
+    "child" -> stringResource(Res.string.rel_child)
+    "sibling" -> stringResource(Res.string.rel_sibling)
+    "grandparent" -> stringResource(Res.string.rel_grandparent)
+    "grandchild" -> stringResource(Res.string.rel_grandchild)
+    "uncle_aunt" -> stringResource(Res.string.rel_uncle_aunt)
+    "nephew_niece" -> stringResource(Res.string.rel_nephew_niece)
+    "cousin" -> stringResource(Res.string.rel_cousin)
+    "godparent" -> stringResource(Res.string.rel_godparent)
+    "godchild" -> stringResource(Res.string.rel_godchild)
+    "spouse" -> stringResource(Res.string.rel_spouse)
+    "partner" -> stringResource(Res.string.rel_partner)
+    "ex_spouse" -> stringResource(Res.string.rel_ex_spouse)
+    "friend" -> stringResource(Res.string.rel_friend)
+    "best_friend" -> stringResource(Res.string.rel_best_friend)
+    "boss" -> stringResource(Res.string.rel_boss)
+    "subordinate" -> stringResource(Res.string.rel_subordinate)
+    "colleague" -> stringResource(Res.string.rel_colleague)
+    "mentor" -> stringResource(Res.string.rel_mentor)
+    "mentee" -> stringResource(Res.string.rel_mentee)
+    "neighbour" -> stringResource(Res.string.rel_neighbour)
+    "teacher" -> stringResource(Res.string.rel_teacher)
+    "student" -> stringResource(Res.string.rel_student)
+    else -> slug.orEmpty()
+}
+
+@Composable
+fun relationshipGroupLabel(group: String): String = when (group) {
+    Relationships.FAMILY -> stringResource(Res.string.rel_group_family)
+    Relationships.ROMANTIC -> stringResource(Res.string.rel_group_romantic)
+    Relationships.FRIENDSHIP -> stringResource(Res.string.rel_group_friendship)
+    Relationships.WORK -> stringResource(Res.string.rel_group_work)
+    else -> stringResource(Res.string.rel_group_other)
+}
+
+/**
+ * A one-line title for any row.
+ *
+ * [nameOf] resolves a vCard UID to a name. A relationship stores the other end
+ * as a UID when that person has a contact sheet, and a UID is not a title:
+ * without this the row showed the slug instead of the person.
+ */
+@Composable
+fun itemTitle(i: Item, nameOf: (String) -> String? = { null }): String {
     val d = i.data
     val raw = when (i.kind) {
         Kind.NOTE -> d.string("title")?.ifBlank { null } ?: d.string("body").orEmpty().lineSequence().firstOrNull().orEmpty()
@@ -120,11 +168,23 @@ fun itemTitle(i: Item): String {
         Kind.GIFT -> d.string("name").orEmpty()
         Kind.DEBT -> listOf(money(d.long("amount"), d.string("currency")), d.string("reason").orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
         Kind.PET -> d.string("name").orEmpty()
-        Kind.RELATIONSHIP -> d.string("other_name") ?: d.string("type").orEmpty()
+        // The other person, which is what the row is about. The type goes in
+        // the subtitle; when there is no name to show at all - a UID whose
+        // contact has not synced yet - the type is better than nothing.
+        Kind.RELATIONSHIP -> otherEnd(d, nameOf) ?: relationshipLabel(d.string("type"))
         Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY -> d.string("title").orEmpty()
     }
     return if (raw.isBlank()) kindLabel(i.kind) else raw
 }
+
+/**
+ * The person at the other end of a relationship row: the name of the contact
+ * it points at, or the free text name for somebody with no contact sheet.
+ * Null when neither can be shown.
+ */
+fun otherEnd(d: JsonValue.Obj, nameOf: (String) -> String?): String? =
+    d.string("other")?.takeIf { it.isNotBlank() }?.let(nameOf)?.takeIf { it.isNotBlank() }
+        ?: d.string("other_name")?.takeIf { it.isNotBlank() }
 
 /** `{year, month, day}` objects the server uses for pets' and events' dates. */
 fun civilObj(year: Int?, month: Int, day: Int): JsonValue.Obj =
