@@ -665,12 +665,18 @@ class Ocrm(
      * a queue that no longer exists.
      */
     fun restore(content: Backup.Content): Backup.Plan {
+        // Anything filed under a book this phone does not have goes into the
+        // phone's own book first, so that what the counts below promise can
+        // actually be looked at (#130). Done before the plan rather than after
+        // the write, so that somebody already here under their own name is
+        // matched and kept instead of arriving a second time.
+        val rehomed = Backup.ontoThisPhone(content, books().toSet())
         val plan = Backup.plan(
-            content,
+            rehomed.content,
             books().flatMap { store.contacts(it) },
             books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
             store.pendingOps(),
-        )
+        ).let { if (rehomed.people > 0) it.copy(movedHere = rehomed.people) else it }
         store.transaction {
             plan.contacts.forEach { store.upsertContact(it) }
             plan.items.forEach { store.upsertItem(it) }
@@ -736,7 +742,6 @@ class Ocrm(
                 else -> null
             }
         }
-    fun nameOf(uid: String?): String = uid?.let { u -> q.visibleContacts(_book.value).executeAsList().firstOrNull { it.uid == u }?.name } ?: ""
 
     /**
      * What today's notification should say, across every book.
@@ -747,9 +752,10 @@ class Ocrm(
      */
     fun dueToday(): List<Notify.Due> = Notify.due(
         Orphans.owned(
-            q.itemsOfKindEverywhere(listOf(Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire))
-                .executeAsList().mapNotNull { it.toItem() },
-            q.contactUidsEverywhere().executeAsList().toSet(),
+            books().flatMap { b ->
+                q.itemsOfKind3(b, Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire).executeAsList()
+            }.mapNotNull { it.toItem() },
+            aliveUidsEverywhere(),
         ),
         // Every book, like the rows above: whose birthday it is today has
         // nothing to do with which book happens to be open.

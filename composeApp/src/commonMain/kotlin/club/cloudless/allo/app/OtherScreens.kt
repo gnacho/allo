@@ -688,6 +688,11 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -
                         stringResource(Res.string.restore_done_added, plan.contacts.size, plan.items.size),
                         stringResource(Res.string.restore_done_kept, plan.contactsKept + plan.itemsKept),
                         plan.orphans.takeIf { it > 0 }?.let { stringResource(Res.string.restore_done_orphans, it) },
+                        // Where to go and look, when it is not where the file
+                        // said: a backup from another account lands in this
+                        // phone's own book, and a count with no address is how
+                        // somebody concludes the restore did nothing (#130).
+                        plan.movedHere.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.restore_done_moved, it, it) },
                     ).joinToString(" "),
                 )
             },
