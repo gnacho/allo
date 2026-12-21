@@ -48,6 +48,14 @@ jobs:
       # The whole core: sync rules, conflict rules, the outbox, the local book.
       - run: ./gradlew :shared:desktopTest --console=plain
 
+      # Ten bugs with one shape, all of them a screen about the phone reading
+      # the open address book. The tests cannot catch them: they test `Ocrm`,
+      # and these calls live in the composables, where nothing fails - the
+      # screen is just wrong about what the phone has. So the scoped reads are
+      # listed with their reason and counted.
+      - name: Screens read the phone, not whichever book is open
+        run: python3 tools/check-book-scoped-reads.py
+
       # The relationship catalogue is a copy of the server's, on purpose: the
       # phone writes offline and the module refuses a slug it does not know, so
       # it cannot ask first. The two drifting apart is the part that is not on

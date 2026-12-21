@@ -187,14 +187,26 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
     }
 }
 
-/** All the pets of the book, with their people (Monica keeps pets too). */
+/**
+ * Every pet on the phone, with their people (Monica keeps pets too).
+ *
+ * Across books (#136). This is the only screen that lists pets, and a pet is
+ * not something an address book has: it belongs to a person, which is why
+ * [Kind.PET] is not `bookScoped` like the diary. Read from the open book, the
+ * phone had two pets and this screen never showed more than one - and said
+ * `No pets` with the hint about adding them from a person's card, to somebody
+ * who had already done exactly that.
+ *
+ * The names widen with the rows, because a pet listed with nobody beside it is
+ * the same bug one line further down.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PetsScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     val book by ocrm.book.collectAsState()
     val data = load(ocrm, book, initial = null) {
-        val contacts = ocrm.contactList()
-        ocrm.itemsOfKind(Kind.PET).sortedBy { it.data.string("name")?.lowercase() } to contacts.associateBy { it.uid }
+        val contacts = ocrm.contactListEverywhere()
+        ocrm.itemsOfKindEverywhere(Kind.PET).sortedBy { it.data.string("name")?.lowercase() } to contacts.associateBy { it.uid }
     } ?: return
     val (pets, people) = data
     var editing by remember { mutableStateOf<Item?>(null) }
