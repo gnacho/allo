@@ -70,7 +70,19 @@ class FakePrm : PrmRemote {
     var answerWith: JsonValue.Obj? = null
     val calls = mutableListOf<String>()
 
-    private fun check() { if (offline) throw OfflineException("no network") }
+    /**
+     * The `prm` app disabled or uninstalled, so the server's router answers
+     * 404 to every path it used to serve. Not the same as [offline]: the
+     * server is up and talking, it just has no module any more - which is the
+     * case that deleted rows in #91, and which no test could reach before,
+     * because this fake only knew how to be unreachable or to refuse one write.
+     */
+    var moduleGone = false
+
+    private fun check() {
+        if (offline) throw OfflineException("no network")
+        if (moduleGone) throw ServerException(404, "Not Found")
+    }
 
     private fun record(kind: Kind, id: Long, op: Op) {
         // The module's ids are numbers and this fake keeps them as numbers;

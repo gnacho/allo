@@ -31,13 +31,26 @@ class PrmSync(
     private val outbox = Outbox(store) { book -> store.setCursor(book, 0) }
 
     /**
-     * Every request to the module names a row, so a 404 from it is that row
-     * being gone - there is nothing else it could be about.
+     * A 404 from the module is the row being gone - but only when the request
+     * named the row.
+     *
+     * [PendingOp.Update], [PendingOp.Dismiss] and [PendingOp.Delete] all put a
+     * row id in the path, so there is nothing else a 404 could be about.
+     * [PendingOp.Create] does not: it POSTs to a collection, so a 404 is the
+     * endpoint not being there - the module disabled or uninstalled - and the
+     * row it was creating has never been anywhere near the server.
+     *
+     * Reading it the one way for every op meant that a server whose module
+     * went away deleted every queued create and every queued edit, which is
+     * #88's outbox bug in the half its comment declared safe. #61 would have
+     * made it recur daily rather than once: a book keeps the transport it
+     * started with, so it would go on asking the module that is no longer
+     * there. Issue #91.
      */
     private suspend fun sending(op: PendingOp, item: Item?) = try {
         send(op, item)
     } catch (e: ServerException) {
-        if (e.status == 404) throw Outbox.Gone() else throw e
+        if (e.status == 404 && op !is PendingOp.Create) throw Outbox.Gone() else throw e
     }
 
     data class Report(

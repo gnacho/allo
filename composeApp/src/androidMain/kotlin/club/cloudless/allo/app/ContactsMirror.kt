@@ -93,11 +93,18 @@ object ContactsMirror {
             .withValue(ContactsContract.RawContacts.SYNC1, card.fingerprint)
             .build()
 
-        fun data(mime: String, build: ContentProviderOperation.Builder.() -> Unit) {
+        // `fields` rather than `build`, which is what it was called: the
+        // receiver is `ContentProviderOperation.Builder`, which has a `build()`
+        // of its own. It was not a bug - `.apply(fields)` passes the parameter
+        // rather than calling it inside the block, and a parameter wins over a
+        // member anyway - but writing it as `.apply { build() }` one day would
+        // silently call the builder's method and drop every field, which is
+        // exactly how #88's header bug worked. Renamed so that cannot happen.
+        fun data(mime: String, fields: ContentProviderOperation.Builder.() -> Unit) {
             ops += ContentProviderOperation.newInsert(syncUri(ContactsContract.Data.CONTENT_URI))
                 .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, at)
                 .withValue(ContactsContract.Data.MIMETYPE, mime)
-                .apply(build)
+                .apply(fields)
                 .build()
         }
 
