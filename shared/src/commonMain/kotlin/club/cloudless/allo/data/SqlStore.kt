@@ -112,6 +112,9 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     override fun contact(href: String): StoredContact? = q.contactByHref(href).executeAsOneOrNull()?.toStored()
     override fun contacts(book: String): List<StoredContact> = q.contactsInBook(book).executeAsList().map { it.toStored() }
 
+    /** Every card the app holds, in every book, deleted ones left out. */
+    fun allContacts(): List<StoredContact> = q.allContacts().executeAsList().map { it.toStored() }
+
     override fun upsertContact(c: StoredContact) {
         val card = VCard.parse(c.vcard)
         val name = card.formattedName.ifBlank { card.emails.firstOrNull() ?: card.phones.firstOrNull() ?: "" }
