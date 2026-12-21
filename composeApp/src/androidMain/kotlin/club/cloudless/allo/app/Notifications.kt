@@ -26,13 +26,17 @@ object Notifications {
     private const val GROUP = "club.cloudless.allo.app.DUE"
     private const val SUMMARY_ID = 1
 
+    /** The weekly digest, which replaces itself rather than stacking up. */
+    private const val DIGEST_ID = 2
+
     const val EXTRA_LOCAL_ID = "club.cloudless.allo.app.LOCAL_ID"
     const val EXTRA_KIND = "club.cloudless.allo.app.KIND"
     const val EXTRA_SCREEN = "club.cloudless.allo.app.SCREEN"
     const val SCREEN_REMINDERS = "reminders"
+    const val SCREEN_HOME = "home"
 
     /** Ids that mean something, and so cannot be handed to a row by accident. */
-    private val RESERVED = setOf(SUMMARY_ID, CallWatch.BRIEF_ID, CallWatch.RECORD_ID)
+    private val RESERVED = setOf(SUMMARY_ID, DIGEST_ID, CallWatch.BRIEF_ID, CallWatch.RECORD_ID)
 
     /** Stable per row, so re-announcing replaces instead of piling up. */
     fun idOf(localId: String): Int = localId.hashCode().let { if (it in RESERVED) it + RESERVED.size else it }
@@ -153,6 +157,39 @@ object Notifications {
             )
         }
         runCatching { NotificationManagerCompat.from(context).notify(idOf(localId), builder.build()) }
+    }
+
+    /**
+     * The weekly digest: who has gone quiet, as one notification.
+     *
+     * Its own id, so a week's digest replaces the last one instead of piling
+     * up, and deliberately not part of the reminders group: a reminder is a
+     * thing to do today and this is not, and sweeping it away with "mark all
+     * done" would be wrong in both directions.
+     *
+     * No action buttons. There is nothing to tick off - the only thing that
+     * clears somebody from this list is having spoken to them - so a button
+     * could only ever lie about what it did.
+     */
+    fun digest(context: Context, title: String, lines: List<String>) {
+        val style = NotificationCompat.InboxStyle()
+        lines.forEach(style::addLine)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setStyle(style)
+            .setAutoCancel(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context, DIGEST_ID,
+                    Intent(context, MainActivity::class.java)
+                        .setAction(Intent.ACTION_MAIN)
+                        .putExtra(EXTRA_SCREEN, SCREEN_HOME),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(DIGEST_ID, notification) }
     }
 
     /** The line shown when several are collapsed together. */

@@ -96,8 +96,53 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         settings.notifiedDay = today
         settings.notifiedIds = already + fresh.map { it.localId }
+        digest(ocrm, settings)
         schedule(applicationContext, settings)
         return Result.success()
+    }
+
+    /**
+     * Once a week: who has gone quiet for longer than the rhythm they were
+     * given.
+     *
+     * Separate from everything above, and not only in code. What is due today
+     * is a list of things to do; this is a list of people, and it is sent as
+     * one notification rather than one each, on a day that was chosen, saying
+     * how many. The whole argument for doing it this way is in
+     * [Notify.digestDue]: somebody past their rhythm is past it again
+     * tomorrow, so announcing it like a reminder would be the same
+     * notification every morning until it got switched off - taking the
+     * reminders with it.
+     *
+     * The day is recorded whether or not anything was sent, so a quiet week
+     * does not leave the "a week has gone by" rule firing on the Monday.
+     */
+    private suspend fun digest(ocrm: club.cloudless.allo.data.Ocrm, settings: Settings) {
+        if (!Notify.digestDue(ocrm.today(), settings.digestWeekday, settings.digestSentDay)) return
+        settings.digestSentDay = ocrm.today().toEpochDay()
+        val quiet = withContext(Dispatchers.IO) { ocrm.overduePeople() }
+        // Nothing to say is said by saying nothing. A weekly "all caught up"
+        // would be a notification somebody can do nothing with, every week,
+        // which is how the useful ones stop being read.
+        if (quiet.isEmpty()) return
+        Notifications.channel(
+            applicationContext,
+            getString(Res.string.notify_channel_name),
+            getString(Res.string.notify_channel_desc),
+        )
+        Notifications.digest(
+            applicationContext,
+            getPluralString(Res.plurals.notify_digest_title, quiet.size, quiet.size),
+            quiet.map { s ->
+                val name = s.person.name.ifBlank { getString(Res.string.person_unnamed) }
+                val days = s.days
+                if (days == null) {
+                    getString(Res.string.notify_digest_never, name)
+                } else {
+                    "$name · " + getPluralString(Res.plurals.date_days_ago, days.toInt(), days.toInt())
+                }
+            },
+        )
     }
 
     /** What the person reads first: their own words for the thing. */
@@ -164,6 +209,22 @@ class Settings(context: Context) {
         get() = prefs.getInt(KEY_HOUR, 9)
         set(v) = prefs.edit().putInt(KEY_HOUR, v.coerceIn(0, 23)).apply()
 
+    /**
+     * The day of the week the digest goes out, 1 Monday to 7 Sunday.
+     *
+     * Sunday by default: it is the day somebody is most likely to be able to
+     * do something about the answer, and a weekday morning is when a list of
+     * people to call is least welcome.
+     */
+    var digestWeekday: Int
+        get() = prefs.getInt(KEY_DIGEST_DAY, 7)
+        set(v) = prefs.edit().putInt(KEY_DIGEST_DAY, v.coerceIn(1, 7)).apply()
+
+    /** The day the last digest went out, or null if none ever has. */
+    var digestSentDay: Long?
+        get() = prefs.getLong(KEY_DIGEST_SENT, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+        set(v) = prefs.edit().putLong(KEY_DIGEST_SENT, v ?: Long.MIN_VALUE).apply()
+
     /** Whether the system permission has been asked for, so it is asked once. */
     var notifyAsked: Boolean
         get() = prefs.getBoolean(KEY_ASKED, false)
@@ -207,6 +268,8 @@ class Settings(context: Context) {
         const val KEY_DAY = "notified_day"
         const val KEY_IDS = "notified_ids"
         const val KEY_SNOOZED = "snoozed"
+        const val KEY_DIGEST_DAY = "digest_weekday"
+        const val KEY_DIGEST_SENT = "digest_sent_day"
         const val KEY_CALLS = "calls"
         const val KEY_LAST_CALL = "last_call_at"
     }

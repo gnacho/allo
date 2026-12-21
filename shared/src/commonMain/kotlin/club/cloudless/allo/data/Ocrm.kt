@@ -486,6 +486,25 @@ class Ocrm(
     )
 
     /** The person a notification is about, whichever book they live in. */
+    /**
+     * Everybody past their own rhythm, in every book, for the weekly digest.
+     *
+     * Every book rather than the one on screen, like [dueToday] and for the
+     * same reason: which book happens to be open is a thing about the screen,
+     * not about whether somebody has been quiet for four months.
+     */
+    fun overduePeople(): List<Feed.Attention.Stale> {
+        val people = books().flatMap { b ->
+            store.contacts(b).filter { !it.deleted }.mapNotNull { c ->
+                val card = runCatching { VCard.parse(c.vcard) }.getOrNull() ?: return@mapNotNull null
+                val uid = card.uid ?: return@mapNotNull null
+                Feed.Person(uid, card.formattedName, Cadence.of(card))
+            }
+        }
+        val items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
+        return Feed.overdue(items, people, nowSeconds())
+    }
+
     fun nameAnywhere(uid: String?): String = uid?.let { q.contactNameByUid(it).executeAsOneOrNull() } ?: ""
 
     /**

@@ -165,6 +165,11 @@ interface PlatformActions {
         get() = 9
         set(_) {}
 
+    /** Day of the week for the weekly digest, 1 Monday to 7 Sunday. */
+    var digestWeekday: Int
+        get() = 7
+        set(_) {}
+
     /** Ask the system for permission, if it has not answered already. */
     fun askNotify() {}
 

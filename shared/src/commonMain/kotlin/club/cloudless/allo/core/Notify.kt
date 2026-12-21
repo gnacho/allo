@@ -70,6 +70,58 @@ object Notify {
     }
 
     /**
+     * Whether today is the day to send the weekly digest of people who have
+     * gone quiet, given the day it was last sent.
+     *
+     * This is not a reminder and must not behave like one. A reminder is late
+     * once and then gets dealt with; somebody past their rhythm is past it
+     * again tomorrow, and the day after, until a conversation is logged.
+     * Announced the way reminders are, that is the same notification every
+     * single morning about the same person, which is how notifications get
+     * switched off for good - and switching them off takes the reminders down
+     * with them. So: one notification, on a day somebody chose, saying how
+     * many rather than pretending any of it is urgent.
+     *
+     * Three rules, and the last two are the ones worth stating:
+     *
+     * - On the chosen day, and not twice on it.
+     * - Never within [MIN_GAP] days of the last one, whatever the day says.
+     *   Found by testing rather than by thinking: somebody who is sent a
+     *   digest on Sunday and then changes the day to Monday would be sent a
+     *   second one the next morning, which is two notifications in two days
+     *   from a feature whose whole argument is that it is not noisy.
+     * - On any day, if a whole week has gone by without one. A phone that was
+     *   off on Sunday would otherwise wait another week, and a weekly digest
+     *   that silently skips weeks is worse than a late one.
+     *
+     * [lastSentDay] is a day number as [CivilDate.toEpochDay] counts them, or
+     * null when none has ever been sent - in which case the first chosen day
+     * is waited for rather than firing on the day the feature is switched on,
+     * because a notification nobody expected is one nobody asked for.
+     */
+    fun digestDue(today: CivilDate, weekday: Int, lastSentDay: Long?): Boolean {
+        val day = today.toEpochDay()
+        if (lastSentDay != null) {
+            val since = day - lastSentDay
+            if (since < MIN_GAP) return false
+            if (since >= 7) return true
+        }
+        return weekdayOf(today) == weekday.coerceIn(1, 7)
+    }
+
+    /** Days that must pass between two digests, whatever the chosen day. */
+    const val MIN_GAP = 4L
+
+    /**
+     * ISO weekday: 1 Monday to 7 Sunday.
+     *
+     * 1970-01-01 was a Thursday, which is the only awkward part - and it is
+     * worked out rather than taken from the platform so the rule can be
+     * tested, and so the phone's calendar settings cannot move the digest.
+     */
+    fun weekdayOf(date: CivilDate): Int = ((date.toEpochDay() + 3).mod(7L) + 1).toInt()
+
+    /**
      * Minutes from now until the next [hour] o'clock, given the time of day in
      * minutes since midnight. Never zero: a job asked to run "now" can run
      * twice in the same minute and announce everything again.
