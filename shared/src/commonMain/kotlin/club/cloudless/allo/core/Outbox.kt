@@ -60,12 +60,16 @@ class Outbox(
      * - [Gone] is the row having been deleted on the server. For a delete that
      *   is the goal; for an edit the row is gone too, and the next pull
      *   confirms it.
-     * - Any 4xx means the server will never accept this op. It is
-     *   dropped and reported. A create that was refused takes its local row
-     *   with it, because the row only ever existed to be created; an edit
-     *   leaves the row and reads the book again from the start, so the phone
-     *   ends up showing the server's version rather than an edit that will
-     *   never land.
+     * - A 4xx that is about the *content* means the server will never accept
+     *   this op however often it is sent. It is dropped and reported. A create
+     *   that was refused takes its local row with it, because the row only
+     *   ever existed to be created; an edit leaves the row and reads the book
+     *   again from the start, so the phone ends up showing the server's
+     *   version rather than an edit that will never land.
+     * - Any other 4xx is about the request's circumstances rather than what it
+     *   carried, so the op stays queued. See [refusesContent]: this used to
+     *   drop the lot, which meant a revoked token deleted the note somebody
+     *   had just written, having never sent it anywhere. Issue #92.
      */
     suspend fun push(book: String, start: PrmSync.Report, send: Send): PrmSync.Report {
         var report = start
@@ -84,6 +88,20 @@ class Outbox(
                 }
             } catch (e: ServerException) {
                 if (e.status >= 500) throw e
+                // Let the caller see it: it is the one status with a screen of
+                // its own, and the account needs reconnecting before any of
+                // this can be sent. Swallowing it meant the phone reported a
+                // successful sync that had thrown away what it was carrying.
+                if (e.status == 401) throw e
+                if (!refusesContent(e.status)) {
+                    // Nothing wrong with the op, so it waits. No point trying
+                    // the rest of the queue against a server in this state
+                    // either - and the run must not look finished, or a pull
+                    // that deletes by absence would run against a book whose
+                    // creates have not landed.
+                    report = report.copy(offline = true)
+                    break
+                }
                 store.transaction {
                     store.removeOp(op.opId)
                     when (op) {
@@ -96,6 +114,33 @@ class Outbox(
         }
         return report
     }
+
+    /**
+     * Whether a 4xx is the server refusing what the op *carried*, as opposed to
+     * refusing it for a reason that has nothing to do with the op.
+     *
+     * Only the first kind may be dropped, because only the first kind will be
+     * refused again for ever. The ones deliberately left out are the ones that
+     * used to cost data:
+     *
+     * - 401, handled above: a revoked token.
+     * - 403: a permission or an ACL, which an admin can put back.
+     * - 404: the endpoint, not the row - see [PrmSync.sending] and #91.
+     * - 423 locked, 429 too many requests, 507 out of space: all of them mean
+     *   "not now", and a queue is the right place for "not now".
+     *
+     * 409 is in rather than out because the module uses it for a row that
+     * cannot exist as asked; the file transport turns its own 409 into a
+     * [PathMissingException] long before this, so the two do not collide.
+     *
+     * 412 is in for a different reason: it is not about the content being
+     * wrong, it is about this exact request never succeeding again. The write
+     * carried an `If-Match` of a version the server no longer has, so sending
+     * it unchanged would fail for ever. Dropping it and reading the book again
+     * is how the phone ends up showing what the server actually has.
+     */
+    private fun refusesContent(status: Int) =
+        status == 400 || status == 409 || status == 412 || status == 422
 
     /**
      * Whether the answer to a write still has to land on the row.
