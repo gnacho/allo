@@ -11,9 +11,9 @@ package club.cloudless.allo.core
 interface PrmRemote {
     suspend fun changes(book: String, since: Long, limit: Int = 500): ChangePage
     suspend fun create(kind: Kind, book: String, contact: String?, input: JsonValue.Obj): JsonValue.Obj
-    suspend fun update(kind: Kind, id: Long, input: JsonValue.Obj): JsonValue.Obj
-    suspend fun delete(kind: Kind, id: Long)
-    suspend fun dismissReminder(id: Long): JsonValue.Obj
+    suspend fun update(kind: Kind, id: String, input: JsonValue.Obj): JsonValue.Obj
+    suspend fun delete(kind: Kind, id: String)
+    suspend fun dismissReminder(id: String): JsonValue.Obj
 }
 
 /** Local storage of the relationship rows and of what is still to be sent. */
@@ -22,7 +22,7 @@ interface LocalStore {
     fun setCursor(book: String, seq: Long)
 
     fun item(localId: String): Item?
-    fun itemByServerId(kind: Kind, serverId: Long): Item?
+    fun itemByRemoteId(kind: Kind, remoteId: String): Item?
     fun upsertItem(item: Item)
     fun deleteItem(localId: String)
 

@@ -531,7 +531,7 @@ class ImportTest {
 
 class OrphansTest {
     private var n = 0
-    private fun item(contact: String?) = Item("L${++n}", n.toLong(), Kind.REMINDER, "/b/", contact, jsonObj("label" to "x"), 0)
+    private fun item(contact: String?) = Item("L${++n}", "$n", Kind.REMINDER, "/b/", contact, jsonObj("label" to "x"), 0)
 
     @Test
     fun aRowWhoseContactIsGoneBelongsToNobody() {
@@ -577,7 +577,7 @@ class FeedTest {
     private val now = today.toEpochDay() * 86_400 + 3600
     private var n = 0
     private fun item(kind: Kind, contact: String?, vararg f: Pair<String, Any?>) =
-        Item("L${++n}", n.toLong(), kind, "/b/", contact, jsonObj(*f), 0)
+        Item("L${++n}", "$n", kind, "/b/", contact, jsonObj(*f), 0)
     private fun day(d: CivilDate) = d.toEpochDay() * 86_400
 
     @Test

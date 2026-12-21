@@ -72,8 +72,8 @@ class Crm(
             store.deleteItem(localId)
             // Known to the server: it has to hear about the delete. Never sent:
             // dropping the create above was all there was to do.
-            if (current.serverId != null) {
-                store.enqueue(PendingOp.Delete(store.nextOpId(), localId, current.kind, current.serverId, current.book))
+            if (current.remoteId != null) {
+                store.enqueue(PendingOp.Delete(store.nextOpId(), localId, current.kind, current.remoteId, current.book))
             }
         }
     }

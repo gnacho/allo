@@ -23,6 +23,22 @@ sealed interface JsonValue {
         fun string(key: String): String? = (fields[key] as? Str)?.value
         fun long(key: String): Long? = (fields[key] as? Num)?.toLong()
         fun bool(key: String): Boolean? = (fields[key] as? Bool)?.value
+
+        /**
+         * A value as text, whether it was written as a string or as a number.
+         *
+         * For the name a row has on the server, which the `prm` module writes
+         * as a JSON number and the file fallback as a path. Reading `id` with
+         * [long] and converting would pin the wire format to numbers for ever;
+         * reading it here means a server that starts sending `"id": "42"`
+         * keeps working, and the number is carried as the digits it arrived
+         * as rather than through a parse and a print.
+         */
+        fun text(key: String): String? = when (val v = fields[key]) {
+            is Str -> v.value
+            is Num -> v.raw
+            else -> null
+        }
         fun obj(key: String): Obj? = fields[key] as? Obj
         fun array(key: String): List<JsonValue>? = (fields[key] as? Arr)?.items
     }

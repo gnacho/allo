@@ -21,7 +21,7 @@ class MemoryStore : LocalStore {
     override fun cursor(book: String) = cursors[book] ?: 0
     override fun setCursor(book: String, seq: Long) { cursors[book] = seq }
     override fun item(localId: String) = items[localId]
-    override fun itemByServerId(kind: Kind, serverId: Long) = items.values.firstOrNull { it.kind == kind && it.serverId == serverId }
+    override fun itemByRemoteId(kind: Kind, remoteId: String) = items.values.firstOrNull { it.kind == kind && it.remoteId == remoteId }
     override fun upsertItem(item: Item) { items[item.localId] = item }
     override fun deleteItem(localId: String) { items.remove(localId) }
     override fun pendingOps() = ops.toList()
@@ -65,7 +65,11 @@ class FakePrm : PrmRemote {
     private fun check() { if (offline) throw OfflineException("no network") }
 
     private fun record(kind: Kind, id: Long, op: Op) {
-        log += Change(++seq, kind.wire, op, id, null)
+        // The module's ids are numbers and this fake keeps them as numbers;
+        // the port carries them as text, because the file transport names rows
+        // with paths. Converted here, at the edge, rather than making every
+        // test that talks about "row 101" write it in quotes.
+        log += Change(++seq, kind.wire, op, id.toString(), null)
     }
 
     /** A write made elsewhere (the web app). */
@@ -97,7 +101,7 @@ class FakePrm : PrmRemote {
         // Collapsed to the last entry per row, current row attached, as the server does.
         val last = page.groupBy { it.kind to it.id }.map { it.value.last() }.sortedBy { it.seq }
         val out = last.mapNotNull { c ->
-            val row = rows[c.id]
+            val row = rows[c.id.toLongOrNull()]
             if (c.op == Op.DELETE || row == null) {
                 c.copy(op = Op.DELETE, item = null)
             } else if (row.data.string("book") != book) {
@@ -117,33 +121,33 @@ class FakePrm : PrmRemote {
         return answerWith ?: rows.getValue(id).data
     }
 
-    override suspend fun update(kind: Kind, id: Long, input: JsonValue.Obj): JsonValue.Obj {
+    override suspend fun update(kind: Kind, id: String, input: JsonValue.Obj): JsonValue.Obj {
         check()
         reject?.invoke(kind, input)?.let { throw ServerException(it, "rejected") }
         calls += "update $id"
-        val r = rows[id] ?: throw ServerException(404, "not found")
+        val r = rows[id.toLongOrNull()] ?: throw ServerException(404, "not found")
         // PUT replaces the writable fields, as on the server: what the phone
         // leaves out is cleared. Only id, book and contact are kept.
         r.data = JsonValue.Obj(LinkedHashMap(input.fields).also { f ->
             listOf("id", "book", "contact").forEach { k -> r.data[k]?.let { f[k] = it } }
         })
-        record(kind, id, Op.UPSERT)
+        record(kind, id.toLong(), Op.UPSERT)
         return answerWith ?: r.data
     }
 
-    override suspend fun delete(kind: Kind, id: Long) {
+    override suspend fun delete(kind: Kind, id: String) {
         check()
         calls += "delete $id"
-        if (rows[id] == null) throw ServerException(404, "not found")
-        serverDelete(id)
+        if (rows[id.toLongOrNull()] == null) throw ServerException(404, "not found")
+        serverDelete(id.toLong())
     }
 
-    override suspend fun dismissReminder(id: Long): JsonValue.Obj {
+    override suspend fun dismissReminder(id: String): JsonValue.Obj {
         check()
         calls += "dismiss $id"
-        val r = rows[id] ?: throw ServerException(404, "not found")
+        val r = rows[id.toLongOrNull()] ?: throw ServerException(404, "not found")
         r.data = r.data.with("last_fired_at", 1)
-        record(Kind.REMINDER, id, Op.UPSERT)
+        record(Kind.REMINDER, id.toLong(), Op.UPSERT)
         return answerWith ?: r.data
     }
 }

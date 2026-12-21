@@ -13,7 +13,7 @@ class TabOrderTest {
     private val today = CivilDate(2026, 12, 20)
     private var n = 0
     private fun item(kind: Kind, vararg f: Pair<String, Any?>) =
-        Item("L${++n}", n.toLong(), kind, "/b/", "ada", jsonObj(*f), 0)
+        Item("L${++n}", "$n", kind, "/b/", "ada", jsonObj(*f), 0)
 
     private fun day(d: CivilDate) = d.toEpochDay() * 86_400
 

@@ -14,7 +14,7 @@ class CadenceTest {
 
     private var n = 0
     private fun item(kind: Kind, contact: String, vararg f: Pair<String, Any?>) =
-        Item("L${++n}", n.toLong(), kind, "/b/", contact, jsonObj(*f), 0)
+        Item("L${++n}", "$n", kind, "/b/", contact, jsonObj(*f), 0)
     private fun activity(uid: String, daysAgo: Long) =
         item(Kind.ACTIVITY, uid, "happened_at" to now - daysAgo * 86_400)
 

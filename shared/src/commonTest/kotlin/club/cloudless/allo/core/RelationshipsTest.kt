@@ -144,7 +144,7 @@ class RelationshipsTest {
     }
 
     private fun row(contact: String, data: JsonValue.Obj) =
-        Item("local-1", 901L, Kind.RELATIONSHIP, "/b/", contact, data, 0L)
+        Item("local-1", "901", Kind.RELATIONSHIP, "/b/", contact, data, 0L)
 
     @Test
     fun `a flipped row is the same row read from the other end`() {
@@ -159,7 +159,7 @@ class RelationshipsTest {
         // One server row for the pair, so an edit or a delete from either end
         // has to land on the same one.
         assertEquals(stored.localId, seen.localId)
-        assertEquals(stored.serverId, seen.serverId)
+        assertEquals(stored.remoteId, seen.remoteId)
         // Everything the row carries that is not about direction is untouched.
         assertEquals("on the boat", seen.data.string("note"))
         assertEquals(901L, seen.data.long("id"))

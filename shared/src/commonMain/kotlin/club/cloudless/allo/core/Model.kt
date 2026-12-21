@@ -29,7 +29,7 @@ enum class Kind(val wire: String, val collection: String, val bookScoped: Boolea
 enum class Op { UPSERT, DELETE }
 
 /** One entry of a page of `GET changes`. */
-data class Change(val seq: Long, val kind: String, val op: Op, val id: Long, val item: JsonValue.Obj?)
+data class Change(val seq: Long, val kind: String, val op: Op, val id: String, val item: JsonValue.Obj?)
 
 data class ChangePage(val changes: List<Change>, val next: Long, val more: Boolean) {
     companion object {
@@ -41,7 +41,7 @@ data class ChangePage(val changes: List<Change>, val next: Long, val more: Boole
                     seq = c.long("seq") ?: 0,
                     kind = c.string("kind") ?: throw JsonException("change without kind"),
                     op = if (c.string("op") == "delete") Op.DELETE else Op.UPSERT,
-                    id = c.long("id") ?: throw JsonException("change without id"),
+                    id = c.text("id")?.takeIf { it.isNotEmpty() } ?: throw JsonException("change without id"),
                     item = c.obj("item"),
                 )
             }
@@ -51,13 +51,19 @@ data class ChangePage(val changes: List<Change>, val next: Long, val more: Boole
 }
 
 /**
- * A relationship row as the phone keeps it. [serverId] is null until the
+ * A relationship row as the phone keeps it. [remoteId] is null until the
  * server has accepted it; [localId] is stable from the moment it was created
  * on the phone, so the UI and pending operations can refer to it offline.
  */
 data class Item(
     val localId: String,
-    val serverId: Long?,
+    /**
+     * How the server names this row: the module's numeric id written out, or
+     * the path of the file holding it. Text rather than a number because the
+     * two transports name rows differently and a row has one name - an id and
+     * an href side by side would be two columns that can disagree.
+     */
+    val remoteId: String?,
     val kind: Kind,
     val book: String,
     /** vCard UID, or null for book-scoped kinds. */
@@ -75,8 +81,8 @@ sealed interface PendingOp {
 
     data class Create(override val opId: Long, override val localId: String, override val kind: Kind, val book: String, val contact: String?, val input: JsonValue.Obj) : PendingOp
     data class Update(override val opId: Long, override val localId: String, override val kind: Kind, val input: JsonValue.Obj) : PendingOp
-    /** The row is already gone locally, so the server id travels with the op. */
-    data class Delete(override val opId: Long, override val localId: String, override val kind: Kind, val serverId: Long, val book: String) : PendingOp
+    /** The row is already gone locally, so its name on the server travels with the op. */
+    data class Delete(override val opId: Long, override val localId: String, override val kind: Kind, val remoteId: String, val book: String) : PendingOp
 
     /** Reminders have their own verb on the server: acknowledge and advance. */
     data class Dismiss(override val opId: Long, override val localId: String, override val kind: Kind = Kind.REMINDER) : PendingOp

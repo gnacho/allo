@@ -160,7 +160,7 @@ fun RelationshipForm(
 
                 OutlinedTextField(note, { note = it }, label = { Text(stringResource(Res.string.form_details)) }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
-                if (item?.serverId == null && item != null) {
+                if (item?.remoteId == null && item != null) {
                     Text(stringResource(Res.string.form_not_sent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -100,14 +100,14 @@ class KtorPrmRemote(private val http: Http, private val connection: Connection) 
         return read("create ${kind.collection}", http.send(HttpMethod.Post, u, Json.write(input)).bodyAsText(), Json::parseObject)
     }
 
-    override suspend fun update(kind: Kind, id: Long, input: JsonValue.Obj): JsonValue.Obj =
+    override suspend fun update(kind: Kind, id: String, input: JsonValue.Obj): JsonValue.Obj =
         read("update ${kind.collection}", http.send(HttpMethod.Put, url("${kind.collection}/$id"), Json.write(input)).bodyAsText(), Json::parseObject)
 
-    override suspend fun delete(kind: Kind, id: Long) {
+    override suspend fun delete(kind: Kind, id: String) {
         http.send(HttpMethod.Delete, url("${kind.collection}/$id"))
     }
 
-    override suspend fun dismissReminder(id: Long): JsonValue.Obj =
+    override suspend fun dismissReminder(id: String): JsonValue.Obj =
         read("dismiss reminder", http.send(HttpMethod.Post, url("reminders/$id/dismiss")).bodyAsText(), Json::parseObject)
 
     /**

@@ -34,12 +34,12 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     // --- Items ---------------------------------------------------------------
 
     override fun item(localId: String): Item? = q.itemByLocalId(localId).executeAsOneOrNull()?.toItem()
-    override fun itemByServerId(kind: Kind, serverId: Long): Item? =
-        q.itemByServerId(kind.wire, serverId).executeAsOneOrNull()?.toItem()
+    override fun itemByRemoteId(kind: Kind, remoteId: String): Item? =
+        q.itemByRemoteId(kind.wire, remoteId).executeAsOneOrNull()?.toItem()
 
     override fun upsertItem(item: Item) {
         q.upsertItem(
-            item.localId, item.serverId, item.kind.wire, item.book, item.contact,
+            item.localId, item.remoteId, item.kind.wire, item.book, item.contact,
             Json.write(item.data), item.updatedAt, item.data.long("next_at"),
         )
     }
@@ -48,7 +48,7 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
 
     private fun club.cloudless.allo.db.Item.toItem(): Item? {
         val k = Kind.fromWire(kind) ?: return null
-        return Item(local_id, server_id, k, book, contact, Json.parseObject(data_), updated_at)
+        return Item(local_id, remote_id, k, book, contact, Json.parseObject(data_), updated_at)
     }
 
     // --- Outbox --------------------------------------------------------------
@@ -59,7 +59,7 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         when (op) {
             is PendingOp.Create -> q.insertOp(op.opId, "create", op.localId, op.kind.wire, op.book, op.contact, null, Json.write(op.input))
             is PendingOp.Update -> q.insertOp(op.opId, "update", op.localId, op.kind.wire, null, null, null, Json.write(op.input))
-            is PendingOp.Delete -> q.insertOp(op.opId, "delete", op.localId, op.kind.wire, op.book, null, op.serverId, null)
+            is PendingOp.Delete -> q.insertOp(op.opId, "delete", op.localId, op.kind.wire, op.book, null, op.remoteId, null)
             is PendingOp.Dismiss -> q.insertOp(op.opId, "dismiss", op.localId, op.kind.wire, null, null, null, null)
         }
     }
@@ -83,7 +83,7 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         return when (type) {
             "create" -> PendingOp.Create(op_id, local_id, k, book ?: return null, contact, obj)
             "update" -> PendingOp.Update(op_id, local_id, k, obj)
-            "delete" -> PendingOp.Delete(op_id, local_id, k, server_id ?: return null, book ?: return null)
+            "delete" -> PendingOp.Delete(op_id, local_id, k, remote_id ?: return null, book ?: return null)
             "dismiss" -> PendingOp.Dismiss(op_id, local_id, k)
             else -> null
         }
