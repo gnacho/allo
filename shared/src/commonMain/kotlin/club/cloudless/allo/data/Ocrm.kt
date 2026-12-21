@@ -726,6 +726,53 @@ class Ocrm(
     fun nameAnywhere(uid: String?): String = uid?.let { q.contactNameByUid(it).executeAsOneOrNull() } ?: ""
 
     /**
+     * Somebody and what is known about them, whichever book they are in (#123).
+     *
+     * One function rather than three call sites each deciding again. The call
+     * path asked three separate questions - who has this number, what is on
+     * their sheet, what does their card say - and `nameAnywhere` answered a
+     * fourth one across every book while the other three answered within the
+     * open book, so a call from somebody in the account was unrecognised on a
+     * phone sitting on its own book while the notification would have been
+     * able to print their name.
+     *
+     * Measured before this, two books and one card with a number, open book
+     * `local:default/`: `cardsForCalls = []`, `match(+34600111222) = null`,
+     * `itemsOf(uid-ada) = 0`, and `nameAnywhere(uid-ada) = 'Ada Lovelace'`.
+     *
+     * @param who the card, which is what filing needs: a row goes in the book
+     *   of the person it is about, never the one on screen.
+     */
+    data class Known(val who: ContactRow, val person: Feed.Person, val items: List<Item>)
+
+    fun knownAnywhere(uid: String): Known? {
+        val who = personAnywhere(uid) ?: return null
+        return Known(who, person(who.uid, who.name, who.card), itemsOfAnywhere(uid))
+    }
+
+    /**
+     * A card by UID from any book, preferring the open one when somebody is in
+     * two, so that filing on them stays where the app already is.
+     */
+    fun personAnywhere(uid: String): ContactRow? {
+        val open = _book.value
+        return books().asSequence()
+            .sortedByDescending { it == open }
+            .mapNotNull { b -> q.visibleContacts(b).executeAsList().firstOrNull { it.uid == uid }?.row() }
+            .firstOrNull()
+    }
+
+    /**
+     * Everything filed about somebody, in every book.
+     *
+     * Not [itemsOf], which is a sheet inside a book and right to be: this
+     * answers "what do I know about the person who is ringing", and a phone
+     * that is ringing has no open book.
+     */
+    fun itemsOfAnywhere(uid: String): List<Item> =
+        books().flatMap { b -> q.itemsOfContact(b, uid).executeAsList().mapNotNull { it.toItem() } }
+
+    /**
      * The civil day it is where the phone is, which is what every screen that
      * says "today", "tomorrow" or "3 days" counts from, and the day a new
      * journal entry is filed under.
@@ -757,9 +804,16 @@ class Ocrm(
      * filing something about Ada and then being shown Ada is a reason to be
      * looking at Ada's book. It is remembered, like any other choice (#119),
      * and the picker undoes it in one tap.
+     *
+     * @param openTheirBook false for anything filed without somebody watching.
+     *   A call recorded from a notification happens in a receiver, and moving
+     *   the app to another book because a phone rang would be a change nobody
+     *   asked for, found later with no idea what caused it. The row still goes
+     *   in their book - that part is not a preference - it is only the screen
+     *   that stays where it was. Issue #123.
      */
-    fun addAbout(who: ContactRow, kind: Kind, input: JsonValue.Obj): Item {
-        if (who.book != _book.value) openAndRemember(who.book)
+    fun addAbout(who: ContactRow, kind: Kind, input: JsonValue.Obj, openTheirBook: Boolean = true): Item {
+        if (openTheirBook && who.book != _book.value) openAndRemember(who.book)
         return crm.create(kind, who.book, who.uid, input).also { changed() }
     }
 
@@ -803,7 +857,7 @@ class Ocrm(
      * as long as it takes to get this wrong.
      */
     fun cardsForCalls(): List<Calls.Card> =
-        q.visibleContacts(_book.value).executeAsList().mapNotNull { row ->
+        books().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
             val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
             val numbers = card.all("TEL").map { it.value }.filter { it.isNotBlank() }
             if (numbers.isEmpty()) null else Calls.Card(row.uid, numbers)
