@@ -127,7 +127,13 @@ class CallReceiver : BroadcastReceiver() {
         val uid = Calls.match(number, ocrm.cardsForCalls()) ?: return
         // Their card as well as their rows: a birthday that only ever existed
         // on the card is still a thing due today while the phone is ringing.
-        val brief = Calls.brief(ocrm.itemsOf(uid), ocrm.people().firstOrNull { it.uid == uid }, ocrm.today())
+        //
+        // Asked as one question across every book, because a ringing phone has
+        // no open book. Three separate scoped answers is how a call from
+        // somebody in the account came back with nothing on a phone sitting on
+        // its own book, while this very function could print their name. #123
+        val known = ocrm.knownAnywhere(uid) ?: return
+        val brief = Calls.brief(known.items, known.person, ocrm.today())
         // Nothing to say is a reason to say nothing: a notification reading
         // only the name is noise on top of a screen already showing the name.
         if (brief.empty) return
@@ -234,9 +240,16 @@ class RecordCallReceiver : BroadcastReceiver() {
                         Res.string.call_summary_out
                     },
                 )
-                AndroidPlatform.ocrm(app, BuildConfig.ALLOW_HTTP).add(
-                    Kind.ACTIVITY, uid,
+                val ocrm = AndroidPlatform.ocrm(app, BuildConfig.ALLOW_HTTP)
+                // In their book, wherever that is: a row filed in the open
+                // book about a card in another one is an orphan. Without
+                // opening it, because nobody is watching - a phone ringing is
+                // not a reason to move the app somewhere else. #123
+                val who = ocrm.personAnywhere(uid) ?: return@launch
+                ocrm.addAbout(
+                    who, Kind.ACTIVITY,
                     Calls.record(call, summary, howLong(call.seconds)),
+                    openTheirBook = false,
                 )
             } finally {
                 pending.finish()
