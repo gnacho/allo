@@ -67,7 +67,7 @@ class FileRemoteTest {
     @Test
     fun `the cheap question is Depth 0`() = runTest {
         val r = remote { respond(ROOT_ONLY, HttpStatusCode.MultiStatus, headersOf("Content-Type", "application/xml")) }
-        val refs = r.list("/dav/.allo/book/", children = false)
+        val refs = r.list("/dav/.allo/book/", children = false).refs
         assertEquals("0", seen.single().headers["Depth"])
         assertEquals(1, refs.size)
         assertEquals("\"5f2a\"", refs.single().etag)
@@ -77,7 +77,7 @@ class FileRemoteTest {
     @Test
     fun `a listing says which entries are folders and which are files`() = runTest {
         val r = remote { respond(LISTING, HttpStatusCode.MultiStatus, headersOf("Content-Type", "application/xml")) }
-        val refs = r.list("/dav/.allo/book/", children = true)
+        val refs = r.list("/dav/.allo/book/", children = true).refs
 
         assertEquals(3, refs.size)
         // The collection itself comes first in a Depth 1 answer and is not one
@@ -100,7 +100,7 @@ class FileRemoteTest {
         // 200, and the ones they do not, 404. Reading the second part as
         // values is how an entry ends up looking like a file with no etag.
         val r = remote { respond(SPLIT_PROPSTAT, HttpStatusCode.MultiStatus, headersOf("Content-Type", "application/xml")) }
-        val refs = r.list("/dav/.allo/book/", children = true)
+        val refs = r.list("/dav/.allo/book/", children = true).refs
         assertEquals(1, refs.size)
         assertTrue(refs[0].collection)
         assertEquals("\"ccc\"", refs[0].etag)
@@ -213,6 +213,67 @@ class FileRemoteTest {
         val r = remote { respond("<!DOCTYPE html><html>Log in", HttpStatusCode.OK, headersOf("Content-Type", "text/html")) }
         val e = assertFailsWith<club.cloudless.allo.core.UnreadableException> { r.list("/dav/.allo/book/", children = true) }
         assertTrue("DOCTYPE" in (e.message ?: ""), e.message ?: "")
+    }
+
+    @Test
+    fun `a listing of nothing but refusals is not a listing`() = runTest {
+        // A 207 is a success, and every response inside it is a 403. The parse
+        // works, the status line is fine, and what comes out of filtering the
+        // refusals away is an empty list - the same value as "this collection
+        // is empty". Sync subtracts a listing from what the phone holds, so
+        // that one value meant deleting the book. Issue #93.
+        val r = remote {
+            respond(
+                """<?xml version="1.0"?>
+                <d:multistatus xmlns:d="DAV:">
+                  <d:response>
+                    <d:href>/dav/.allo/book/one/</d:href>
+                    <d:status>HTTP/1.1 403 Forbidden</d:status>
+                  </d:response>
+                  <d:response>
+                    <d:href>/dav/.allo/book/two/</d:href>
+                    <d:status>HTTP/1.1 403 Forbidden</d:status>
+                  </d:response>
+                </d:multistatus>""",
+                HttpStatusCode.MultiStatus,
+                headersOf("Content-Type", "application/xml"),
+            )
+        }
+        val e = assertFailsWith<club.cloudless.allo.core.UnreadableException> {
+            r.list("/dav/.allo/book/", children = true)
+        }
+        assertTrue("none readable" in (e.message ?: ""), e.message ?: "")
+    }
+
+    @Test
+    fun `a listing that refused only part of itself says how much`() = runTest {
+        // One folder readable, one refused. This one is a listing - it just is
+        // not a complete one, and sync needs to be told so it does not read the
+        // gap as a deletion.
+        val r = remote {
+            respond(
+                """<?xml version="1.0"?>
+                <d:multistatus xmlns:d="DAV:">
+                  <d:response>
+                    <d:href>/dav/.allo/book/</d:href>
+                    <d:propstat>
+                      <d:prop><d:getetag>"root"</d:getetag>
+                        <d:resourcetype><d:collection/></d:resourcetype></d:prop>
+                      <d:status>HTTP/1.1 200 OK</d:status>
+                    </d:propstat>
+                  </d:response>
+                  <d:response>
+                    <d:href>/dav/.allo/book/gone/</d:href>
+                    <d:status>HTTP/1.1 403 Forbidden</d:status>
+                  </d:response>
+                </d:multistatus>""",
+                HttpStatusCode.MultiStatus,
+                headersOf("Content-Type", "application/xml"),
+            )
+        }
+        val listing = r.list("/dav/.allo/book/", children = true)
+        assertEquals(1, listing.refs.size)
+        assertEquals(1, listing.refused)
     }
 
     // --- The address book, which had the same bug ----------------------------

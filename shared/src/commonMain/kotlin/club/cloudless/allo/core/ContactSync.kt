@@ -85,13 +85,36 @@ class ContactSync(
         return report
     }
 
+    /**
+     * Whether a refused sync-collection is the token having expired, which is
+     * the only reading of it that leads to a full listing.
+     *
+     * The body carries `valid-sync-token` when that is what happened (RFC 6578
+     * 3.2). [ServerException] keeps the first 300 characters of it, which is
+     * enough: it is an error document whose point is that element, not a page
+     * with it buried at the bottom. A 409 is taken at its word - it is not a
+     * status this server family uses for permissions.
+     */
+    private fun expiredToken(e: ServerException): Boolean =
+        e.status == 409 || (e.status == 403 && e.message?.contains("valid-sync-token") == true)
+
     private suspend fun pull(book: String, start: Report): Report {
         var report = start
         val token = store.syncToken(book)
         val result = try {
             dav.syncCollection(book, token)
         } catch (e: ServerException) {
-            if (token == null || (e.status != 403 && e.status != 409)) throw e
+            // A 403 or 409 here is meant to be "that sync-token is too old,
+            // ask for everything instead" - and asking for everything is the
+            // one mode that deletes by absence, so it is worth being sure
+            // that is what the server said.
+            //
+            // RFC 6578 says it says it with a `valid-sync-token` element in
+            // the body. A 403 without one is about permission: a share pulled,
+            // an ACL changed, an auth gateway in the way. Those used to take
+            // the same branch, and then an address book the phone could no
+            // longer read was an address book to delete. Issue #93.
+            if (token == null || !expiredToken(e)) throw e
             null
         }
         val sync = result ?: dav.syncCollection(book, null)
@@ -113,9 +136,20 @@ class ContactSync(
                 )
             }
             var removed = 0
-            val gone = if (full) {
+            // A full listing says what the server has, so everything else is
+            // deleted - as long as the listing can be believed. It cannot when
+            // part of it was refused, and it should not be when it came back
+            // empty while the phone holds cards: that is what a 207 of
+            // refusals looks like, and also what a proxy's idea of an answer
+            // looks like. An address book that really was emptied looks the
+            // same and is far rarer, so the phone keeps the cards and says
+            // nothing was finished. Issue #93.
+            val believable = sync.refused == 0 && (sync.changed.isNotEmpty() || local.isEmpty())
+            val gone = if (full && believable) {
                 val listed = sync.changed.map { it.href }.toSet()
                 local.values.filter { it.href !in listed && !it.isNew }.map { it.href }
+            } else if (full) {
+                emptyList()
             } else {
                 sync.removed
             }
@@ -125,7 +159,16 @@ class ContactSync(
                 store.removeContact(href)
                 removed++
             }
-            store.setSyncToken(book, sync.token)
+            // The token is only worth keeping when the listing it came with
+            // was worth acting on. Storing it after an answer that could not be
+            // believed would make the next sync incremental from that point and
+            // never look at the whole book again - so the cards kept here would
+            // be kept for ever, out of step and unnoticed.
+            if (full && !believable) {
+                report = report.copy(offline = true)
+            } else {
+                store.setSyncToken(book, sync.token)
+            }
             report = report.copy(received = report.received + cards.size, removed = report.removed + removed)
         }
         return report

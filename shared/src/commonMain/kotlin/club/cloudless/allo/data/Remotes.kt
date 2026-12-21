@@ -7,6 +7,7 @@ import club.cloudless.allo.core.DavRemote
 import club.cloudless.allo.core.DavSync
 import club.cloudless.allo.core.DavXml
 import club.cloudless.allo.core.FileRef
+import club.cloudless.allo.core.Listing
 import club.cloudless.allo.core.FileRemote
 import club.cloudless.allo.core.Json
 import club.cloudless.allo.core.JsonValue
@@ -196,13 +197,20 @@ class KtorFileRemote(private val http: Http) : FileRemote {
     private val propfind = HttpMethod("PROPFIND")
     private val mkcol = HttpMethod("MKCOL")
 
-    override suspend fun list(href: String, children: Boolean): List<FileRef> {
+    override suspend fun list(href: String, children: Boolean): Listing {
         val r = http.send(propfind, http.absolute(href), DavXml.PROPFIND_ETAGS, xml) {
             header("Depth", if (children) "1" else "0")
         }
-        return read("propfind $href", r.bodyAsText(), DavXml::parse).responses
-            .filter { it.status == null || it.status in 200..299 }
-            .map { FileRef(it.href, it.etag, it.collection) }
+        val all = read("propfind $href", r.bodyAsText(), DavXml::parse).responses
+        val (ok, refused) = all.partition { it.status == null || it.status in 200..299 }
+        // Every response refused is not a listing at all, it is a rejection
+        // wearing a 207. Saying so is the difference between "this collection
+        // is empty" and "this collection would not tell me", and only the
+        // first of those is grounds for deleting anything.
+        if (ok.isEmpty() && refused.isNotEmpty()) {
+            throw UnreadableException("propfind $href: ${refused.size} responses, none readable")
+        }
+        return Listing(ok.map { FileRef(it.href, it.etag, it.collection) }, refused.size)
     }
 
     override suspend fun read(href: String): String? = try {
