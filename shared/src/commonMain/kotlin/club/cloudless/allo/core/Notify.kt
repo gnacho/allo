@@ -12,8 +12,16 @@ package club.cloudless.allo.core
  * a phone at nine in the morning.
  */
 object Notify {
+    /** The id given to a birthday that lives on a card and in no row. Stable
+     *  across runs, because the worker uses it to remember what it has already
+     *  announced today, and prefixed so it can never collide with a row's own
+     *  id. Nothing looks a row up by it: a `date` kind already means no "done"
+     *  and no "later", which is exactly the treatment a card birthday needs. */
+    fun cardBirthdayId(uid: String) = "bday:$uid"
+
     /** One thing to announce, already resolved to plain values. */
     data class Due(
+        /** The row's id, or [cardBirthdayId] when it is a birthday off a card. */
         val localId: String,
         val kind: Kind,
         /** vCard UID of the person it belongs to, when it belongs to one. */
@@ -34,8 +42,21 @@ object Notify {
      * birthday is not news, and announcing it would also mean announcing every
      * birthday of the year to a phone that was switched off for a week.
      */
-    fun due(items: List<Item>, today: CivilDate): List<Due> {
+    fun due(items: List<Item>, people: List<Feed.Person>, today: CivilDate): List<Due> {
         val out = mutableListOf<Due>()
+        // Birthdays written on cards, which is where every birthday the app did
+        // not invent itself lives: imported from the phone, synced from the
+        // server, written by any other CardDAV client. [Feed.birthdays] drops
+        // the ones that also exist as a row, so nobody is announced twice.
+        for (b in Feed.birthdays(items, people, today)) {
+            if (b.date != today) continue
+            out += Due(
+                cardBirthdayId(b.person.uid), Kind.DATE, b.person.uid,
+                // No label: the title falls back to the person's name, which
+                // is the whole of what a card birthday has to say.
+                label = "", days = 0, dateKind = "birthday",
+            )
+        }
         for (i in items) when (i.kind) {
             Kind.REMINDER -> {
                 val next = Feed.nextAt(i) ?: continue

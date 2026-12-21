@@ -28,7 +28,7 @@ class NotifyTest {
             item(Kind.NOTE, "a", "body" to "not a thing that happens on a day"),
         )
 
-        val due = Notify.due(items, today)
+        val due = Notify.due(items, emptyList(), today)
 
         // Overdue first, then today's, and nothing from the future.
         assertEquals(listOf("Pay the rent", "Water the plants", "Send the photos"), due.map { it.label })
@@ -43,14 +43,14 @@ class NotifyTest {
             item(Kind.DATE, "c", "label" to "Tomorrow", "kind" to "birthday", "month" to 12, "day" to 21),
         )
 
-        val due = Notify.due(items, today)
+        val due = Notify.due(items, emptyList(), today)
 
         assertEquals(listOf("Ada"), due.map { it.label })
         assertEquals("birthday", due.single().dateKind)
         // Yesterday's is not announced late: a birthday is not an overdue
         // task, and a phone switched off for a week must not come back with
         // every date of the year.
-        assertTrue(Notify.due(items, today.plusDays(1)).none { it.label == "Ada" })
+        assertTrue(Notify.due(items, emptyList(), today.plusDays(1)).none { it.label == "Ada" })
     }
 
     @Test
@@ -70,10 +70,10 @@ class NotifyTest {
         val leapling = listOf(item(Kind.DATE, "a", "label" to "Leapling", "kind" to "birthday", "year" to 2000, "month" to 2, "day" to 29))
 
         // 2027 has no 29 February, so the server's own rule puts it on the 28th.
-        assertEquals(listOf("Leapling"), Notify.due(leapling, CivilDate(2027, 2, 28)).map { it.label })
-        assertTrue(Notify.due(leapling, CivilDate(2027, 3, 1)).isEmpty())
+        assertEquals(listOf("Leapling"), Notify.due(leapling, emptyList(), CivilDate(2027, 2, 28)).map { it.label })
+        assertTrue(Notify.due(leapling, emptyList(), CivilDate(2027, 3, 1)).isEmpty())
         // And in a leap year it stays on its own day.
-        assertTrue(Notify.due(leapling, CivilDate(2028, 2, 28)).isEmpty())
-        assertEquals(listOf("Leapling"), Notify.due(leapling, CivilDate(2028, 2, 29)).map { it.label })
+        assertTrue(Notify.due(leapling, emptyList(), CivilDate(2028, 2, 28)).isEmpty())
+        assertEquals(listOf("Leapling"), Notify.due(leapling, emptyList(), CivilDate(2028, 2, 29)).map { it.label })
     }
 }

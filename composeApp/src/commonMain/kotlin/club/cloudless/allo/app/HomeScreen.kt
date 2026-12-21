@@ -148,6 +148,11 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                     countdown(a.days),
                 )
                 is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: stringResource(Res.string.kind_task), stringResource(Res.string.home_task_due, countdown(a.days)))
+                // A birthday written on somebody's card and in no row. Said
+                // the way a date row with no label of its own is said, because
+                // that is what it is: the name goes in the line below, from
+                // the uid, like every other row here.
+                is Feed.Attention.Birthday -> Triple(a.person.uid, dateKindLabel("birthday"), countdown(a.days))
                 // A person whose cadence is set but who has nothing
                 // logged is not "0 days ago": the app does not know when
                 // they were last spoken to, and saying a number it made up

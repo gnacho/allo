@@ -77,7 +77,7 @@ fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifie
     val data = load(ocrm, book, initial = null) {
         val contacts = ocrm.contactList()
         val items = Feed.UPCOMING_KINDS.flatMap { ocrm.itemsOfKind(it) }
-        Triple(Feed.reminders(items, ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
+        Triple(Feed.reminders(items, ocrm.people(), ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
     } ?: return
     val (groups, names, hrefs) = data
     val today = ocrm.today()
@@ -87,26 +87,44 @@ fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifie
         if (groups.isEmpty()) item { EmptyState(stringResource(Res.string.upcoming_empty), stringResource(Res.string.upcoming_empty_hint)) }
         for ((bucket, list) in groups) {
             item { SectionTitle(bucketLabel(bucket)) }
-            items(list, key = { it.item.localId }) { r ->
-                val name = names[r.item.contact].orEmpty()
-                val isDate = r.item.kind == Kind.DATE
-                // What the row is: how often a reminder repeats, or what sort
-                // of date an anniversary is. A date says "Birthday" rather
-                // than "every year", which is true of all of them and so says
-                // nothing.
-                val what = if (isDate) dateKindLabel(r.item.data.string("kind"))
-                else frequencyLabel(r.item.data.string("frequency"), r.item.data.long("recur_every"))
+            items(list, key = { Feed.key(it) }) { r ->
+                // Who it is about, what it is called, and what sort of thing
+                // it is - worked out per shape, because a birthday on a card
+                // has no row to read a label or a frequency off. Its title is
+                // the person, which is the whole of what the card says.
+                val uid = when (r) {
+                    is Feed.Attention.Reminder -> r.item.contact
+                    is Feed.Attention.Birthday -> r.person.uid
+                }
+                val name = names[uid].orEmpty()
+                val isDate = r is Feed.Attention.Birthday || (r as? Feed.Attention.Reminder)?.item?.kind == Kind.DATE
+                // A date says "Birthday" rather than "every year", which is
+                // true of all of them and so says nothing.
+                val what = when (r) {
+                    is Feed.Attention.Birthday -> dateKindLabel("birthday")
+                    is Feed.Attention.Reminder ->
+                        if (isDate) dateKindLabel(r.item.data.string("kind"))
+                        else frequencyLabel(r.item.data.string("frequency"), r.item.data.long("recur_every"))
+                }
+                val title = when (r) {
+                    is Feed.Attention.Birthday -> name.ifBlank { what }
+                    is Feed.Attention.Reminder -> r.item.data.string("label").orEmpty()
+                }
+                // The name is already the title of a card birthday, so saying
+                // it twice on two lines would only take up the room.
+                val who = if (r is Feed.Attention.Birthday) "" else name
                 ListItem(
-                    headlineContent = { Text(r.item.data.string("label").orEmpty()) },
-                    supportingContent = { Text(listOf(name, "${shortDate(r.date, today)} · ${countdown(r.days)}", what).filter { it.isNotEmpty() }.joinToString(" · ")) },
-                    leadingContent = { Avatar(name.ifEmpty { "?" }, r.item.contact ?: "?") },
+                    headlineContent = { Text(title) },
+                    supportingContent = { Text(listOf(who, "${shortDate(r.date, today)} · ${countdown(r.days)}", what).filter { it.isNotEmpty() }.joinToString(" · ")) },
+                    leadingContent = { Avatar(name.ifEmpty { "?" }, uid ?: "?") },
                     // A date has nothing to mark done: it is not something
                     // somebody asked to be reminded of, and dismissing it
-                    // would have to mean hiding a birthday.
-                    trailingContent = if (isDate) null else {
+                    // would have to mean hiding a birthday. A card birthday
+                    // has no row to dismiss even if it did.
+                    trailingContent = if (r !is Feed.Attention.Reminder || isDate) null else {
                         { TextButton(onClick = { ocrm.dismiss(r.item.localId); notify(doneLabel) }) { Text(doneLabel) } }
                     },
-                    modifier = Modifier.clickable { hrefs[r.item.contact]?.let { nav.go(Screen.Contact(it)) } },
+                    modifier = Modifier.clickable { hrefs[uid]?.let { nav.go(Screen.Contact(it)) } },
                 )
             }
         }
