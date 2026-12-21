@@ -226,6 +226,29 @@ class FakeDav : DavRemote {
     /** How many sync-collection requests arrived, and with which token. */
     val listings = mutableListOf<String?>()
 
+    /**
+     * The collection itself is not there: the book was deleted on the server,
+     * or the pairing code named one that never existed. Everything inside it
+     * answers 404, which is the same status a card that is merely gone
+     * answers - and telling those two apart is the whole of #96.
+     */
+    var collectionGone = false
+
+    /** Every write that arrived, as `"put a.vcf"` / `"delete a.vcf"`. */
+    val writes = mutableListOf<String>()
+
+    /**
+     * Hrefs whose DELETE answers 404 while the card is still there and still
+     * listed. Not a shape anybody designed - a proxy answering for a path it
+     * does not have, a server with its own ideas - but it is the third reading
+     * of a 404, and the one where forgetting the tombstone loses the deletion
+     * without anything being missing at all.
+     */
+    var denyDelete = emptySet<String>()
+
+    /** The same for writes: a 404 to a `PUT` for a card the server still has. */
+    var denyPut = emptySet<String>()
+
     private fun touch(href: String) { history += (++version) to href }
     private fun newEtag() = "\"e${++etagSeq}\""
 
@@ -241,6 +264,7 @@ class FakeDav : DavRemote {
     override suspend fun syncCollection(book: String, token: String?): DavSync {
         if (offline) throw OfflineException("no network")
         listings += token
+        if (collectionGone) throw ServerException(404, "no such collection")
         refuseWith?.let { throw ServerException(it, "<d:error><d:need-privileges/></d:error>") }
         val from = token?.removePrefix("t")?.toInt()
         if (from != null && from < forgetTokensBefore) {
@@ -264,11 +288,18 @@ class FakeDav : DavRemote {
 
     override suspend fun multiget(book: String, hrefs: List<String>): List<DavCard> {
         if (offline) throw OfflineException("no network")
+        // A REPORT is addressed to the collection, so a missing one answers 404
+        // rather than listing nothing. Measured in `Http.send`: every status
+        // over 400 becomes a ServerException, multiget included.
+        if (collectionGone) throw ServerException(404, "no such collection")
         return hrefs.mapNotNull { h -> cards[h]?.let { DavCard(h, it.etag, it.vcard) } }
     }
 
     override suspend fun put(href: String, vcard: String, ifMatch: String?, create: Boolean): String? {
         if (offline) throw OfflineException("no network")
+        writes += "put " + href.substringAfterLast('/')
+        if (collectionGone) throw ServerException(404, "no such collection")
+        if (href in denyPut) throw ServerException(404, "not here, says the server")
         val existing = cards[href]
         if (create && existing != null) throw ServerException(412, "exists")
         if (!create && existing == null) throw ServerException(404, "gone")
@@ -278,6 +309,9 @@ class FakeDav : DavRemote {
 
     override suspend fun delete(href: String, ifMatch: String?) {
         if (offline) throw OfflineException("no network")
+        writes += "delete " + href.substringAfterLast('/')
+        if (collectionGone) throw ServerException(404, "no such collection")
+        if (href in denyDelete) throw ServerException(404, "not here, says the server")
         val existing = cards[href] ?: throw ServerException(404, "gone")
         if (ifMatch != null && existing.etag != ifMatch) throw ServerException(412, "changed")
         serverDelete(href)

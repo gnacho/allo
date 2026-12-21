@@ -27,6 +27,13 @@ class ContactSync(
         val removed: Int = 0,
         val conflicts: Int = 0,
         val offline: Boolean = false,
+        /**
+         * The address book itself is not on the server - deleted there, or
+         * named by a pairing code that was never right. Not an error to throw:
+         * nothing on the phone is wrong, there is simply nowhere to put it, and
+         * saying which thing is missing is more use than `server 404`.
+         */
+        val missingBook: Boolean = false,
     )
 
     suspend fun sync(book: String): Report {
@@ -37,7 +44,18 @@ class ContactSync(
         } catch (e: OfflineException) {
             report = report.copy(offline = true)
         } catch (e: ServerException) {
-            if (e.status >= 500) report = report.copy(offline = true) else throw e
+            when {
+                e.status >= 500 -> report = report.copy(offline = true)
+                // The one place a collection-level 404 is read, and every 404
+                // that gets this far is one. The requests addressed to a card
+                // - the PUTs and DELETEs - have their 404s read inside [push],
+                // which lets none of them through; everything else, here and
+                // in `push`, is a sync-collection or a multiget addressed to
+                // the collection itself, and a 404 to one of those means the
+                // address book is not there.
+                e.status == 404 -> report = report.copy(missingBook = true)
+                else -> throw e
+            }
         }
         return report
     }
@@ -53,9 +71,18 @@ class ContactSync(
                 try {
                     dav.delete(c.href, c.etag)
                 } catch (e: ServerException) {
-                    if (e.status != 404 && e.status != 412) throw e
-                    // 404: already gone. 412: changed elsewhere; drop the local
-                    // tombstone and let the pull bring the newer card back.
+                    when {
+                        // Changed elsewhere: drop the local tombstone and let
+                        // the pull bring the newer card back.
+                        e.status == 412 -> {}
+                        // "Already gone" is only one of the things a 404 can
+                        // be, so it is worth asking which - the tombstone is
+                        // the only record that somebody deleted this. A card
+                        // the server still has is left as a tombstone and
+                        // asked about again next time, rather than forgotten.
+                        e.status == 404 -> if (!gone(book, c.href)) continue
+                        else -> throw e
+                    }
                 }
                 store.removeContact(c.href)
                 report = report.copy(sent = report.sent + 1)
@@ -77,13 +104,49 @@ class ContactSync(
                             report = report.copy(conflicts = report.conflicts + 1)
                         }
                     }
-                    404 -> store.upsertContact(c.copy(isNew = true, etag = null))
+                    // Deleted on the server since the phone last saw it:
+                    // writing it again as new is the answer to that, and it
+                    // was the only answer this branch had. With the book
+                    // missing instead, it put the card straight back into the
+                    // state that produced the 404, so every dirty card spent a
+                    // request every sync, for ever, with `sent` never moving
+                    // (#96).
+                    //
+                    // A card the server still has, refused anyway, is left
+                    // queued: writing it as new would be refused too, for
+                    // existing, and a write that might yet work is worth
+                    // repeating - unlike one that cannot.
+                    404 -> if (gone(book, c.href)) store.upsertContact(c.copy(isNew = true, etag = null))
                     else -> throw e
                 }
             }
         }
         return report
     }
+
+    /**
+     * Whether the card a write got a 404 for really is not on the server.
+     *
+     * One extra request, and only on a 404, which the 412 branch above already
+     * spends for the same reason: the status alone cannot tell a card that is
+     * gone from a book that is gone, and those call for opposite answers.
+     *
+     * The third answer is the one not returned here. A multiget is addressed
+     * to the collection, so a 404 to *it* is the book being absent - and it is
+     * left to fly, because [sync] already has the one place that reads a
+     * collection-level 404 and says so. Catching it to return a third state
+     * was the same conclusion reached twice, with two early returns and an
+     * enum to carry it.
+     *
+     * Asked by both branches rather than reasoned about. A create-`PUT` names
+     * no version, so in theory a 404 to one can only be the collection - but
+     * that is an argument about what servers ought to do, and one request
+     * turns it into something the server has actually said. It also answers on
+     * the first card instead of the second, which is the difference between a
+     * sync wasting one write and a sync wasting one per dirty card.
+     */
+    private suspend fun gone(book: String, href: String): Boolean =
+        dav.multiget(book, listOf(href)).isEmpty()
 
     /**
      * Whether a refused sync-collection is the token having expired, which is
