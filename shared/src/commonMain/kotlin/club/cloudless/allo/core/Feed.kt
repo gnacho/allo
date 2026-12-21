@@ -20,8 +20,15 @@ object Feed {
      * birthday": edit the card anywhere - this app, the web app, any other
      * CardDAV client - and every screen follows. A second copy in a row would
      * have to be reconciled with the card, and nothing was ever going to.
+     *
+     * The constructor is `internal` so that no screen can assemble its own
+     * people. One did, out of names and cadences, and got a list with every
+     * birthday quietly missing - which looks exactly like a book that has
+     * none, and is why the first fix for #98 passed every test and still
+     * showed nothing. Screens ask `Ocrm` for them.
      */
-    data class Person(
+    @ConsistentCopyVisibility
+    data class Person internal constructor(
         val uid: String,
         val name: String,
         val cadence: Cadence? = null,

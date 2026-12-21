@@ -509,7 +509,19 @@ class Ocrm(
      *  The pickers that use this do not care about the cadence, but a person
      *  built without it reads as "never chase me", and a caller that fed these
      *  to [Feed.attention] would get a list that is always empty. */
-    fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name, Cadence.of(it.card), it.card.birthday) }
+    fun people(): List<Feed.Person> = contactList().map { person(it.uid, it.name, it.card) }
+
+    /**
+     * The one way a card becomes a [Feed.Person].
+     *
+     * Built in one place because the two things it reads off the card - the
+     * rhythm and the birthday - are both invisible when they are missing. A
+     * screen that assembled its own people got no birthdays and looked exactly
+     * like a screen with no birthdays to show, which is how #98 survived the
+     * first attempt at fixing it.
+     */
+    private fun person(uid: String, name: String, card: VCard) =
+        Feed.Person(uid, name, Cadence.of(card), card.birthday)
 
     /**
      * Every relationship already recorded between [uid] and somebody else,
@@ -560,7 +572,7 @@ class Ocrm(
         store.contacts(b).filter { !it.deleted }.mapNotNull { c ->
             val card = runCatching { VCard.parse(c.vcard) }.getOrNull() ?: return@mapNotNull null
             val uid = card.uid ?: return@mapNotNull null
-            Feed.Person(uid, card.formattedName, Cadence.of(card), card.birthday)
+            person(uid, card.formattedName, card)
         }
     }
 
