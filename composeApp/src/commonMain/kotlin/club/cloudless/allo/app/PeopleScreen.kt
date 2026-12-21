@@ -1,6 +1,7 @@
 package club.cloudless.allo.app
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,19 +11,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,10 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.LocalBook
 import club.cloudless.allo.data.Ocrm
 import club.cloudless.allo.data.SqlStore
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (String) -> Unit, modifier: Modifier) {
     var query by remember { mutableStateOf("") }
@@ -45,18 +54,47 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
     val connection by ocrm.connection.collectAsState()
     val version by ocrm.version.collectAsState()
     val books = remember(version, book) { ocrm.visibleBooks() }
+    // Who is selected, by href, which is what a deletion needs and what stays
+    // right when the list redraws underneath (#118).
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    var confirmMany by remember { mutableStateOf(false) }
+    val selecting = picked.isNotEmpty()
+    // A selection does not outlive the book it was made in: the list is one
+    // address book's, and hrefs from the old one would be deleted from under
+    // somebody who thought they had left.
+    LaunchedEffect(book) { picked = emptySet() }
+    // Back closes the selection instead of leaving the screen. Cleared on the
+    // way out so back works normally everywhere else, including on this screen
+    // once the mode is off.
+    DisposableEffect(selecting) {
+        val close: () -> Boolean = { picked = emptySet(); true }
+        if (selecting) nav.closeFirst = close
+        onDispose { if (nav.closeFirst === close) nav.closeFirst = null }
+    }
 
     Box(modifier.fillMaxSize()) {
         Column {
-            if (books.size > 1) BookPicker(books, book, ocrm::selectBook)
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                placeholder = { Text(stringResource(Res.string.people_search_placeholder)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-            )
+            if (selecting) {
+                SelectionBar(
+                    count = picked.size,
+                    onClear = { picked = emptySet() },
+                    onAll = { picked = rows.map { it.href }.toSet() },
+                ) {
+                    IconButton(onClick = { confirmMany = true }) {
+                        Icon(Icons.Filled.Delete, stringResource(Res.string.action_delete), tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            } else {
+                if (books.size > 1) BookPicker(books, book, ocrm::selectBook)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    placeholder = { Text(stringResource(Res.string.people_search_placeholder)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                )
+            }
             if (rows.isEmpty()) {
                 EmptyState(
                     if (query.isBlank()) stringResource(Res.string.people_empty) else stringResource(Res.string.people_no_match, query),
@@ -94,22 +132,71 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                                 val sub = listOfNotNull(c.card.organization, c.card.phones.firstOrNull() ?: c.card.emails.firstOrNull()).joinToString(" · ")
                                 if (sub.isNotEmpty()) Text(sub)
                             },
-                            leadingContent = { Avatar(c.name, c.uid) },
+                            leadingContent = {
+                                // The avatar becomes the tick, rather than the
+                                // tick appearing next to it: two marks for one
+                                // person reads as two things to understand.
+                                if (selecting) Checkbox(checked = c.href in picked, onCheckedChange = null)
+                                else Avatar(c.name, c.uid)
+                            },
                             trailingContent = {
                                 when {
                                     c.conflict -> Icon(Icons.Filled.Warning, stringResource(Res.string.contact_conflict_icon), tint = MaterialTheme.colorScheme.tertiary)
                                     c.favorite -> Icon(Icons.Filled.Star, stringResource(Res.string.contact_favorite_icon), tint = MaterialTheme.colorScheme.primary)
                                 }
                             },
-                            modifier = Modifier.clickable { nav.go(Screen.Contact(c.href)) },
+                            modifier = Modifier.combinedClickable(
+                                // A long press starts the mode and a tap works
+                                // it, which is how every list on the phone
+                                // behaves; while it is off, a tap still opens
+                                // somebody, because that is what the list is
+                                // for.
+                                onLongClick = { picked = picked + c.href },
+                                onClick = {
+                                    if (selecting) picked = if (c.href in picked) picked - c.href else picked + c.href
+                                    else nav.go(Screen.Contact(c.href))
+                                },
+                            ),
                         )
                     }
                 }
             }
         }
-        FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            Icon(Icons.Filled.Add, stringResource(Res.string.action_add_contact))
+        // Not while selecting: the action on offer then is what to do with the
+        // people already picked, and "add somebody" is the wrong button to have
+        // under a thumb that is deleting.
+        if (!selecting) {
+            FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                Icon(Icons.Filled.Add, stringResource(Res.string.action_add_contact))
+            }
         }
+    }
+
+    if (confirmMany) {
+        val n = picked.size
+        val deletedMsg = pluralStringResource(Res.plurals.people_deleted_many, n, n)
+        AlertDialog(
+            onDismissRequest = { confirmMany = false },
+            title = { Text(pluralStringResource(Res.plurals.people_delete_many, n, n)) },
+            // Which book, by name, and what that means there: deleting from an
+            // account is deleting in every other client of that address book,
+            // and deleting from the phone's own book is not.
+            text = {
+                Text(
+                    if (LocalBook.isLocal(book)) stringResource(Res.string.people_delete_many_hint_local)
+                    else stringResource(Res.string.people_delete_many_hint_account, bookName(book)),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    ocrm.deleteContacts(picked)
+                    picked = emptySet()
+                    confirmMany = false
+                    notify(deletedMsg)
+                }) { Text(stringResource(Res.string.action_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmMany = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
     }
 
     if (adding) {

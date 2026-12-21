@@ -191,6 +191,21 @@
     <string name="contact_favorite_icon">Favorito</string>
     <string name="action_add_contact">Nuevo contacto</string>
     <string name="people_new_contact">Nuevo contacto</string>
+    <string name="people_select_all">Seleccionar todo</string>
+    <string name="people_delete_many_hint_local">Se va también todo lo que tengas guardado en sus fichas. Solo están en este teléfono, así que no sale nada de aquí.</string>
+    <string name="people_delete_many_hint_account">Se va también todo lo que tengas guardado en sus fichas. Se borran de %1$s en la próxima sincronización, o sea de todo lo demás que lea esa libreta.</string>
+    <plurals name="people_selected">
+        <item quantity="one">1 seleccionado</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
+    <plurals name="people_delete_many">
+        <item quantity="one">¿Eliminar este contacto?</item>
+        <item quantity="other">¿Eliminar %1$d contactos?</item>
+    </plurals>
+    <plurals name="people_deleted_many">
+        <item quantity="one">Contacto eliminado</item>
+        <item quantity="other">%1$d contactos eliminados</item>
+    </plurals>
     <string name="people_full_name">Nombre y apellidos</string>
     <string name="action_create">Crear</string>
     <string name="contact_created">Contacto creado</string>
