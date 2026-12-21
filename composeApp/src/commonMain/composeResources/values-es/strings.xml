@@ -146,8 +146,8 @@
     <string name="local_move_note">Ahora no se sube nada: queda en cola y lo envía la siguiente sincronización, así que esto funciona sin conexión.</string>
     <string name="local_move_done">Movido. Lo enviará la siguiente sincronización.</string>
     <plurals name="local_move_skipped">
-        <item quantity="one">%1$d contacto se queda en el móvil: la cuenta ya tiene a alguien con el mismo id. Únelos a mano.</item>
-        <item quantity="other">%1$d contactos se quedan en el móvil: la cuenta ya tiene a alguien con el mismo id. Únelos a mano.</item>
+        <item quantity="one">%1$d contacto se queda en este móvil, y con él todo lo que tenías escrito sobre esa persona: la cuenta ya tiene a alguien con el mismo id. Abre los dos y quédate con el que quieras.</item>
+        <item quantity="other">%1$d contactos se quedan en este móvil, y con ellos todo lo que tenías escrito sobre esas personas: la cuenta ya tiene a alguien con el mismo id. Abre los dos y quédate con los que quieras.</item>
     </plurals>
 
     <!-- Inicio (HomeScreen.kt) -->

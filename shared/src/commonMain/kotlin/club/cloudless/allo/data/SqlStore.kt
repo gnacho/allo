@@ -194,13 +194,18 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         val contacts = q.localContactCount(from).executeAsOne()
         val items = q.localItemCount(from).executeAsOne()
         q.moveLocalContacts(into, from)
+        // Order matters: the rows read "whose person is still here", and the
+        // people still here are the ones the UPDATE above refused to move.
         q.moveLocalItems(into, from)
         q.moveLocalOps(into, from)
         // Whatever a uid collision left behind, counted after the fact rather
-        // than predicted: the UPDATE decides, not a query run before it.
+        // than predicted: the UPDATE decides, not a query run before it. The
+        // same for the rows, which is why they are counted and not assumed -
+        // a card that stays keeps everything written about it (#132).
         val skipped = q.localContactCount(from).executeAsOne()
+        val stayed = q.localItemCount(from).executeAsOne()
         if (skipped == 0L) q.dropLocalBookState(from)
-        Adoption(contacts - skipped, items, skipped)
+        Adoption(contacts - skipped, items - stayed, skipped)
     }
 
     private fun Boolean.toLong() = if (this) 1L else 0L
