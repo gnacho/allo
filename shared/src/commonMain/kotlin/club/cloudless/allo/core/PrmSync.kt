@@ -17,11 +17,10 @@ package club.cloudless.allo.core
  *   dropped, and the report counts it so the UI can say so.
  *
  * Failures: a network failure ([OfflineException]) or a 5xx stops the run with
- * everything still queued. A 4xx other than 404 means the server will never
- * accept the op; it is dropped and reported, and for edits the book is read
- * again from the start so the phone shows the server's truth. An answer that
- * is not the row that was written stops the run the same way a 5xx does, with
- * the op still queued: see [written].
+ * everything still queued. What happens to an op the server refuses is
+ * [Outbox]'s, because it is the same answer whichever transport asked. An
+ * answer that is not the row that was written stops the run the same way a 5xx
+ * does, with the op still queued: see [written].
  */
 class PrmSync(
     private val remote: PrmRemote,
@@ -29,6 +28,18 @@ class PrmSync(
     private val newLocalId: () -> String,
     private val now: () -> Long,
 ) {
+    private val outbox = Outbox(store) { book -> store.setCursor(book, 0) }
+
+    /**
+     * Every request to the module names a row, so a 404 from it is that row
+     * being gone - there is nothing else it could be about.
+     */
+    private suspend fun sending(op: PendingOp, item: Item?) = try {
+        send(op, item)
+    } catch (e: ServerException) {
+        if (e.status == 404) throw Outbox.Gone() else throw e
+    }
+
     data class Report(
         val sent: Int = 0,
         val received: Int = 0,
@@ -44,46 +55,12 @@ class PrmSync(
     suspend fun sync(book: String): Report {
         var report = Report()
         try {
-            report = push(book, report)
+            report = outbox.push(book, report) { op, item -> sending(op, item) }
             report = pull(book, report)
         } catch (e: OfflineException) {
             report = report.copy(offline = true)
         } catch (e: ServerException) {
             if (e.status >= 500) report = report.copy(offline = true) else throw e
-        }
-        return report
-    }
-
-    private suspend fun push(book: String, start: Report): Report {
-        var report = start
-        // A snapshot: ops queued while this runs wait for the next run.
-        for (op in store.pendingOps()) {
-            val item = store.item(op.localId)
-            if (op !is PendingOp.Delete && item?.book != book) continue
-            if (op is PendingOp.Delete && op.book != book) continue
-            try {
-                send(op, item)
-                report = report.copy(sent = report.sent + 1)
-            } catch (e: ServerException) {
-                if (e.status >= 500) throw e
-                if (e.status == 404) {
-                    // Gone on the server. For a delete that is the goal; for an
-                    // edit the row is gone too, and the next pull confirms it.
-                    store.transaction {
-                        store.removeOp(op.opId)
-                        if (op !is PendingOp.Delete) store.deleteItem(op.localId)
-                    }
-                    continue
-                }
-                store.transaction {
-                    store.removeOp(op.opId)
-                    when (op) {
-                        is PendingOp.Create -> store.deleteItem(op.localId)
-                        else -> store.setCursor(book, 0)
-                    }
-                }
-                report = report.copy(rejected = report.rejected + Rejected(op, e.status, e.message ?: ""))
-            }
         }
         return report
     }
@@ -143,7 +120,7 @@ class PrmSync(
                 store.transaction {
                     // Only the server's answer to the last queued edit should
                     // land; a later edit queued meanwhile keeps the local row.
-                    if (store.pendingOps().none { it.localId == op.localId && it.opId != op.opId }) {
+                    if (outbox.isLatest(op)) {
                         store.upsertItem(item.copy(data = row, updatedAt = now()))
                     }
                     store.removeOp(op.opId)
@@ -153,7 +130,7 @@ class PrmSync(
                 val id = item?.remoteId ?: return store.removeOp(op.opId)
                 val row = written("dismiss reminder", remote.dismissReminder(id), id)
                 store.transaction {
-                    if (store.pendingOps().none { it.localId == op.localId && it.opId != op.opId }) {
+                    if (outbox.isLatest(op)) {
                         store.upsertItem(item.copy(data = row, updatedAt = now()))
                     }
                     store.removeOp(op.opId)

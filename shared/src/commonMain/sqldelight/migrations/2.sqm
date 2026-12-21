@@ -1,0 +1,20 @@
+-- Version 3: what the file transport needs to remember.
+--
+-- Two additions, both only used when the CRM data lives in files rather than
+-- in the ocapps module (#61). A phone talking to the module writes neither and
+-- reads neither, which is why this is an addition rather than a change.
+
+-- The version the server had when a row was last read or written. Added
+-- rather than built into the rebuild of version 2 because it answers a
+-- different question: version 2 was about what a row is called, this is about
+-- which copy of it the phone has seen.
+ALTER TABLE item ADD COLUMN etag TEXT;
+
+-- What was last seen in each directory, so a sync can ask which ones moved
+-- instead of listing everything. Empty `path` is the book's own root.
+CREATE TABLE file_dir (
+    book TEXT NOT NULL,
+    path TEXT NOT NULL,
+    etag TEXT,
+    PRIMARY KEY (book, path)
+);

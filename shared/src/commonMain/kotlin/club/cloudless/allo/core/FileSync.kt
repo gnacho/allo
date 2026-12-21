@@ -1,0 +1,301 @@
+package club.cloudless.allo.core
+
+/**
+ * Synchronises the relationship rows of one address book with plain files on
+ * the server, for servers that do not have the ocapps `prm` module.
+ *
+ * The same job as [PrmSync] against a different kind of server, and the parts
+ * that are about the app rather than about the transport are shared with it:
+ * sending the queue is [Outbox], where a row should be written is
+ * [FileLayout], and the report is [PrmSync.Report] so the screens do not need
+ * to know which transport ran.
+ *
+ * ### Reading, without a change feed
+ *
+ * There is no cursor to ask for. Measured against a real server (#61):
+ * `REPORT sync-collection` answers 400 on a files collection and
+ * `supported-report-set` is not published at all, so RFC 6578 is out. What
+ * does work is that **a directory's etag changes when a file anywhere below it
+ * is written** - verified, including through a level of nesting. So:
+ *
+ * 1. Ask for the root's etag alone. Unchanged means nothing under it changed:
+ *    stop. This is every sync of every ordinary day, and it costs one request
+ *    of about 350 bytes.
+ * 2. Changed: list the root's children and compare their etags, which says
+ *    which contacts were touched.
+ * 3. Descend only into those, and read only the files whose own etag moved.
+ *
+ * A full listing of a flat collection measured 308 bytes per entry, so the
+ * alternative - list everything, every time - would be around 600 KB a sync
+ * for a couple of thousand rows. That is the whole argument for one directory
+ * per contact.
+ *
+ * ### What this does not do
+ *
+ * Nothing here versions a write. A PUT replaces what is there, which is
+ * exactly what the module's PUT does; two phones editing the same row between
+ * syncs means the later one wins, with or without files. Being cleverer here
+ * than the module would mean the same app behaving differently depending on
+ * what the server has installed, which is worse than the shortcoming.
+ *
+ * One difference is unavoidable, and it falls on the safe side. An edit sent
+ * to the module for a row somebody else deleted meets a 404, and the module
+ * transport then drops the local row and reports the edit as lost. A PUT to a
+ * path nobody is using does not fail - it writes the file. So here that edit
+ * brings the row back instead of losing it. The alternative would be sending
+ * the edit with `If-Match`, which turns every ordinary race between two phones
+ * into a refusal and throws away what somebody typed. Resurrecting a row is
+ * recoverable by deleting it again; the other way round is not recoverable at
+ * all.
+ */
+class FileSync(
+    private val remote: FileRemote,
+    private val store: LocalStore,
+    /** The app's own folder on the server, with a trailing slash. */
+    private val base: String,
+    private val now: () -> Long,
+) {
+    private val outbox = Outbox(store) { book ->
+        // Both halves, and the second one is the one that matters. Forgetting
+        // the directories only makes the next pass *look*; the rows' own etags
+        // are what it compares against, and a refused edit never changed
+        // those - so the pass would list everything, find every etag matching,
+        // read nothing, and leave the phone showing an edit that the server
+        // has refused for good. Measured as a failing test before it was a
+        // line of code.
+        store.forgetBookDirs(book)
+        for (row in store.items(book)) store.upsertItem(row.copy(etag = null))
+    }
+
+    suspend fun sync(book: String): PrmSync.Report {
+        var report = PrmSync.Report()
+        try {
+            report = outbox.push(book, report) { op, item -> send(book, op, item) }
+            report = pull(book, report)
+        } catch (e: OfflineException) {
+            report = report.copy(offline = true)
+        } catch (e: PathMissingException) {
+            // Reported as an unfinished run, which is what the screens need to
+            // know: there is still something waiting to go up. The field is
+            // called `offline` and this is not quite that, but the one thing
+            // it must not be is a row quietly disappearing.
+            report = report.copy(offline = true)
+        } catch (e: ServerException) {
+            if (e.status >= 500) report = report.copy(offline = true) else throw e
+        }
+        return report
+    }
+
+    private fun root(book: String) = base + FileLayout.bookDir(book) + "/"
+
+    // --- Sending -------------------------------------------------------------
+
+    private suspend fun send(book: String, op: PendingOp, item: Item?) {
+        when (op) {
+            is PendingOp.Create -> {
+                val row = item ?: return store.removeOp(op.opId)
+                val etag = put(book, row)
+                store.transaction {
+                    val current = store.item(op.localId)
+                    if (current != null) {
+                        store.upsertItem(current.copy(remoteId = FileLayout.path(current), etag = etag, updatedAt = now()))
+                    }
+                    store.removeOp(op.opId)
+                }
+            }
+            // An update and a dismiss are the same request here. A dismiss on
+            // the module is its own verb because the server works out the next
+            // occurrence; the phone already did that itself before queueing
+            // this (`Crm.dismissReminder`, against rules pinned to the
+            // server's by 1200 generated cases), so what is left to send is
+            // the row as it now stands.
+            is PendingOp.Update, is PendingOp.Dismiss -> {
+                val row = item ?: return store.removeOp(op.opId)
+                if (row.remoteId == null) return store.removeOp(op.opId)
+                val etag = put(book, row)
+                store.transaction {
+                    if (outbox.isLatest(op)) {
+                        store.item(op.localId)?.let { store.upsertItem(it.copy(etag = etag, updatedAt = now())) }
+                    }
+                    store.removeOp(op.opId)
+                }
+            }
+            is PendingOp.Delete -> {
+                try {
+                    remote.remove(root(book) + op.remoteId, null)
+                } catch (e: ServerException) {
+                    // Not there: which is what was asked for. Said here rather
+                    // than in [Outbox], because on this transport a 404 is
+                    // about a path and only the caller knows what the path
+                    // was for.
+                    if (e.status != 404) throw e
+                }
+                store.removeOp(op.opId)
+            }
+        }
+    }
+
+    /**
+     * Writes one row, making its directory first.
+     *
+     * The directory is made every time rather than remembered: MKCOL on
+     * something that is already there answers 405, the implementation treats
+     * that as done, and one extra request on a write is not worth a second
+     * piece of state that can be wrong.
+     */
+    private suspend fun put(book: String, row: Item): String? {
+        val dir = root(book) + FileLayout.dir(row.kind, row.contact)
+        try {
+            remote.makeCollection(dir)
+            return remote.write(root(book) + FileLayout.path(row), Json.write(body(row)), null, create = false)
+        } catch (e: ServerException) {
+            // The path is not there and could not be made. Not a refusal of
+            // the row, which has not been read by anybody: see
+            // [PathMissingException] for why that distinction is the whole
+            // reason this catch exists.
+            if (e.status == 404 || e.status == 409) throw PathMissingException("$dir: ${e.message}")
+            throw e
+        }
+    }
+
+    /**
+     * The row as it goes in the file.
+     *
+     * Its own JSON plus who it belongs to, so the file says what it is without
+     * its path having to be read. The path is a convenience for whoever opens
+     * the folder; this is what the app reads back.
+     *
+     * No `id`: the file is the id. A row carrying one would be carrying the
+     * module's name for it, which on this server means nothing.
+     */
+    private fun body(row: Item): JsonValue.Obj {
+        var out = row.data.with("book", row.book)
+        out = if (row.contact.isNullOrEmpty()) JsonValue.Obj(out.fields - "contact") else out.with("contact", row.contact)
+        return JsonValue.Obj(out.fields - "id")
+    }
+
+    // --- Reading -------------------------------------------------------------
+
+    private suspend fun pull(book: String, start: PrmSync.Report): PrmSync.Report {
+        var report = start
+        val root = root(book)
+
+        // Nothing has ever been written for this book: no folder, nothing to
+        // read. Not an error - it is what a first sync of an empty book looks
+        // like, and the first write will make the folder.
+        val rootRefs = try {
+            remote.list(root, children = false)
+        } catch (e: ServerException) {
+            if (e.status == 404) return report else throw e
+        }
+        val rootEtag = rootRefs.firstOrNull()?.etag
+        if (rootEtag != null && rootEtag == store.dirEtag(book, "")) return report
+
+        val listing = remote.list(root, children = true)
+        // Depth 1 includes the collection itself; it is not one of its own
+        // children and descending into it would read the whole book.
+        val dirs = listing.filter { it.collection && !same(it.href, root) }
+        val mine = store.items(book).groupBy { FileLayout.dir(it.kind, it.contact) }
+
+        for (dir in dirs) {
+            val name = FileLayout.canonical(dir.href.trimEnd('/').substringAfterLast('/'))
+            if (dir.etag != null && dir.etag == store.dirEtag(book, name)) continue
+            report = descend(book, root, name, dir.etag, mine[name].orEmpty(), report)
+        }
+
+        // A directory the phone has rows under that the server no longer lists.
+        // Deleting a contact's whole folder is a legitimate way to clear their
+        // history, and the rows have to go with it.
+        val listed = dirs.map { FileLayout.canonical(it.href.trimEnd('/').substringAfterLast('/')) }.toSet()
+        for ((name, rows) in mine) {
+            if (name in listed) continue
+            report = forget(book, name, rows, report)
+        }
+
+        // Last, and only once everything below it went in: a crash halfway
+        // leaves the root looking changed and the next sync descends again,
+        // which is the cheap mistake. The expensive one is the other way.
+        store.setDirEtag(book, "", rootEtag)
+        return report
+    }
+
+    private suspend fun descend(
+        book: String,
+        root: String,
+        name: String,
+        etag: String?,
+        rows: List<Item>,
+        start: PrmSync.Report,
+    ): PrmSync.Report {
+        var report = start
+        val present = remote.list(root + name + "/", children = true)
+        val plan = FileLayout.plan(present, rows)
+
+        for (file in plan.fetch) {
+            val ref = FileLayout.parse(file) ?: continue
+            // A queued edit of this row is the newer truth and is going out on
+            // the next push; reading the server's older version over it would
+            // undo something somebody typed.
+            if (store.pendingOps().any { it.localId == ref.localId }) continue
+            val href = root + name + "/" + file
+            val body = remote.read(href) ?: continue
+            val data = runCatching { Json.parseObject(body) }.getOrNull() ?: continue
+            val fileEtag = present.firstOrNull { same(it.href, href) }?.etag
+            store.transaction {
+                store.upsertItem(
+                    Item(
+                        localId = ref.localId,
+                        // The row's name on the server is its path under the
+                        // book's root, which is what `FileLayout.path` builds
+                        // for a row going the other way.
+                        remoteId = "$name/$file",
+                        kind = ref.kind,
+                        book = data.string("book")?.takeIf { it.isNotEmpty() } ?: book,
+                        contact = data.string("contact")?.takeIf { it.isNotEmpty() },
+                        data = data,
+                        updatedAt = now(),
+                        etag = fileEtag,
+                    ),
+                )
+            }
+            report = report.copy(received = report.received + 1)
+        }
+
+        report = drop(plan.remove, report)
+        store.setDirEtag(book, name, etag)
+        return report
+    }
+
+    /** A whole directory gone from the server. */
+    private fun forget(book: String, name: String, rows: List<Item>, start: PrmSync.Report): PrmSync.Report {
+        val report = drop(rows.map { it.localId }, start)
+        store.forgetDir(book, name)
+        return report
+    }
+
+    /**
+     * Rows the server no longer has.
+     *
+     * A delete up there wins over anything queued down here, as it does with
+     * the module: the queued ops go with the row and the report counts it, so
+     * the screen can say an edit was lost rather than losing it silently.
+     */
+    private fun drop(localIds: List<String>, start: PrmSync.Report): PrmSync.Report {
+        var report = start
+        store.transaction {
+            for (id in localIds) {
+                val queued = store.pendingOps().filter { it.localId == id }
+                if (queued.any { it !is PendingOp.Delete }) {
+                    report = report.copy(lostToServerDelete = report.lostToServerDelete + 1)
+                }
+                queued.forEach { store.removeOp(it.opId) }
+                store.deleteItem(id)
+                report = report.copy(received = report.received + 1)
+            }
+        }
+        return report
+    }
+
+    /** Two hrefs for the same thing, which may differ by a trailing slash. */
+    private fun same(a: String, b: String) = a.trimEnd('/') == b.trimEnd('/')
+}

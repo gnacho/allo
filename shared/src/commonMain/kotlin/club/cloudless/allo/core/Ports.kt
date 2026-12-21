@@ -16,15 +16,72 @@ interface PrmRemote {
     suspend fun dismissReminder(id: String): JsonValue.Obj
 }
 
+/**
+ * Plain WebDAV, for the file fallback: no CardDAV, no sync-collection, nothing
+ * the server has to have installed. Hrefs are paths on the server and the
+ * implementation adds the origin, as in [DavRemote].
+ *
+ * Measured against a real ownCloud-family server before this existed (#61):
+ * `REPORT sync-collection` on a files collection answers 400, and
+ * `supported-report-set` is not there at all - so the only thing to work with
+ * is PROPFIND and etags. Etags do propagate upwards, which is what makes the
+ * descent in [FileSync] possible.
+ */
+interface FileRemote {
+    /**
+     * PROPFIND for etags. [children] is Depth 1, which includes the collection
+     * itself as the first entry; without it, Depth 0 - the cheap question
+     * "has anything under here changed at all".
+     *
+     * A collection that is not there answers 404, which is a [ServerException]
+     * and not an error: it means nothing has ever been written for this book.
+     */
+    suspend fun list(href: String, children: Boolean): List<FileRef>
+
+    /** GET. The body, or null when the file is no longer there. */
+    suspend fun read(href: String): String?
+
+    /**
+     * PUT. With [ifMatch] the write only happens if the server still has that
+     * version; with [create] only if there is nothing there yet. Either
+     * refusal is [ServerException] 412. Returns the new etag when the server
+     * sends one - some do not, and then the next sync reads the file back.
+     */
+    suspend fun write(href: String, body: String, ifMatch: String?, create: Boolean): String?
+
+    suspend fun remove(href: String, ifMatch: String?)
+
+    /** MKCOL, including any parents. Doing nothing when it is already there. */
+    suspend fun makeCollection(href: String)
+}
+
+/** One entry of a PROPFIND. */
+data class FileRef(val href: String, val etag: String?, val collection: Boolean)
+
 /** Local storage of the relationship rows and of what is still to be sent. */
 interface LocalStore {
     fun cursor(book: String): Long
     fun setCursor(book: String, seq: Long)
 
+    /**
+     * The etag last seen for one directory of files, or null when the phone
+     * has never looked in it. An empty [path] is the book's own root.
+     */
+    fun dirEtag(book: String, path: String): String?
+    fun setDirEtag(book: String, path: String, etag: String?)
+    fun forgetDir(book: String, path: String)
+
+    /** Forget every directory of one book, so the next sync reads it whole. */
+    fun forgetBookDirs(book: String)
+
     fun item(localId: String): Item?
     fun itemByRemoteId(kind: Kind, remoteId: String): Item?
     fun upsertItem(item: Item)
     fun deleteItem(localId: String)
+
+    /** Every row of one book, for working out which of them the server no
+     *  longer has. */
+    fun items(book: String): List<Item>
 
     /** Pending operations, oldest first. */
     fun pendingOps(): List<PendingOp>

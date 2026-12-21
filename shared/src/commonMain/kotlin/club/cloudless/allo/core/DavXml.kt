@@ -9,12 +9,32 @@ package club.cloudless.allo.core
  * whatever prefix a server picks for `DAV:` or the CardDAV namespace works.
  */
 object DavXml {
-    data class Response(val href: String, val status: Int?, val etag: String?, val addressData: String?)
+    data class Response(
+        val href: String,
+        val status: Int?,
+        val etag: String?,
+        val addressData: String?,
+        /** `<d:resourcetype><d:collection/>`: a directory rather than a file. */
+        val collection: Boolean = false,
+    )
     data class Multistatus(val responses: List<Response>, val syncToken: String?)
 
     fun syncCollectionBody(token: String?): String =
         """<?xml version="1.0" encoding="utf-8"?>
 <d:sync-collection xmlns:d="DAV:"><d:sync-token>${token?.let(::escape) ?: ""}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"""
+
+    /**
+     * PROPFIND for the file transport: what each entry is, and which version
+     * of it the server has.
+     *
+     * Named properties rather than `<d:allprop/>`, which on a real server
+     * answers with everything it knows about every entry - quota, permissions,
+     * share state, preview URLs. Measured at 308 bytes an entry this way, and
+     * a listing is the request this design makes most often.
+     */
+    const val PROPFIND_ETAGS: String =
+        """<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>"""
 
     fun multigetBody(hrefs: List<String>): String =
         """<?xml version="1.0" encoding="utf-8"?>
@@ -32,6 +52,8 @@ object DavXml {
         var data: String? = null
         var propEtag: String? = null
         var propData: String? = null
+        var collection = false
+        var propCollection = false
         var inResponse = false
         var multistatus = false
         val path = ArrayDeque<String>()
@@ -46,6 +68,10 @@ object DavXml {
                     if (ev.name == "response") {
                         inResponse = true
                         href = null; status = null; propStatus = null; etag = null; data = null
+                        collection = false
+                    }
+                    if (ev.name == "collection" && path.elementAtOrNull(path.size - 2) == "resourcetype") {
+                        propCollection = true
                     }
                     if (ev.selfClosing) {
                         path.removeLast()
@@ -69,11 +95,12 @@ object DavXml {
                             if (propStatus == null || propStatus in 200..299) {
                                 etag = propEtag ?: etag
                                 data = propData ?: data
+                                collection = collection || propCollection
                             }
-                            propStatus = null; propEtag = null; propData = null
+                            propStatus = null; propEtag = null; propData = null; propCollection = false
                         }
                         "response" -> {
-                            href?.let { responses += Response(it, status, etag, data) }
+                            href?.let { responses += Response(it, status, etag, data, collection) }
                             inResponse = false
                         }
                         "sync-token" -> if (!inResponse) token = value.trim().ifEmpty { null }

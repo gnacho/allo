@@ -37,7 +37,10 @@ CREATE TABLE item (
     data TEXT NOT NULL,
     updated_at INTEGER NOT NULL,
     -- Copied out of `data` for the home and reminders screens.
-    next_at INTEGER
+    next_at INTEGER,
+    -- The version the server had when this row was last read or written, for
+    -- the file transport. Null with the module, which versions nothing.
+    etag TEXT
 );
 CREATE UNIQUE INDEX item_remote ON item(kind, remote_id);
 CREATE INDEX item_contact ON item(book, contact, kind);
@@ -53,6 +56,24 @@ CREATE TABLE pending_op (
     contact TEXT,
     remote_id TEXT,
     input TEXT
+);
+
+-- What the file transport last saw in each directory it syncs, so a sync can
+-- start by asking which ones moved instead of listing everything.
+--
+-- One row per directory, which with one directory per contact means one row
+-- per contact that has anything stored against it. `path` is empty for the
+-- book's own root: an unchanged root means nothing anywhere below it changed,
+-- which is the common case and costs one small request.
+--
+-- Local, and deliberately not a file on the server. The server already keeps
+-- this information, in the etags, and maintains it itself; a copy up there
+-- would be state written by clients that two phones can disagree about.
+CREATE TABLE file_dir (
+    book TEXT NOT NULL,
+    path TEXT NOT NULL,
+    etag TEXT,
+    PRIMARY KEY (book, path)
 );
 
 CREATE TABLE book_state (
@@ -163,11 +184,28 @@ SELECT * FROM item WHERE book = ? AND kind = 'reminder' ORDER BY next_at IS NULL
 
 -- Every column of the row is given, so a replace loses nothing (see upsertContact).
 upsertItem:
-INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at, etag)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteItem:
 DELETE FROM item WHERE local_id = ?;
+
+-- Directory etags -----------------------------------------------------------
+
+dirEtag:
+SELECT etag FROM file_dir WHERE book = ? AND path = ?;
+
+dirEtags:
+SELECT path, etag FROM file_dir WHERE book = ?;
+
+setDirEtag:
+INSERT OR REPLACE INTO file_dir(book, path, etag) VALUES (?, ?, ?);
+
+forgetDir:
+DELETE FROM file_dir WHERE book = ? AND path = ?;
+
+forgetBookDirs:
+DELETE FROM file_dir WHERE book = ?;
 
 -- Outbox --------------------------------------------------------------------
 
