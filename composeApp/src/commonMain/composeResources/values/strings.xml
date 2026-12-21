@@ -191,6 +191,21 @@
     <string name="contact_favorite_icon">Favorite</string>
     <string name="action_add_contact">New contact</string>
     <string name="people_new_contact">New contact</string>
+    <string name="people_select_all">Select all</string>
+    <string name="people_delete_many_hint_local">Everything stored against them goes too. They are only on this phone, so nothing leaves it.</string>
+    <string name="people_delete_many_hint_account">Everything stored against them goes too. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</string>
+    <plurals name="people_selected">
+        <item quantity="one">1 selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="people_delete_many">
+        <item quantity="one">Delete this contact?</item>
+        <item quantity="other">Delete %1$d contacts?</item>
+    </plurals>
+    <plurals name="people_deleted_many">
+        <item quantity="one">Contact deleted</item>
+        <item quantity="other">%1$d contacts deleted</item>
+    </plurals>
     <string name="people_full_name">Full name</string>
     <string name="action_create">Create</string>
     <string name="contact_created">Contact created</string>

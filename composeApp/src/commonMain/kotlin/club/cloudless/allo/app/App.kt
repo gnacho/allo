@@ -71,8 +71,23 @@ class Navigator {
     val current: Screen get() = stack.last()
     fun go(s: Screen) { stack.add(s) }
     fun tab(s: Screen) { stack.clear(); stack.add(s) }
+    /**
+     * What back should close before it leaves, when a screen is in a mode
+     * rather than on a page.
+     *
+     * A selection is the first of these (#118): on Android back is how people
+     * leave a mode, and a back that navigated away instead would throw away
+     * both the selection and the place in the list. Set from the screen while
+     * the mode is on and cleared when it ends, so an ordinary screen is
+     * unaffected.
+     */
+    var closeFirst: (() -> Boolean)? = null
+
     /** False when there is nothing to go back to (the platform then closes). */
-    fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
+    fun back(): Boolean {
+        if (closeFirst?.invoke() == true) return true
+        return if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
+    }
 
     /** Puts back a stack that outlived the object, from [ScreenState]. An
      *  empty one is ignored: there would be no `current` to draw. */

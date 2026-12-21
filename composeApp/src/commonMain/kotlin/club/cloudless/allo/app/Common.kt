@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -484,6 +486,36 @@ fun bookName(book: String): String =
  * Shown only when the choice exists, because a picker with one option is a
  * control that teaches nothing and still has to be ignored.
  */
+/**
+ * The top of a list that is in selection mode: how many are picked, the way
+ * out, select-all, and whatever applies to them (#118).
+ *
+ * Written as a selection rather than as a delete bar on purpose: adding
+ * several people to a group, or exporting a subset, is the same mode with a
+ * different button, and the mode should not have to be rewritten to get one.
+ *
+ * It replaces the search field rather than sitting above it, so the count is
+ * where the title was and the screen does not grow a second header.
+ */
+@Composable
+fun SelectionBar(count: Int, onClear: () -> Unit, onAll: () -> Unit, actions: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClear) {
+            Icon(Icons.Filled.Close, stringResource(Res.string.action_cancel))
+        }
+        Text(
+            pluralStringResource(Res.plurals.people_selected, count, count),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onAll) { Text(stringResource(Res.string.people_select_all)) }
+        actions()
+    }
+}
+
 @Composable
 fun BookPicker(books: List<String>, current: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }

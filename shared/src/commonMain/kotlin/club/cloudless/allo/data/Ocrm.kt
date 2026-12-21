@@ -1026,12 +1026,45 @@ class Ocrm(
      * this needs no confirmation of its own beyond the one already asked.
      */
     fun deleteContact(href: String) {
-        q.contactByHref(href).executeAsOneOrNull()?.let { row ->
-            q.itemsOfContact(row.book, row.uid).executeAsList().mapNotNull { it.toItem() }
-                .forEach { crm.delete(it.localId) }
-        }
-        contacts.delete(href)
+        deleteOne(href)
         changed()
+    }
+
+    /** One person and their rows, without the redraw, so that deleting several
+     *  is the same work done more than once rather than a second way of doing
+     *  it: the tombstones and the pending operations are the ones the sync
+     *  already knows how to send, and the mirror reads [allVCards] and so needs
+     *  no telling either. */
+    private fun deleteOne(href: String): Boolean {
+        // Tombstones do not count: a card deleted here and not yet deleted on
+        // the server is still in the table, and deleting it again would both
+        // claim work that was already done and report a number nobody can see
+        // on the screen.
+        val row = q.contactByHref(href).executeAsOneOrNull()?.takeIf { it.deleted == 0L } ?: return false
+        q.itemsOfContact(row.book, row.uid).executeAsList().mapNotNull { it.toItem() }
+            .forEach { crm.delete(it.localId) }
+        contacts.delete(href)
+        return true
+    }
+
+    /**
+     * Deletes several people and everything stored against them (#118).
+     *
+     * One transaction and one redraw, because deleting twenty people is one
+     * action from where somebody is standing - and because a list that redraws
+     * between each deletion is a list whose rows move under the finger that is
+     * still on it.
+     *
+     * Returns how many were deleted, which can be fewer than were asked for: a
+     * card can have gone in a sync between the selection and the confirmation,
+     * and that is not an error worth stopping for.
+     */
+    fun deleteContacts(hrefs: Collection<String>): Int {
+        if (hrefs.isEmpty()) return 0
+        var done = 0
+        store.transaction { for (href in hrefs) if (deleteOne(href)) done++ }
+        changed()
+        return done
     }
     fun keepMine(href: String) { contacts.keepMine(href); changed() }
     fun keepServer(href: String) { contacts.keepServer(href); changed() }
