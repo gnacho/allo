@@ -102,7 +102,11 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     var confirmDelete by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
 
-    LaunchedEffect(href) { ocrm.viewed(href) }
+    // Their book, not the one that happened to be open (#127). The sheet is
+    // reached from screens that span books now, and everything on it except the
+    // card itself is read from the open book: without this it opened with the
+    // right name and none of the rows.
+    LaunchedEffect(href) { ocrm.showBookOf(href); ocrm.viewed(href) }
     val c = contact ?: return
     // Every tab, on every server. Until #61 a server without the `prm` module
     // left a contact with nothing but their phone number: no history, no

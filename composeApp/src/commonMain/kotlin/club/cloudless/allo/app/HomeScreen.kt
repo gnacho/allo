@@ -58,15 +58,22 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     val sync by ocrm.sync.collectAsState()
     val book by ocrm.book.collectAsState()
     val data = load(ocrm, book, initial = null) {
-        val contacts = ocrm.contactList()
-        val items = ocrm.allItems()
+        // Across books (#127). This screen answers "what do I have to do", and
+        // so does the daily notification, which has always read every book:
+        // with one book's rows, the phone announced a task due yesterday and
+        // then opened onto a screen saying there was nothing to do.
+        val contacts = ocrm.contactListEverywhere()
+        val items = ocrm.allItemsEverywhere()
         // Theirs to build, not this screen's: a person carries the rhythm and
         // the birthday off their card, and a screen that assembled its own got
         // neither while looking exactly like a book with neither in it.
-        val people = ocrm.people()
+        val people = ocrm.peopleEverywhere()
         val today = ocrm.today()
         HomeData(
-            people = contacts.size,
+            // The one count that stays one book's, because it is a door into
+            // that book: tapping it opens the contacts tab, which is one
+            // address book with a picker on it.
+            people = ocrm.contactList().size,
             // Birthdays off cards as well as rows: a header reading "nothing
             // in thirty days" above a list showing a birthday in three is
             // worse than either of them being wrong on its own.
@@ -75,11 +82,11 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             tasks = items.count { it.kind == Kind.TASK && it.data.long("completed_at") == null },
             attention = Feed.attention(items, people, today, ocrm.nowSeconds()),
             timeline = Feed.timeline(items).map { (y, e) -> y to e.take(20) }.take(3),
-            favorites = ocrm.favorites(),
-            recents = ocrm.recents(),
+            favorites = ocrm.favoritesEverywhere(),
+            recents = ocrm.recentsEverywhere(),
             hrefByUid = contacts.associate { it.uid to it.href },
             names = contacts.associate { it.uid to it.name },
-            orphans = ocrm.orphans(),
+            orphans = ocrm.orphansEverywhere(),
         )
     }
     if (data == null) return
