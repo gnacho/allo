@@ -190,6 +190,13 @@ class ContactSync(
             mine == null || (!mine.dirty && !mine.deleted && (ref.etag == null || ref.etag != mine.etag))
         }
         val cards = if (wanted.isEmpty()) emptyList() else wanted.chunked(50).flatMap { dav.multiget(book, it.map(DavRef::href)) }
+        // A multiget answers per href, so a card can be listed and still not
+        // come back from it: a 403 or 404 for that one response, a card the
+        // server fails to read, a proxy cutting a large multistatus short.
+        // Asked for by href rather than counted, because a server is free to
+        // answer with something nobody asked about. Issue #114.
+        val handedOver = cards.mapTo(mutableSetOf()) { it.href }
+        val short = wanted.any { it.href !in handedOver }
 
         store.transaction {
             for (card in cards) {
@@ -227,9 +234,21 @@ class ContactSync(
             // believed would make the next sync incremental from that point and
             // never look at the whole book again - so the cards kept here would
             // be kept for ever, out of step and unnoticed.
+            //
+            // A multiget that came back short is the same debt one level down:
+            // the listing was acted on, but not all of it, and a token saying
+            // otherwise means the card that did not arrive is never asked for
+            // again. So the token is not kept and the next run lists the book
+            // afresh. A card genuinely deleted between the listing and the
+            // multiget stops being listed, so this settles rather than loops.
+            //
+            // What it deliberately does not do is call the run offline. That
+            // breaks out of the book in `syncNow` before the notes and tasks
+            // are synced at all, and trading one card for every row is the
+            // trade #103 was about.
             if (full && !believable) {
                 report = report.copy(offline = true)
-            } else {
+            } else if (!short) {
                 store.setSyncToken(book, sync.token)
             }
             report = report.copy(received = report.received + cards.size, removed = report.removed + removed)
