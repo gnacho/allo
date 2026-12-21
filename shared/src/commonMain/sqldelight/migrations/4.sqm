@@ -1,0 +1,24 @@
+-- v4 -> v5: which book somebody was last looking at.
+--
+-- Until now the open book was worked out at startup from the connection, so a
+-- choice - or the one #111 makes on somebody's behalf, keeping them on their
+-- own book after pairing - lasted exactly as long as the process. Measured on
+-- a device: "This phone · Marta Offline" right after pairing, and
+-- "/carddav/u/work/" with Marta nowhere on screen after a force-stop.
+--
+-- It goes here rather than into a preference for the reason `hasBook` gives
+-- about the neighbouring decision: this row already survives everything it has
+-- to survive, and the question "which books does this phone have, and what is
+-- true of each" is answered in one place.
+--
+-- A counter rather than a timestamp. All that is ever asked of it is "which
+-- was last", and a clock answers that wrongly twice: two books opened inside
+-- the same second tie, and the tie-break is then alphabetical, which picked
+-- the wrong book in a test; and a clock that moves - a timezone change, NTP
+-- correcting a phone that booted with a bad RTC - can make an older choice
+-- look newer. Counting has neither problem and needs no clock at all.
+--
+-- NULL means "never explicitly chosen", which is what every existing install
+-- is: they get the old rule, so nobody's app opens somewhere new because they
+-- updated it.
+ALTER TABLE book_state ADD COLUMN opened_seq INTEGER;

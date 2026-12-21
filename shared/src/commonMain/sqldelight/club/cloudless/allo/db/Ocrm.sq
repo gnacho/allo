@@ -93,7 +93,15 @@ CREATE TABLE book_state (
     -- The collection the file transport writes under, as discovered once:
     -- which of the several WebDAV roots a server answers on is not something
     -- to work out again on every sync.
-    file_base TEXT
+    file_base TEXT,
+    -- Where this book came in the order books were opened, so the app reopens
+    -- where somebody left it. A counter and not a time, because the only
+    -- question asked of it is "which was last", and a clock gets that wrong
+    -- when two choices land in the same second or when the clock itself moves.
+    -- NULL means never explicitly chosen, which is what every install from
+    -- before this column is, and what a book brought in by a pairing code is
+    -- until somebody looks at it.
+    opened_seq INTEGER
 );
 
 -- Contacts ------------------------------------------------------------------
@@ -277,6 +285,21 @@ UPDATE book_state SET last_sync_at = ? WHERE book = ?;
 
 setTransport:
 UPDATE book_state SET transport = ?, file_base = ? WHERE book = ?;
+
+-- One past the highest, so the order is the order they were opened in and
+-- nothing depends on the clock. Computed in SQL so that reading the counter
+-- and writing it cannot be split by anything in between.
+markOpened:
+UPDATE book_state
+SET opened_seq = (SELECT COALESCE(MAX(opened_seq), 0) + 1 FROM book_state)
+WHERE book = ?;
+
+-- The book to reopen: the one opened most recently, of those that still
+-- exist. A book whose row was removed - the account was disconnected, the
+-- pairing code changed - is not here to be chosen, so this cannot reopen the
+-- app onto a book that is not there any more.
+lastOpenedBook:
+SELECT book FROM book_state WHERE opened_seq IS NOT NULL ORDER BY opened_seq DESC LIMIT 1;
 
 -- Disconnecting wipes the copy of what the account holds, and only that. Rows
 -- in a local book were never the server's to begin with: they were written on
