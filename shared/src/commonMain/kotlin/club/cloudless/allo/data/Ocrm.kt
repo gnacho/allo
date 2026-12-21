@@ -11,6 +11,8 @@ import club.cloudless.allo.core.ContactSync
 import club.cloudless.allo.core.Contacts
 import club.cloudless.allo.core.Crm
 import club.cloudless.allo.core.Export
+import club.cloudless.allo.core.FileBase
+import club.cloudless.allo.core.FileSync
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Import
 import club.cloudless.allo.core.Item
@@ -28,6 +30,8 @@ import club.cloudless.allo.core.PrmSync
 import club.cloudless.allo.core.Relationships
 import club.cloudless.allo.core.ServerException
 import club.cloudless.allo.core.StoredContact
+import club.cloudless.allo.core.Transport
+import club.cloudless.allo.core.Transports
 import club.cloudless.allo.core.UnreadableException
 import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.VCard
@@ -60,7 +64,19 @@ data class SyncState(
     val lastSyncAt: Long? = null,
     val pending: Long = 0,
     val offline: Boolean = false,
-    val crmAvailable: Boolean? = null,
+    /**
+     * How the account's rows are stored on the server, once a sync has worked
+     * it out. Null while nothing has been synced, or in a local book.
+     *
+     * This used to be `crmAvailable: Boolean?`, and three screens read it to
+     * decide whether to show anything at all: without the module there were no
+     * tabs on a contact, no reminders, no pets and no journal. A server that
+     * does not have an optional module is not a reason to take somebody's
+     * notebook away from them, and since #61 it is not even a reason to stop
+     * syncing. It is now shown, in one place, as what it is: where the rows
+     * are kept.
+     */
+    val transport: Transport? = null,
     val conflicts: Int = 0,
     val rejected: Int = 0,
     val error: String? = null,
@@ -218,12 +234,13 @@ class Ocrm(
         _sync.update { it.copy(running = true, error = null) }
         val http = Http(client, c)
         val prm = KtorPrmRemote(http, c)
+        val files = KtorFileRemote(http)
         val contactSync = ContactSync(KtorDavRemote(http), store)
         val prmSync = PrmSync(prm, store, ::newId, ::now)
         var offline = false
         var conflicts = 0
         var rejected = 0
-        var crm: Boolean? = _sync.value.crmAvailable
+        var transport: Transport? = null
         var error: String? = null
         for (b in c.books) {
             try {
@@ -231,9 +248,16 @@ class Ocrm(
                 offline = offline || cr.offline
                 conflicts += cr.conflicts
                 if (cr.offline) break
-                if (crm == null) crm = prm.available(b)
-                if (crm == true) {
-                    val pr = prmSync.sync(b)
+                val pr = when (val t = transportFor(b, prm, files, c.user)) {
+                    Transport.MODULE -> prmSync.sync(b)
+                    Transport.FILES -> FileSync(files, store, store.fileBase(b)!!, ::now).sync(b)
+                    // Neither: the module is not there and no WebDAV root
+                    // answered either. The rows stay on the phone, which is
+                    // where they were written, and nothing is hidden from
+                    // anybody - the next sync asks again.
+                    null -> null
+                }.also { transport = transport ?: Transport.of(store.transport(b)) }
+                if (pr != null) {
                     offline = offline || pr.offline
                     rejected += pr.rejected.size
                     if (pr.offline) break
@@ -258,13 +282,54 @@ class Ocrm(
         }
         _sync.update {
             it.copy(
-                running = false, offline = offline, crmAvailable = crm, conflicts = conflicts,
+                running = false, offline = offline, transport = transport, conflicts = conflicts,
                 rejected = rejected, error = error, pending = store.pendingCount(),
                 lastSyncAt = if (!offline && error == null) now() else it.lastSyncAt,
             )
         }
         changed()
         return _sync.value
+    }
+
+    /**
+     * Which transport this book uses, deciding and recording it the first time.
+     *
+     * The module is asked about only when there is no record and the book has
+     * never synced - see [Transports.pick] for why a book keeps what it starts
+     * with. So the usual sync asks nothing extra: one database read.
+     *
+     * Returns null when files were picked and no WebDAV root answered, in
+     * which case nothing is recorded and the next sync tries again.
+     */
+    private suspend fun transportFor(book: String, prm: KtorPrmRemote, files: KtorFileRemote, user: String): Transport? {
+        val saved = store.transport(book)
+        val picked = Transports.pick(
+            saved = saved,
+            syncedBefore = store.lastSync(book) != null,
+            // Only asked when the answer can still change anything.
+            moduleAvailable = saved == null && store.lastSync(book) == null && prm.available(book),
+        )
+        if (saved != null) return picked
+        if (picked == Transport.MODULE) {
+            store.setTransport(book, picked.wire, null)
+            return picked
+        }
+        val root = FileBase.candidates(user).firstNotNullOfOrNull { candidate ->
+            try {
+                files.list(candidate, children = false)
+                candidate
+            } catch (e: ServerException) {
+                // 404 is this root not being one this server has; 401 and the
+                // rest are not about the root at all and are left to the
+                // caller, which knows what to do with them.
+                if (e.status == 404 || e.status == 405) null else throw e
+            } catch (e: UnreadableException) {
+                // A login page where a multistatus belongs: not a root either.
+                null
+            }
+        } ?: return null
+        store.setTransport(book, picked.wire, FileBase.under(root))
+        return picked
     }
 
     // --- Reads for the screens ----------------------------------------------

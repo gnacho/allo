@@ -1,0 +1,12 @@
+-- v3 -> v4: how each book's rows are stored on the server.
+--
+-- A book that exists already was synced by a version that had only the module,
+-- so its rows are numbered and its transport is the module. That is said by
+-- leaving `transport` NULL rather than by writing 'module' into every row:
+-- NULL here means "decided before this column existed", and the one thing it
+-- must not become is "not decided yet", which is what a new book has.
+--
+-- It cannot be added with ALTER TABLE ... ADD COLUMN twice over, and SQLite
+-- takes each one separately, so both go in one at a time.
+ALTER TABLE book_state ADD COLUMN transport TEXT;
+ALTER TABLE book_state ADD COLUMN file_base TEXT;

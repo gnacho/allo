@@ -302,7 +302,11 @@
     <string name="colour_green">Green</string>
     <string name="colour_amber">Amber</string>
     <string name="more_sync_account">Sync and account</string>
-    <string name="more_crm_off">The server doesn't have the CRM enabled (or it's a version without a change log), so the app only shows contacts.</string>
+    <string name="sync_storage">Where things are kept</string>
+    <string name="sync_storage_module">In the CRM module</string>
+    <string name="sync_storage_module_hint">This server has the relationship module, so notes, reminders and the rest are stored in it.</string>
+    <string name="sync_storage_files">In files</string>
+    <string name="sync_storage_files_hint">This server has no relationship module, so the app keeps notes, reminders and the rest as files in a hidden .allo folder in your own files.</string>
 
     <!-- Pets (OtherScreens.kt) -->
     <string name="pets_title">Pets</string>

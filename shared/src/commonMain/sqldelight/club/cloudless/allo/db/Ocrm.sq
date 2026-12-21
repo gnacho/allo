@@ -80,7 +80,20 @@ CREATE TABLE book_state (
     book TEXT NOT NULL PRIMARY KEY,
     prm_cursor INTEGER NOT NULL DEFAULT 0,
     dav_token TEXT,
-    last_sync_at INTEGER
+    last_sync_at INTEGER,
+    -- How this book's rows are stored on the server: 'module' or 'files'.
+    -- Written the first time a book is synced and then left alone. It cannot
+    -- be re-decided on each sync, because a row's remote_id means a different
+    -- thing in each - a number in one, a path in the other - and because the
+    -- two keep their rows in different places: a server that has just had the
+    -- module installed holds nothing in it, so re-deciding would read an empty
+    -- module over a history that is sitting in the files right next to it.
+    -- NULL means a book last synced by a version that only had the module.
+    transport TEXT,
+    -- The collection the file transport writes under, as discovered once:
+    -- which of the several WebDAV roots a server answers on is not something
+    -- to work out again on every sync.
+    file_base TEXT
 );
 
 -- Contacts ------------------------------------------------------------------
@@ -253,6 +266,9 @@ UPDATE book_state SET dav_token = ? WHERE book = ?;
 
 setLastSync:
 UPDATE book_state SET last_sync_at = ? WHERE book = ?;
+
+setTransport:
+UPDATE book_state SET transport = ?, file_base = ? WHERE book = ?;
 
 -- Disconnecting wipes the copy of what the account holds, and only that. Rows
 -- in a local book were never the server's to begin with: they were written on

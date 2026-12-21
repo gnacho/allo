@@ -30,6 +30,11 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     override fun setSyncToken(book: String, token: String?) { ensure(book); q.setDavToken(token, book) }
     fun setLastSync(book: String, at: Long) { ensure(book); q.setLastSync(at, book) }
     fun lastSync(book: String): Long? = q.bookState(book).executeAsOneOrNull()?.last_sync_at
+    fun transport(book: String): String? = q.bookState(book).executeAsOneOrNull()?.transport
+    fun fileBase(book: String): String? = q.bookState(book).executeAsOneOrNull()?.file_base
+    fun setTransport(book: String, transport: String, fileBase: String?) {
+        ensure(book); q.setTransport(transport, fileBase, book)
+    }
 
     // --- Items ---------------------------------------------------------------
 

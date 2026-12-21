@@ -302,7 +302,11 @@
     <string name="colour_green">Verde</string>
     <string name="colour_amber">Ámbar</string>
     <string name="more_sync_account">Sincronización y cuenta</string>
-    <string name="more_crm_off">El servidor no tiene activado el CRM (o es una versión sin registro de cambios), así que la app muestra solo los contactos.</string>
+    <string name="sync_storage">Dónde se guarda</string>
+    <string name="sync_storage_module">En el módulo del CRM</string>
+    <string name="sync_storage_module_hint">Este servidor tiene el módulo de relaciones, así que las notas, los recordatorios y lo demás se guardan ahí.</string>
+    <string name="sync_storage_files">En ficheros</string>
+    <string name="sync_storage_files_hint">Este servidor no tiene el módulo de relaciones, así que la app guarda las notas, los recordatorios y lo demás como ficheros en una carpeta oculta .allo dentro de tus archivos.</string>
 
     <!-- Mascotas (OtherScreens.kt) -->
     <string name="pets_title">Mascotas</string>
