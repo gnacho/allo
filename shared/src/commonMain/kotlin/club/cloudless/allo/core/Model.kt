@@ -77,7 +77,21 @@ data class Item(
      * it this stays null and nothing reads it.
      */
     val etag: String? = null,
-)
+) {
+    /**
+     * Whether this row is still waiting to reach a server.
+     *
+     * Not simply "has no remote id": a row in the phone's own book has none
+     * and never will, because that book is never sent anywhere. Saying it is
+     * waiting would be promising something that is not going to happen, in a
+     * mode whose own screens read "On this phone only. Nothing here is sent
+     * anywhere."
+     *
+     * `pendingCount` draws the same line in SQL, and did so first; this is
+     * that rule where a row is drawn, which is what #112 was.
+     */
+    val waitingToSend: Boolean get() = remoteId == null && !LocalBook.isLocal(book)
+}
 
 /** What the phone still has to tell the server. */
 sealed interface PendingOp {

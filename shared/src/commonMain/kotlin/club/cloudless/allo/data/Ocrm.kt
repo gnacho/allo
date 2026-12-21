@@ -199,7 +199,20 @@ class Ocrm(
         }
         secrets.save(ConnectionCode.encode(c))
         _connection.value = c
-        _book.value = first
+        // Somebody who has been writing without an account keeps looking at
+        // what they wrote. Every screen is book-scoped, so moving them to the
+        // account's book the moment a code is accepted empties the app in
+        // front of them: no contacts, no timeline, and an empty state telling
+        // them to wait for the first sync - of rows that are all still here,
+        // in the other book, with nothing pointing at it (#111).
+        //
+        // [disconnect] already states the rule from the other side: the
+        // phone's own book was written here, by somebody who may never have
+        // had an account, and signing out keeps them looking at it. Signing
+        // in has no better claim to take it away. The books are one tap apart
+        // in the picker, and `Move it to the account` on the settings screen
+        // is the deliberate way to merge the two.
+        _book.value = if (localCounts().let { (contacts, items) -> contacts > 0L || items > 0L }) LocalBook.ID else first
         changed()
         return ConnectResult.Ok
     }
