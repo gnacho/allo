@@ -448,9 +448,49 @@ class Ocrm(
     fun favorites() = q.favoriteContacts(_book.value).executeAsList().map { it.row() }
     fun recents() = q.recentContacts(_book.value).executeAsList().map { it.row() }
 
-    /** Recently viewed people from every book, for the share screen (#121). */
+    /**
+     * One row per person when the book is not the question: the copy in the
+     * open book when there is one, and the order left alone.
+     *
+     * Not `distinctBy` after a sort, which is how [contactListEverywhere] does
+     * it, because these lists are ordered by something other than the name -
+     * recency, for one - and moving the open book's copies to the front to
+     * deduplicate would quietly reorder them.
+     */
+    private fun List<ContactRow>.onePerPerson(): List<ContactRow> {
+        val open = _book.value
+        return groupBy { it.uid }.values.map { copies -> copies.firstOrNull { it.book == open } ?: copies.first() }
+    }
+
+    /** Recently viewed people from every book, for the share screen (#121) and
+     *  the home screen (#127): who somebody looked at last is about the person,
+     *  not about which address book they are filed in. */
     fun recentsEverywhere(): List<ContactRow> =
-        books().flatMap { b -> q.recentContacts(b).executeAsList() }.map { it.row() }.distinctBy { it.uid }
+        books().flatMap { b -> q.recentContacts(b).executeAsList() }.map { it.row() }.onePerPerson()
+
+    /** Starred people from every book (#127), for the same reason: starring is
+     *  something done to a person. */
+    fun favoritesEverywhere(): List<ContactRow> =
+        books().flatMap { b -> q.favoriteContacts(b).executeAsList() }.map { it.row() }.onePerPerson()
+
+    /**
+     * Opens the book the person being shown is in (#127).
+     *
+     * A card is read by href and so loads from any book, but everything around
+     * it - the rows, the names the relationships point at - is the open book's.
+     * Measured before this, phone on its own book and Ada in the account with
+     * a note and a task on her: `contact(href)` returned her, `itemsOf(uid)`
+     * returned nothing. The sheet opened empty.
+     *
+     * Here rather than in each caller because the sheet is reached from
+     * everywhere - the home screen, what is coming, a search, a shared link, a
+     * deep link out of a notification - and the ones that span books are
+     * exactly the ones that would forget. The book travelling with the person
+     * is the shape #121 settled on.
+     */
+    fun showBookOf(href: String) {
+        contact(href)?.book?.let { if (it != _book.value) selectBook(it) }
+    }
     fun contact(href: String) = q.contactByHref(href).executeAsOneOrNull()?.takeIf { it.deleted == 0L }?.row()
     fun storedContact(href: String): StoredContact? = store.contact(href)
 
@@ -503,7 +543,39 @@ class Ocrm(
 
     fun allItems() = Kind.entries.flatMap(::itemsOfKind)
 
+    /**
+     * The same, across every book, for the screens that answer "what do I have
+     * to do" (#127).
+     *
+     * [dueToday] already reads every book and says why: what is due does not
+     * depend on what somebody was last looking at. The home screen and the
+     * upcoming list answer that same question, and they read one book -
+     * measured, a task due yesterday on somebody in the account with the phone
+     * sitting on its own book: the notification announced it, both screens
+     * showed nothing.
+     *
+     * The lists that stay one book's are the ones that are about an address
+     * book rather than about the day: contacts, and the count that opens them.
+     */
+    fun itemsOfKindEverywhere(kind: Kind): List<Item> = Orphans.owned(
+        books().flatMap { b -> q.itemsOfKind(b, kind.wire).executeAsList() }.mapNotNull { it.toItem() },
+        aliveUidsEverywhere(),
+    )
+
+    fun allItemsEverywhere(): List<Item> = Kind.entries.flatMap(::itemsOfKindEverywhere)
+
     private fun aliveUids(): Set<String> = q.contactUids(_book.value).executeAsList().toSet()
+
+    /**
+     * Whose cards are still here, in any book.
+     *
+     * Paired with the reads above on purpose: with one book's UIDs, a row in
+     * one book about somebody in another counts as an orphan - hidden from
+     * every screen and offered for deletion - when the person it belongs to is
+     * right there in the next book along.
+     */
+    private fun aliveUidsEverywhere(): Set<String> =
+        books().flatMap { b -> q.contactUids(b).executeAsList() }.toSet()
 
     /**
      * Rows left pointing at a contact this phone no longer has.
@@ -516,6 +588,14 @@ class Ocrm(
      */
     fun orphans(): List<Item> =
         Orphans.of(q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }, aliveUids())
+
+    /** The same, across every book (#127), so the home screen's review offers
+     *  the rows that are genuinely left over rather than the ones that belong
+     *  to somebody in a book that is not open. */
+    fun orphansEverywhere(): List<Item> = Orphans.of(
+        books().flatMap { b -> q.itemsOfBook(b).executeAsList() }.mapNotNull { it.toItem() },
+        aliveUidsEverywhere(),
+    )
 
     /**
      * Everything the phone holds, for writing it out as a file.
@@ -677,16 +757,22 @@ class Ocrm(
         today(),
     )
 
-    /** Everybody in every book, with the rhythm and the birthday on their card.
-     *  Shared by the daily notification and the weekly digest, which both work
-     *  across books. */
-    private fun peopleEverywhere(): List<Feed.Person> = books().flatMap { b ->
+    /**
+     * Everybody in every book, with the rhythm and the birthday on their card.
+     * Shared by the daily notification, the weekly digest and the home screen
+     * (#127), which all work across books.
+     *
+     * One entry per person: the same card can be in two books - a card moved
+     * into an account, a card the phone kept a copy of - and two entries would
+     * announce one birthday twice and count one person as two.
+     */
+    fun peopleEverywhere(): List<Feed.Person> = books().flatMap { b ->
         store.contacts(b).filter { !it.deleted }.mapNotNull { c ->
             val card = runCatching { VCard.parse(c.vcard) }.getOrNull() ?: return@mapNotNull null
             val uid = card.uid ?: return@mapNotNull null
             person(uid, card.formattedName, card)
         }
-    }
+    }.distinctBy { it.uid }
 
     /** The person a notification is about, whichever book they live in. */
     /**

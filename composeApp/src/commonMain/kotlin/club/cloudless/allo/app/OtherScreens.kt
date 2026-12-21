@@ -75,9 +75,12 @@ private fun bucketLabel(b: Reminders.Bucket): String = stringResource(when (b) {
 fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
     val book by ocrm.book.collectAsState()
     val data = load(ocrm, book, initial = null) {
-        val contacts = ocrm.contactList()
-        val items = Feed.UPCOMING_KINDS.flatMap { ocrm.itemsOfKind(it) }
-        Triple(Feed.reminders(items, ocrm.people(), ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
+        // Across books (#127), like the notification that announces the same
+        // rows and unlike this screen until now: what is coming does not depend
+        // on which address book was last on screen.
+        val contacts = ocrm.contactListEverywhere()
+        val items = Feed.UPCOMING_KINDS.flatMap { ocrm.itemsOfKindEverywhere(it) }
+        Triple(Feed.reminders(items, ocrm.peopleEverywhere(), ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
     } ?: return
     val (groups, names, hrefs) = data
     val today = ocrm.today()
