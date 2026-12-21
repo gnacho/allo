@@ -89,7 +89,15 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     // UID, and the screen has to turn that into a person's name. Read once for
     // the screen rather than once per row, and reused by the form's picker.
     val book = load(ocrm, href, initial = emptyList<Feed.Person>()) { ocrm.people() }
-    val nameOf: (String) -> String? = { uid -> book.firstOrNull { it.uid == uid }?.name }
+    // Naming the other end of a relationship is not a question about a book.
+    // The picker above offers this book, because that is where writing
+    // happens; putting a name to a UID asks everybody the phone has, because
+    // `Somebody not in this address book` about somebody sitting in the book
+    // next door is a sentence the app had the answer to and did not use
+    // (#133). Read once for the screen, as `book` is, rather than a query per
+    // row.
+    val everybody = load(ocrm, href, initial = emptyList<Feed.Person>()) { ocrm.peopleEverywhere() }
+    val nameOf: (String) -> String? = { uid -> everybody.firstOrNull { it.uid == uid }?.name }
     // What is already recorded, for the rule that the same pair and type is
     // one relationship. Both directions, because the server checks both.
     val related = load(ocrm, href, contact?.uid, initial = emptyList<club.cloudless.allo.core.Relationships.Existing>()) {

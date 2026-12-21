@@ -518,9 +518,19 @@ class Ocrm(
      */
     fun itemsOf(uid: String): List<Item> {
         val own = q.itemsOfContact(_book.value, uid).executeAsList().mapNotNull { it.toItem() }
-        val far = itemsOfKind(Kind.RELATIONSHIP)
+        // Relationships are read across every book this phone shows, not just
+        // the open one: a relationship is about two people, and which book the
+        // row happens to sit in is not something either of them chose. Filed
+        // under somebody in the account and pointing at somebody in the
+        // phone's own book, it used to appear on the first sheet and nowhere
+        // else - so the sheet that could have fixed it said there was nothing
+        // to fix (#133). The `own` half above stays one book's, because that
+        // is where a person's own rows live.
+        val relationships = itemsOfKindEverywhere(Kind.RELATIONSHIP)
+        val far = relationships
             .filter { it.contact != uid && it.data.string("other") == uid }
             .map(Relationships::flip)
+        val elsewhere = relationships.filter { it.contact == uid && own.none { o -> o.localId == it.localId } }
         // A life event belongs to the book, not to a sheet: who was there is a
         // list inside the row, and two people at the same wedding read the
         // same row with the same id, so an edit from either sheet is an edit
@@ -529,7 +539,7 @@ class Ocrm(
         // A journal entry that names somebody is part of what happened with
         // them, which is the whole point of mentioning them in it.
         val named = itemsOfKind(Kind.JOURNAL_ENTRY).filter { Journal.mentions(it.data, uid) }
-        return own + far + wasThere + named
+        return own + elsewhere + far + wasThere + named
     }
     /**
      * Rows of one kind in the open book that still belong to somebody.
@@ -731,9 +741,13 @@ class Ocrm(
      * holds "Byron is Ada's parent" comes back a 400, and a rejected create is
      * deleted rather than parked, so asking locally is the difference between
      * a greyed-out Save and typing that disappears a sync later.
+     *
+     * Every book, not the open one. A pair is a pair wherever the row sits,
+     * and the duplicate rule that cannot see the row it is checking against is
+     * no rule at all (#133).
      */
     fun relationshipsAbout(uid: String): List<Relationships.Existing> =
-        itemsOfKind(Kind.RELATIONSHIP).mapNotNull { i ->
+        itemsOfKindEverywhere(Kind.RELATIONSHIP).mapNotNull { i ->
             val type = i.data.string("type").orEmpty()
             val other = i.data.string("other")
             when {
