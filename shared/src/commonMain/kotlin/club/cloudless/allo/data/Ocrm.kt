@@ -248,6 +248,15 @@ class Ocrm(
                 offline = offline || cr.offline
                 conflicts += cr.conflicts
                 if (cr.offline) break
+                // An address book that is not on the server is not a server
+                // error, it is a thing to go and look at: the book was deleted
+                // in the web app, or the pairing code named one that never
+                // existed. It used to arrive here as `server 404`, which says
+                // nothing about what to do.
+                if (cr.missingBook) {
+                    error = "missing-book"
+                    break
+                }
                 val pr = when (val t = transportFor(b, prm, files, c.user)) {
                     Transport.MODULE -> prmSync.sync(b)
                     Transport.FILES -> FileSync(files, store, store.fileBase(b)!!, ::now).sync(b)
