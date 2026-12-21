@@ -563,6 +563,10 @@
     <string name="import_section_maybe_hint">Same name, and the card already here holds no number and no address to check it against. Tick one and it is completed instead of copied again.</string>
     <string name="share_title">Save to Allo</string>
     <string name="share_who">Who is this about?</string>
+    <!-- Its own string rather than rel_search ("Search this address book"), which is
+         still right on the three screens that search inside one: this one searches
+         every book, because a share comes from outside the app. #121 -->
+    <string name="share_search">Search people</string>
     <string name="share_everybody">Everybody</string>
     <string name="share_saved">Saved to %1$s</string>
     <string name="share_nobody_hint">Add somebody first and the share will have somewhere to go.</string>

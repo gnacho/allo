@@ -58,10 +58,13 @@ fun ShareScreen(ocrm: Ocrm, nav: Navigator, shared: Share.Text, notify: (String)
     var kind by remember { mutableStateOf(Kind.NOTE) }
     var picked by remember { mutableStateOf<Ocrm.ContactRow?>(null) }
     val book by ocrm.book.collectAsState()
-    val people = load(ocrm, book, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactList() }
+    // Every book, not the one on screen: a share comes from outside the app,
+    // about whoever was being read about, and which address book that card is
+    // in is not something the person sharing is thinking about (#121).
+    val people = load(ocrm, book, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactListEverywhere() }
     // Somebody sharing a link is usually sharing it about whoever they were
     // just reading about, so those come first until something is typed.
-    val recents = load(ocrm, book, initial = emptyList<Ocrm.ContactRow>()) { ocrm.recents() }
+    val recents = load(ocrm, book, initial = emptyList<Ocrm.ContactRow>()) { ocrm.recentsEverywhere() }
     val matches = remember(query, people) { Names.search(query, people) { it.name } }
 
     Column(modifier.fillMaxSize()) {
@@ -94,7 +97,7 @@ fun ShareScreen(ocrm: Ocrm, nav: Navigator, shared: Share.Text, notify: (String)
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
-                placeholder = { Text(stringResource(Res.string.rel_search)) },
+                placeholder = { Text(stringResource(Res.string.share_search)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
@@ -132,7 +135,10 @@ fun ShareScreen(ocrm: Ocrm, nav: Navigator, shared: Share.Text, notify: (String)
             today = ocrm.today(),
             onDismiss = { picked = null },
         ) { data ->
-            ocrm.add(kind, who.uid, data)
+            // Filed in their book, which is opened if it is not the one on
+            // screen: a row in one book about a card in another is an orphan,
+            // and their own sheet reads the open book.
+            ocrm.addAbout(who, kind, data)
             picked = null
             notify(savedMessage)
             // The filing screen is replaced rather than stacked on: going back
