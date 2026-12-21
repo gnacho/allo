@@ -399,26 +399,58 @@ class Ocrm(
 
     // --- Reads for the screens ----------------------------------------------
 
-    data class ContactRow(val href: String, val uid: String, val name: String, val favorite: Boolean, val card: VCard, val conflict: Boolean)
+    /** @param book which address book this card is in, because a screen that
+     *    reaches across books has to be able to say where it is filing (#121). */
+    data class ContactRow(val href: String, val uid: String, val name: String, val favorite: Boolean, val card: VCard, val conflict: Boolean, val book: String)
 
-    private fun club.cloudless.allo.db.Contact.row() = ContactRow(href, uid, name, favorite == 1L, VCard.parse(vcard), conflict != null)
+    private fun club.cloudless.allo.db.Contact.row() = ContactRow(href, uid, name, favorite == 1L, VCard.parse(vcard), conflict != null, book)
 
-    fun contactList(query: String = ""): List<ContactRow> {
-        val b = _book.value
-        val rows = if (query.isBlank()) {
-            q.visibleContacts(b).executeAsList()
+    fun contactList(query: String = ""): List<ContactRow> = inBook(_book.value, query).map { it.row() }
+
+    private fun inBook(book: String, query: String): List<club.cloudless.allo.db.Contact> =
+        if (query.isBlank()) {
+            q.visibleContacts(book).executeAsList()
         } else {
             // Escaped once and folded afterwards: folding does not touch the
             // backslashes, and escaping the folded form separately would let
             // the two disagree about what was typed.
             val like = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            q.searchContacts(b, like, Names.fold(like)).executeAsList()
+            q.searchContacts(book, like, Names.fold(like)).executeAsList()
         }
-        return rows.map { it.row() }
+
+    /**
+     * The same search, across every book (#121).
+     *
+     * For the one screen where the person is handed in from outside instead of
+     * chosen inside a book: text shared from another app is about whoever that
+     * person was just reading about, and which address book that card happens
+     * to live in is not something they are thinking about. Measured before
+     * this existed: on a phone left on its own book after pairing, sharing a
+     * link and typing the name of somebody in the account answered "Try
+     * another part of the name", about somebody who was in the database.
+     *
+     * Everywhere else the scoping is right: a list of contacts is a list of
+     * one address book, and this is not that.
+     *
+     * Deduplicated by UID like the export is, keeping the copy in the open
+     * book when there is one, so filing stays where somebody already is when
+     * that is possible at all.
+     */
+    fun contactListEverywhere(query: String = ""): List<ContactRow> {
+        val open = _book.value
+        return books().flatMap { b -> inBook(b, query) }
+            .map { it.row() }
+            .sortedByDescending { it.book == open }
+            .distinctBy { it.uid }
+            .sortedWith(compareBy({ it.name.lowercase() }, { it.uid }))
     }
 
     fun favorites() = q.favoriteContacts(_book.value).executeAsList().map { it.row() }
     fun recents() = q.recentContacts(_book.value).executeAsList().map { it.row() }
+
+    /** Recently viewed people from every book, for the share screen (#121). */
+    fun recentsEverywhere(): List<ContactRow> =
+        books().flatMap { b -> q.recentContacts(b).executeAsList() }.map { it.row() }.distinctBy { it.uid }
     fun contact(href: String) = q.contactByHref(href).executeAsOneOrNull()?.takeIf { it.deleted == 0L }?.row()
     fun storedContact(href: String): StoredContact? = store.contact(href)
 
@@ -710,6 +742,26 @@ class Ocrm(
 
     fun add(kind: Kind, contactUid: String?, input: JsonValue.Obj): Item =
         crm.create(kind, _book.value, contactUid, input).also { changed() }
+
+    /**
+     * Files a row about somebody in *their* book, opening it if it is not the
+     * one on screen (#121).
+     *
+     * Not simply `crm.create(kind, theirBook, …)`, because a row in one book
+     * about a card in another is an orphan the moment it is written - the
+     * screens would not show it under them and `Orphans` would offer to clean
+     * it up - and because `itemsOf` reads the open book, so the person's own
+     * sheet would not show what was just filed on it.
+     *
+     * Opening their book is the honest consequence rather than a side effect:
+     * filing something about Ada and then being shown Ada is a reason to be
+     * looking at Ada's book. It is remembered, like any other choice (#119),
+     * and the picker undoes it in one tap.
+     */
+    fun addAbout(who: ContactRow, kind: Kind, input: JsonValue.Obj): Item {
+        if (who.book != _book.value) openAndRemember(who.book)
+        return crm.create(kind, who.book, who.uid, input).also { changed() }
+    }
 
     fun edit(localId: String, input: JsonValue.Obj): Item = crm.update(localId, input).also { changed() }
     fun remove(localId: String) { crm.delete(localId); changed() }
