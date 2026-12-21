@@ -297,4 +297,26 @@ class ExportTest {
     fun `the file is named after the day it was made`() {
         assertEquals("allo-${Export.day(today)}.md", Export.fileName(today))
     }
+
+    @Test
+    fun `rows from different books gather under the one person`() {
+        // Since #116 the export covers every book the phone holds, so one
+        // person's section can be fed by two of them: what was written before
+        // an account was connected, and what was written after. Which book a
+        // row came from is an implementation detail of syncing, and has no
+        // business being a heading in a file meant to be read in ten years.
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(
+                Item("a", null, Kind.NOTE, "local:default/", "ana", jsonObj("title" to "Antes de la cuenta"), day(19_990)),
+                Item("b", null, Kind.NOTE, "/carddav/u/work/", "ana", jsonObj("title" to "Despues de la cuenta"), day(19_995)),
+            ),
+            today, words,
+        )
+
+        assertEquals(1, out.lines().count { it == "## Ana Ruiz" })
+        assertTrue("Antes de la cuenta" in out && "Despues de la cuenta" in out)
+        assertFalse("local:default/" in out || "/carddav/" in out, "a book is not something a reader has to know about")
+        assertTrue("1 personas · 2 apuntes" in out)
+    }
 }
