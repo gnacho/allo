@@ -224,6 +224,8 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     var calls by remember { mutableStateOf(platform.callsEnabled) }
     var hour by remember { mutableStateOf(platform.notifyHour) }
     var pickingHour by remember { mutableStateOf(false) }
+    var weekday by remember { mutableStateOf(platform.digestWeekday) }
+    var pickingDay by remember { mutableStateOf(false) }
     val now = ocrm.nowSeconds()
     val version by ocrm.version.collectAsState()
     // Recomputed whenever anything is written, so the offer to move disappears
@@ -334,6 +336,13 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                             }
                         },
                     )
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.notify_digest_day)) },
+                        supportingContent = { Text(stringResource(Res.string.notify_digest_hint)) },
+                        trailingContent = {
+                            TextButton(onClick = { pickingDay = true }) { Text(weekdayName(weekday)) }
+                        },
+                    )
                     // Said plainly, because the switch above being on while the
                     // system is silencing the app is exactly the situation where
                     // somebody concludes the app is broken.
@@ -377,6 +386,28 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
             },
             confirmButton = { TextButton(onClick = { confirm = false; ocrm.disconnect() }) { Text(stringResource(Res.string.action_disconnect), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    if (pickingDay) {
+        AlertDialog(
+            onDismissRequest = { pickingDay = false },
+            title = { Text(stringResource(Res.string.notify_digest_day)) },
+            text = {
+                Column {
+                    for (d in 1..7) {
+                        ListItem(
+                            headlineContent = { Text(weekdayName(d)) },
+                            modifier = Modifier.clickable {
+                                weekday = d
+                                platform.digestWeekday = d
+                                pickingDay = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickingDay = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
     if (pickingHour) {

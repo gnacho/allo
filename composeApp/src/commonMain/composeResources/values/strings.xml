@@ -407,6 +407,21 @@
     <string name="notify_setting">Remind me on this phone</string>
     <string name="notify_setting_hint">Once a day, with what is due today or late.</string>
     <string name="notify_hour">Time of the reminder</string>
+    <string name="notify_digest_day">Weekly catch-up list</string>
+    <string name="notify_digest_hint">Once a week, the people you have not heard from for longer than the rhythm you gave them. Nothing is sent on a week when everyone is up to date.</string>
+    <string name="weekday_monday">Monday</string>
+    <string name="weekday_tuesday">Tuesday</string>
+    <string name="weekday_wednesday">Wednesday</string>
+    <string name="weekday_thursday">Thursday</string>
+    <string name="weekday_friday">Friday</string>
+    <string name="weekday_saturday">Saturday</string>
+    <string name="weekday_sunday">Sunday</string>
+    <string name="notify_digest_never">%1$s · nothing written down yet</string>
+    <string name="person_unnamed">Someone</string>
+    <plurals name="notify_digest_title">
+        <item quantity="one">1 person you wanted to keep up with</item>
+        <item quantity="other">%1$d people you wanted to keep up with</item>
+    </plurals>
     <string name="notify_blocked">Notifications are switched off for this app in the system settings.</string>
     <string name="notify_allow">Allow notifications</string>
 

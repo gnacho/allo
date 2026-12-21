@@ -118,6 +118,20 @@ Somebody with a rhythm and nothing logged at all is listed as having nothing reg
 
 The rhythm is kept on the vCard as `X-ALLO-CADENCE`, which means it needs no server at all: a card in a local-only address book carries it exactly as a synced one does. Clients that do not know the field keep it anyway - this app and the web contacts app both write back the properties they do not understand.
 
+### The weekly catch-up list
+
+The rhythm would be useless if it could only be seen by opening the app: the point of it is the week when nothing is due and the app is not opened at all. So once a week, on a day you choose, one notification says how many people have gone quiet for longer than their own rhythm, and lists them.
+
+**One a week, not one a day, and that is the whole design.** A reminder is late once and then gets dealt with. Somebody past their rhythm is past it again tomorrow, and the day after, until a conversation is logged - so announcing it the way reminders are announced would be the same notification every morning about the same person. That is how notifications get switched off for good, and switching them off would take the reminders down too.
+
+Three rules follow from that:
+
+- On the chosen day, once, with no action buttons. There is nothing to tick off: the only thing that takes somebody off the list is having spoken to them, so a button could only lie about what it did.
+- Never within four days of the last one, whatever the chosen day says. Without it, changing the day from Sunday to Monday would send a second digest the next morning.
+- But if a whole week has gone by without one - the phone was off, the app was not running - it is sent anyway. A weekly digest that silently skips weeks is worse than a late one.
+
+Nothing is sent on a week when everybody is up to date. A weekly "all caught up" is a notification you can do nothing with, and the way the useful ones stop being read.
+
 ## Sharing into it
 
 Anything that shares plain text - a browser, a messaging app, a notes app - offers Allo as a destination. The text arrives on a screen that asks who it is about, with a search box over the address book and the people most recently opened at the top, and the form it opens is the ordinary one, so the text can be edited before it is kept.

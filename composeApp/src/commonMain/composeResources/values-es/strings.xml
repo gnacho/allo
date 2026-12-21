@@ -407,6 +407,21 @@
     <string name="notify_setting">Avisarme en este móvil</string>
     <string name="notify_setting_hint">Una vez al día, con lo que toca hoy o se ha pasado.</string>
     <string name="notify_hour">Hora del aviso</string>
+    <string name="notify_digest_day">Lista semanal de a quién llamar</string>
+    <string name="notify_digest_hint">Una vez por semana, las personas de las que no sabes nada desde hace más que el ritmo que les pusiste. Las semanas que está todo al día no se envía nada.</string>
+    <string name="weekday_monday">Lunes</string>
+    <string name="weekday_tuesday">Martes</string>
+    <string name="weekday_wednesday">Miércoles</string>
+    <string name="weekday_thursday">Jueves</string>
+    <string name="weekday_friday">Viernes</string>
+    <string name="weekday_saturday">Sábado</string>
+    <string name="weekday_sunday">Domingo</string>
+    <string name="notify_digest_never">%1$s · sin nada registrado todavía</string>
+    <string name="person_unnamed">Alguien</string>
+    <plurals name="notify_digest_title">
+        <item quantity="one">1 persona de la que querías saber</item>
+        <item quantity="other">%1$d personas de las que querías saber</item>
+    </plurals>
     <string name="notify_blocked">Las notificaciones de esta app están desactivadas en los ajustes del sistema.</string>
     <string name="notify_allow">Permitir notificaciones</string>
 

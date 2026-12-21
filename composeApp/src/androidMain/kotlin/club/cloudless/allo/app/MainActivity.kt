@@ -87,6 +87,10 @@ class MainActivity : FragmentActivity() {
                 if (settings.notifyEnabled) ReminderWorker.schedule(this@MainActivity)
             }
 
+        override var digestWeekday: Int
+            get() = settings.digestWeekday
+            set(v) { settings.digestWeekday = v }
+
         override fun askNotify() = requestNotifications()
 
         // A call is the one thing this app can know about without being
@@ -312,16 +316,20 @@ class MainActivity : FragmentActivity() {
      *  Before the lock rather than after it on purpose: nothing is drawn until
      *  the lock opens, so this only decides what is waiting underneath. */
     private fun openScreen(i: Intent?) {
-        val reminders = i?.getStringExtra(Notifications.EXTRA_SCREEN) == Notifications.SCREEN_REMINDERS
+        val screen = i?.getStringExtra(Notifications.EXTRA_SCREEN)
+        val reminders = screen == Notifications.SCREEN_REMINDERS
         val shared = sharedFrom(i)
         if (reminders) nav.go(Screen.Upcoming)
+        // The digest is about the home screen's own list, so it goes to the
+        // tab rather than stacking a screen on top of whatever was open.
+        if (screen == Notifications.SCREEN_HOME) nav.tab(Screen.Home)
         shared?.let { nav.go(Screen.FileShared(it)) }
         // Read once, then forgotten. The activity is recreated on rotation
         // with the intent it was started with, and an intent that is still a
         // share is a share offered for filing a second time - measured, by
         // rotating the phone after filing one, which brought the form back
         // with the same text still in it.
-        if (reminders || shared != null) setIntent(Intent(Intent.ACTION_MAIN))
+        if (screen != null || shared != null) setIntent(Intent(Intent.ACTION_MAIN))
     }
 
     /** An `ocrm1:` code opened from a link. What happens to it is decided in

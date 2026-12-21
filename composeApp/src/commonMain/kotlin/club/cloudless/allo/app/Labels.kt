@@ -30,6 +30,18 @@ fun cadenceLabel(c: Cadence?): String = stringResource(when (c) {
     Cadence.YEARLY -> Res.string.cadence_yearly
 })
 
+/** The days of the week, 1 Monday to 7 Sunday, as the digest counts them. */
+@Composable
+fun weekdayName(d: Int): String = stringResource(when (d) {
+    1 -> Res.string.weekday_monday
+    2 -> Res.string.weekday_tuesday
+    3 -> Res.string.weekday_wednesday
+    4 -> Res.string.weekday_thursday
+    5 -> Res.string.weekday_friday
+    6 -> Res.string.weekday_saturday
+    else -> Res.string.weekday_sunday
+})
+
 @Composable
 fun kindLabel(k: Kind): String = stringResource(when (k) {
     Kind.NOTE -> Res.string.kind_note

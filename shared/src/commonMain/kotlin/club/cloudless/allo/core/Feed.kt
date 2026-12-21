@@ -165,14 +165,26 @@ object Feed {
         // logged at all is listed rather than skipped: marking your mother
         // monthly and watching nothing happen until you log a conversation
         // would make the feature look broken on the day it was switched on.
+        out += overdue(items, people, nowSeconds).take(staleLimit)
+        return out.sortedBy { it.sort }
+    }
+
+    /**
+     * Everybody past the rhythm they were given, longest silence first.
+     *
+     * Its own function because two places need the same answer - the home
+     * screen, which shows a few of them, and the weekly digest, which counts
+     * all of them - and a rule written twice is a rule that disagrees with
+     * itself the first time one copy is changed.
+     */
+    fun overdue(items: List<Item>, people: List<Person>, nowSeconds: Long): List<Attention.Stale> {
         val last = lastActivity(items)
-        out += people.mapNotNull { p ->
+        return people.mapNotNull { p ->
             val cadence = p.cadence ?: return@mapNotNull null
             val at = last[p.uid] ?: return@mapNotNull Attention.Stale(p, null)
             val days = (nowSeconds - at).floorDiv(86_400L)
             if (days > cadence.days) Attention.Stale(p, days) else null
-        }.sortedWith(compareByDescending<Attention.Stale> { it.silence }.thenBy { it.person.uid }).take(staleLimit)
-        return out.sortedBy { it.sort }
+        }.sortedWith(compareByDescending<Attention.Stale> { it.silence }.thenBy { it.person.uid })
     }
 
     /** The timeline, newest first, grouped by year as Monica does. */
