@@ -139,10 +139,53 @@ class Ocrm(
      * always somewhere for a contact or a note to go. An account's first book
      * takes over once one is connected, because that is what somebody who just
      * paired a phone expects to see.
+     *
+     * What somebody last had open outranks both, because it is the only one of
+     * the three they actually asked for. Before this it was worked out afresh
+     * on every launch, so a choice lasted as long as the process - and so did
+     * the one #111 makes on somebody's behalf, keeping them on their own book
+     * after pairing. Measured on a device: "This phone · Marta Offline" right
+     * after pairing, "/carddav/u/work/" with Marta nowhere on screen after a
+     * force-stop, the rows untouched in the table throughout. Issue #119.
+     *
+     * Checked against [books] because a remembered book can stop existing: the
+     * account was disconnected, the pairing code named different books. Then
+     * the rule below takes over, rather than the app opening onto a book
+     * nothing can be read from.
      */
-    private val _book = MutableStateFlow(_connection.value?.books?.firstOrNull() ?: LocalBook.ID)
+    private val _book = MutableStateFlow(
+        store.lastOpenedBook()?.takeIf { it in books() }
+            ?: _connection.value?.books?.firstOrNull()
+            ?: LocalBook.ID,
+    )
     val book: StateFlow<String> = _book.asStateFlow()
-    fun selectBook(b: String) { _book.value = b; changed() }
+
+    /**
+     * Opens a book and remembers that it was chosen.
+     *
+     * Written down on choosing rather than on rendering: a book gets shown
+     * without anybody having asked for it - at startup, after connecting,
+     * after disconnecting - and those are the cases where the last real choice
+     * is what should win.
+     */
+    fun selectBook(b: String) {
+        openAndRemember(b)
+        changed()
+    }
+
+    /**
+     * Opens [b] and writes down that this is where the app should come back to.
+     *
+     * Used by every path that settles on a book, not only by the picker: the
+     * ones that pick on somebody's behalf - starting without an account,
+     * connecting one, disconnecting it, moving a book into an account - are
+     * decisions too, and leaving them unwritten would make the app reopen
+     * somewhere nobody asked for the first time it is closed.
+     */
+    private fun openAndRemember(b: String) {
+        _book.value = b
+        store.markOpened(b)
+    }
 
     /** Every book the app can show: the phone's own, then the account's. */
     fun books(): List<String> = listOf(LocalBook.ID) + (_connection.value?.books ?: emptyList())
@@ -168,7 +211,7 @@ class Ocrm(
     /** Starts using the app with no account. Nothing is contacted. */
     fun useWithoutAccount() {
         store.openBook(LocalBook.ID)
-        _book.value = LocalBook.ID
+        openAndRemember(LocalBook.ID)
         _standalone.value = true
         changed()
     }
@@ -212,7 +255,7 @@ class Ocrm(
         // in has no better claim to take it away. The books are one tap apart
         // in the picker, and `Move it to the account` on the settings screen
         // is the deliberate way to merge the two.
-        _book.value = if (localCounts().let { (contacts, items) -> contacts > 0L || items > 0L }) LocalBook.ID else first
+        openAndRemember(if (localCounts().let { (contacts, items) -> contacts > 0L || items > 0L }) LocalBook.ID else first)
         changed()
         return ConnectResult.Ok
     }
@@ -232,7 +275,7 @@ class Ocrm(
         store.wipe()
         store.openBook(LocalBook.ID)
         _connection.value = null
-        _book.value = LocalBook.ID
+        openAndRemember(LocalBook.ID)
         _standalone.value = true
         _sync.value = SyncState()
         changed()
@@ -686,7 +729,7 @@ class Ocrm(
         require(!LocalBook.isLocal(into)) { "a local book cannot adopt itself" }
         require(_connection.value?.books?.contains(into) == true) { "not a book of this account" }
         return store.adoptLocalInto(LocalBook.ID, into).also {
-            _book.value = into
+            openAndRemember(into)
             changed()
         }
     }

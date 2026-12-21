@@ -30,6 +30,22 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     override fun setSyncToken(book: String, token: String?) { ensure(book); q.setDavToken(token, book) }
     fun setLastSync(book: String, at: Long) { ensure(book); q.setLastSync(at, book) }
     fun lastSync(book: String): Long? = q.bookState(book).executeAsOneOrNull()?.last_sync_at
+
+    /**
+     * Remembers that this book was the one on screen (#119).
+     *
+     * [ensure] because a book can be chosen before it has ever been synced -
+     * right after pairing, or the phone's own book on a phone that started
+     * with an account - and a row that is only created by syncing would lose
+     * exactly those. The row it creates says nothing else: `transport` stays
+     * NULL and so does `last_sync_at`, which is what `Transports.pick` reads
+     * as "not decided yet" rather than as "decided before that column
+     * existed".
+     */
+    fun markOpened(book: String) { ensure(book); q.markOpened(book) }
+
+    /** The book to reopen, if one was ever chosen. */
+    fun lastOpenedBook(): String? = q.lastOpenedBook().executeAsOneOrNull()
     fun transport(book: String): String? = q.bookState(book).executeAsOneOrNull()?.transport
     fun fileBase(book: String): String? = q.bookState(book).executeAsOneOrNull()?.file_base
     fun setTransport(book: String, transport: String, fileBase: String?) {
