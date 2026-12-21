@@ -404,6 +404,8 @@
         <item quantity="one">1 minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
+    <string name="mirror_setting">Show these people in the phone's contacts</string>
+    <string name="mirror_setting_hint">Writes them into the address book under an Allo account, so they turn up in Contacts and in the dialer. One way: nothing typed in the Contacts app comes back here. Switching this off removes them again.</string>
     <string name="notify_setting">Remind me on this phone</string>
     <string name="notify_setting_hint">Once a day, with what is due today or late.</string>
     <string name="notify_hour">Time of the reminder</string>

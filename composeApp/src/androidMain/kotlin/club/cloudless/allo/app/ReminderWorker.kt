@@ -210,6 +210,18 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putInt(KEY_HOUR, v.coerceIn(0, 23)).apply()
 
     /**
+     * Whether the app's people are written into the phone's address book.
+     *
+     * Off until asked for, and asked for in words rather than inferred from
+     * the permission: writing into somebody's address book is the one thing
+     * this app does that other apps can see, and it should never be a thing
+     * that just started happening.
+     */
+    var mirrorEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MIRROR, false)
+        set(v) = prefs.edit().putBoolean(KEY_MIRROR, v).apply()
+
+    /**
      * The day of the week the digest goes out, 1 Monday to 7 Sunday.
      *
      * Sunday by default: it is the day somebody is most likely to be able to
@@ -268,6 +280,7 @@ class Settings(context: Context) {
         const val KEY_DAY = "notified_day"
         const val KEY_IDS = "notified_ids"
         const val KEY_SNOOZED = "snoozed"
+        const val KEY_MIRROR = "mirror_contacts"
         const val KEY_DIGEST_DAY = "digest_weekday"
         const val KEY_DIGEST_SENT = "digest_sent_day"
         const val KEY_CALLS = "calls"

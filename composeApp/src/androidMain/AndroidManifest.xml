@@ -13,6 +13,22 @@
     <!-- Asked for at runtime on Android 13 and later; granted on install below
          that, which is why the app still has to check rather than assume. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The address-book mirror, and only it. Asked for at runtime, when the
+         mirror is switched on, and never at install: writing into somebody's
+         contacts is the one thing this app does that every other app on the
+         phone can see. -->
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <!-- Owning an account. No login is involved - see MirrorAccount - but
+         the mirror's rows have to belong to an account so that removing it
+         takes them away.
+
+         Deliberately not GET_ACCOUNTS, AUTHENTICATE_ACCOUNTS or
+         MANAGE_ACCOUNTS: all three were needed before Android 6, and since
+         then an app can always see and manage accounts of its own type.
+         Checked on a device rather than assumed - the account is created and
+         removed without them. -->
+    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -65,5 +81,23 @@
                 <action android:name="android.intent.action.PHONE_STATE" />
             </intent-filter>
         </receiver>
+
+        <!-- Exported because the binder is the system's account manager, not
+             this app. The authenticator answers nothing: there is no login,
+             the account is a label the mirror's rows belong to. -->
+        <service android:name=".MirrorAuthenticatorService" android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/authenticator" />
+        </service>
+        <!-- Likewise bound by the system, which decides when contacts are
+             synced. One way out: supportsUploading is false in the XML. -->
+        <service android:name=".MirrorSyncService" android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter" />
+            </intent-filter>
+            <meta-data android:name="android.content.SyncAdapter" android:resource="@xml/contacts_sync" />
+        </service>
     </application>
 </manifest>

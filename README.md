@@ -142,6 +142,20 @@ A subject is used as the title when the sharing app sends one, and dropped from 
 
 Images are out of scope: there is nowhere to keep an attachment yet.
 
+## In the phone's own contacts
+
+Switched off until asked for, under Sync and account: **Show these people in the phone's contacts**. With it on, the app's people are written into the address book under an Allo account, so they turn up in the Contacts app, in the dialer, and in anything else that reads contacts - which is where somebody actually looks somebody up.
+
+One direction. Nothing typed in the Contacts app comes back here. A mirror that wrote both ways needs a rule for the case where both sides changed since the last sync, and a wrong rule there is visible to every app on the phone; the importer under "Más" remains the way to bring people in, once, on request.
+
+Three things are worth knowing about how it behaves:
+
+- **The rows belong to an account, and switching the mirror off removes the account.** The system takes its contacts with it, which means undoing the mirror is not this app's code running correctly - it happens even if the app has been uninstalled in the meantime.
+- **Nothing is rewritten unless the address book would show something different.** Each card carries a fingerprint of the parts that reach the address book, so a new note, a reminder or a rhythm does not touch the contact. Rewriting is not free: it moves the contact's last-updated stamp, which tells every other app that somebody changed when nobody did.
+- **People removed in the app leave the address book too.** A mirror that only ever adds is how a dialer fills up with people who were deleted months ago.
+
+Everything written is keyed by the card's UID, so renaming somebody is a rename rather than a new person plus an orphan.
+
 ## Requirements on the server
 
 - opencloud-contacts with the mobile-link patch (it generates the code).

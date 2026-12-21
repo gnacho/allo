@@ -404,6 +404,8 @@
         <item quantity="one">1 minuto</item>
         <item quantity="other">%1$d minutos</item>
     </plurals>
+    <string name="mirror_setting">Que esta gente salga en los contactos del móvil</string>
+    <string name="mirror_setting_hint">Los escribe en la agenda bajo una cuenta de Allo, para que aparezcan en Contactos y en el marcador. En un solo sentido: lo que escribas en Contactos no vuelve aquí. Al desactivarlo se quitan.</string>
     <string name="notify_setting">Avisarme en este móvil</string>
     <string name="notify_setting_hint">Una vez al día, con lo que toca hoy o se ha pasado.</string>
     <string name="notify_hour">Hora del aviso</string>

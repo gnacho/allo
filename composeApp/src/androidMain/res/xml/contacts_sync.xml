@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Contacts, one way: the app's cards out to the address book.
+
+  supportsUploading is false because it is false. Declaring it true would make
+  the system ask this app to upload local edits, and there is nothing here
+  that can accept them - a mirror that silently dropped what somebody typed in
+  the Contacts app would be worse than one that never offered.
+
+  userVisible so the account and its sync show up in the system settings,
+  where somebody can see what is running and switch it off without coming back
+  into the app.
+-->
+<sync-adapter xmlns:android="http://schemas.android.com/apk/res/android"
+    android:contentAuthority="com.android.contacts"
+    android:accountType="club.cloudless.allo.account"
+    android:supportsUploading="false"
+    android:userVisible="true"
+    android:isAlwaysSyncable="true" />
