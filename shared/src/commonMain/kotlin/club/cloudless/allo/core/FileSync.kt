@@ -200,7 +200,20 @@ class FileSync(
         for (dir in dirs) {
             val name = FileLayout.canonical(dir.href.trimEnd('/').substringAfterLast('/'))
             if (dir.etag != null && dir.etag == store.dirEtag(book, name)) continue
-            report = descend(book, root, name, dir.etag, mine[name].orEmpty(), report)
+            report = try {
+                descend(book, root, name, dir.etag, mine[name].orEmpty(), report)
+            } catch (e: ServerException) {
+                // The folder was there a request ago - the root listing named
+                // it - and is not there now, so somebody cleared this person's
+                // history while the sync was running. Nothing to read and
+                // nothing to decide: the run is left unfinished, and the next
+                // one lists the root, does not find the folder, and forgets its
+                // rows through the one path that does that (#103). Before this
+                // the 404 came out of `sync` as `server 404` and took the rest
+                // of the book's folders down with it.
+                if (e.status != 404) throw e
+                report.copy(offline = true)
+            }
         }
 
         // A directory the phone has rows under that the server no longer lists.
@@ -242,7 +255,12 @@ class FileSync(
         // sync stop at the cheap Depth 0 check and never look inside again. The
         // rows would be kept - which was the point - and then kept for ever,
         // out of step with the server and nobody any the wiser.
-        if (trustworthy) store.setDirEtag(book, "", rootEtag)
+        // `report.offline` is the descent saying the same thing about a folder:
+        // it did not believe a listing, or found one gone mid-run. Nothing else
+        // can have set it by here - `push` throws rather than reports - so it
+        // means exactly "this run did not finish", and a note that the book has
+        // been seen at this version would be a note that is not true.
+        if (trustworthy && !report.offline) store.setDirEtag(book, "", rootEtag)
         return report
     }
 
@@ -255,7 +273,8 @@ class FileSync(
         start: PrmSync.Report,
     ): PrmSync.Report {
         var report = start
-        val present = remote.list(root + name + "/", children = true).refs
+        val listing = remote.list(root + name + "/", children = true)
+        val present = listing.refs
         val plan = FileLayout.plan(present, rows)
 
         for (file in plan.fetch) {
@@ -288,7 +307,39 @@ class FileSync(
             report = report.copy(received = report.received + 1)
         }
 
-        report = drop(plan.remove, report)
+        // A row of ours whose file was not in the listing is a row somebody
+        // deleted - or a row the listing did not mention, which is not the same
+        // thing and used to be indistinguishable. #93 taught the top of [pull]
+        // that much; this is the same lesson one level down, where it was
+        // missing, and the rows under one person's folder are no less theirs
+        // than the whole book is (#102).
+        //
+        // Asked instead of guessed, as a 404 to a write is (#96): one request
+        // each, only for the files that are about to be deleted, so an ordinary
+        // sync pays nothing and a real deletion pays as much as the deletion.
+        // That beats the heuristic the root uses, which cannot tell "this
+        // person's history was cleared" - an everyday thing - from "the server
+        // did not list it", and so would have to keep the rows for ever.
+        val absent = mutableListOf<String>()
+        var keptBack = false
+        for (id in plan.remove) {
+            val row = rows.firstOrNull { it.localId == id } ?: continue
+            if (remote.read(root + name + "/" + FileLayout.name(row.kind, row.localId)) == null) {
+                absent += id
+            } else {
+                keptBack = true
+            }
+        }
+        report = drop(absent, report)
+
+        // Not believed means not written down. The folder's etag is the phone's
+        // note that it has seen this version of it, and a listing that hid a
+        // file - or refused one, which reaches here as a file that is missing
+        // and still readable - is not a version of anything. Refusals over
+        // files the phone does not hold are counted for the same reason: a row
+        // written elsewhere that this listing would not name must not be shut
+        // out by an etag saying there is nothing new to see.
+        if (keptBack || listing.refused > 0) return report.copy(offline = true)
         store.setDirEtag(book, name, etag)
         return report
     }

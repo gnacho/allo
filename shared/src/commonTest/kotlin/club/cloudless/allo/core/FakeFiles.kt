@@ -127,6 +127,30 @@ class FakeFiles : FileRemote {
      */
     var hideChildren = false
 
+    /**
+     * The same, for one collection rather than all of them.
+     *
+     * The shape a bad answer actually arrives in: a server lists the book's
+     * root perfectly well and then has nothing to say about one person's
+     * folder. [hideChildren] cannot show that, because hiding the root's
+     * children trips the guard at the top of `pull` and the descent never runs.
+     */
+    var hideChildrenOf: ((String) -> Boolean)? = null
+
+    /**
+     * Runs just before a listing is answered, which is a test's way of being
+     * somebody clearing a folder while the sync is between requests.
+     */
+    var onList: ((String) -> Unit)? = null
+
+    /**
+     * A status answered to a collection's own PROPFIND, rather than inside a
+     * parent's listing: an expired token, a share pulled, a server in trouble.
+     * [refuse] cannot say this - it refuses a child *within* an answer, which
+     * is a different thing and reaches the app as a count, not an exception.
+     */
+    var refuseListing: ((String) -> Int?)? = null
+
     fun remove(href: String) {
         val p = norm(href)
         files.remove(p)
@@ -148,10 +172,12 @@ class FakeFiles : FileRemote {
     override suspend fun list(href: String, children: Boolean): Listing {
         val p = norm(href)
         check("propfind ${if (children) 1 else 0} $p")
+        onList?.invoke(p)
+        refuseListing?.invoke(p)?.let { throw ServerException(it, "refused") }
         if (p !in dirs) throw ServerException(404, "not found")
         val said = spell ?: { it }
         val self = FileRef(said("$p/".replace("//", "/")), etags[p], collection = true)
-        if (!children || hideChildren) return Listing(listOf(self))
+        if (!children || hideChildren || hideChildrenOf?.invoke(p) == true) return Listing(listOf(self))
         val kids = (dirs + files.keys)
             .filter { it != p && it.startsWith(if (p == "/") "/" else "$p/") }
             .filter { it.removePrefix(if (p == "/") "/" else "$p/").none { c -> c == '/' } }
