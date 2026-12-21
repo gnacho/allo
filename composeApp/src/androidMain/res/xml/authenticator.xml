@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The account the mirrored contacts belong to.
+
+  An account is not optional for this: rows in the address book belong to one,
+  and rows written without one are the phone's own local contacts, which this
+  app would then be editing. Owning an account also means the mirror can be
+  undone in one move - removing the account takes its contacts with it, which
+  is the behaviour somebody expects and is handled by the system rather than
+  by code here.
+
+  No label of its own beyond the app's name, and no settings screen: there is
+  nothing to log into. The account exists to own rows.
+-->
+<account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accountType="club.cloudless.allo.account"
+    android:icon="@mipmap/ic_launcher"
+    android:smallIcon="@mipmap/ic_launcher"
+    android:label="@string/app_name" />

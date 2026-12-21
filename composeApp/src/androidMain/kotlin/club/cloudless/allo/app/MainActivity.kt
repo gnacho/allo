@@ -134,6 +134,51 @@ class MainActivity : FragmentActivity() {
             openFile.launch(arrayOf(mime, "text/plain", "*/*"))
         }
 
+        override val canMirrorContacts = true
+
+        /**
+         * Both of them, and the reading one is not an oversight.
+         *
+         * Measured: granting only WRITE_CONTACTS leaves READ_CONTACTS denied,
+         * and the first thing the mirror does is read back what it wrote last
+         * time, so the sync failed with a SecurityException on its own rows.
+         * Permissions in a group have not been granted together since
+         * Android 6; the dialog mentioning "contacts" covers both and asks
+         * once.
+         */
+        override val mirrorAllowed: Boolean
+            get() = MIRROR_PERMISSIONS.all {
+                ContextCompat.checkSelfPermission(this@MainActivity, it) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+
+        /**
+         * Switching the mirror on creates the account and asks for a first
+         * sync; switching it off removes the account, which is what takes the
+         * rows away - the system does that, not this app, so it happens even
+         * if the app is uninstalled in between.
+         *
+         * The permission is asked for here rather than at the first sync: a
+         * dialog that appears while somebody is somewhere else in the app,
+         * about a thing they switched on minutes ago, is a dialog nobody
+         * connects to anything.
+         */
+        override var mirrorContacts: Boolean
+            get() = settings.mirrorEnabled
+            set(v) {
+                settings.mirrorEnabled = v
+                if (v) {
+                    if (!mirrorAllowed) {
+                        mirrorPermission.launch(MIRROR_PERMISSIONS)
+                    } else {
+                        MirrorAccount.enable(this@MainActivity)
+                        MirrorAccount.syncNow(this@MainActivity)
+                    }
+                } else {
+                    MirrorAccount.disable(this@MainActivity)
+                }
+            }
+
         override val canImportContacts = true
 
         override fun readSystemContacts(onResult: (List<Import.Person>?) -> Unit) {
@@ -218,6 +263,27 @@ class MainActivity : FragmentActivity() {
 
     private val settings by lazy { Settings(this) }
 
+    /** Reading is how the mirror knows what it already wrote. */
+    private val MIRROR_PERMISSIONS = arrayOf(
+        android.Manifest.permission.READ_CONTACTS,
+        android.Manifest.permission.WRITE_CONTACTS,
+    )
+
+    /**
+     * Refused, and the setting goes back off by itself.
+     *
+     * A switch left on that cannot do anything is how somebody concludes the
+     * app is broken, and it would also mean asking again every launch.
+     */
+    private val mirrorPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.all { it }) {
+            MirrorAccount.enable(this)
+            MirrorAccount.syncNow(this)
+        } else {
+            settings.mirrorEnabled = false
+        }
+    }
+
     private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Either answer is final enough: Android stops showing the dialog after
         // two refusals, and the settings screen says so when it is blocked.
@@ -247,6 +313,20 @@ class MainActivity : FragmentActivity() {
      * lost without a word, together with anything half typed on it. Measured
      * before fixing: a contact's card open, phone turned, home screen.
      */
+    /**
+     * Leaving the app is when the address book is brought up to date.
+     *
+     * Here rather than after every edit because the app works with no server
+     * at all: a card added offline would otherwise wait for a sync that never
+     * comes. Cheap to ask for even when nothing changed - the adapter
+     * compares fingerprints and writes nothing - and the system is what
+     * decides whether to actually run it.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (actions.mirrorContacts) MirrorAccount.syncNow(this)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_STACK, ScreenState.write(nav.stack))

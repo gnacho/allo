@@ -189,6 +189,25 @@ interface PlatformActions {
     fun askCalls() {}
 
     /**
+     * Whether this platform has an address book of its own to mirror into.
+     * A desktop does not, which is why this is a platform question and not a
+     * setting everybody sees.
+     */
+    val canMirrorContacts: Boolean get() = false
+
+    /**
+     * Whether the app's people are written into the phone's address book, so
+     * they appear in the dialer. One way: nothing typed in the Contacts app
+     * comes back here.
+     */
+    var mirrorContacts: Boolean
+        get() = false
+        set(_) {}
+
+    /** Whether the system is letting it, which is a separate thing again. */
+    val mirrorAllowed: Boolean get() = false
+
+    /**
      * Whether this platform can hand a file to somebody, which is the only
      * part of exporting that is not already written.
      */

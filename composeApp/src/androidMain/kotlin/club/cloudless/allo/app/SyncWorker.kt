@@ -20,6 +20,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val ocrm = AndroidPlatform.ocrm(applicationContext, BuildConfig.ALLOW_HTTP)
         if (ocrm.connection.value == null) return Result.success()
         val r = ocrm.syncNow()
+        // Cards may have arrived, so the address book may be out of date.
+        // Asked for rather than done here: the mirror is the sync adapter's
+        // job, and the system is better than this worker at deciding when.
+        if (r.error == null && !r.offline) MirrorAccount.syncNow(applicationContext)
         return when {
             r.error == "unauthorized" -> Result.failure() // needs the person: no point retrying
             r.offline || r.error != null -> Result.retry()

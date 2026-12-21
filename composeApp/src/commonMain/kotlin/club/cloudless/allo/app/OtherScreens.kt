@@ -224,6 +224,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     var calls by remember { mutableStateOf(platform.callsEnabled) }
     var hour by remember { mutableStateOf(platform.notifyHour) }
     var pickingHour by remember { mutableStateOf(false) }
+    var mirror by remember { mutableStateOf(platform.mirrorContacts) }
     var weekday by remember { mutableStateOf(platform.digestWeekday) }
     var pickingDay by remember { mutableStateOf(false) }
     val now = ocrm.nowSeconds()
@@ -306,6 +307,21 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                             calls = it
                             platform.callsEnabled = it
                             if (it && !platform.callsAllowed) platform.askCalls()
+                        })
+                    },
+                )
+            }
+            // The one setting that changes what other apps on the phone see,
+            // which is why it is worded as what it does rather than as a
+            // feature name, and why it is off until asked for.
+            if (platform.canMirrorContacts) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.mirror_setting)) },
+                    supportingContent = { Text(stringResource(Res.string.mirror_setting_hint)) },
+                    trailingContent = {
+                        Switch(checked = mirror, onCheckedChange = {
+                            mirror = it
+                            platform.mirrorContacts = it
                         })
                     },
                 )

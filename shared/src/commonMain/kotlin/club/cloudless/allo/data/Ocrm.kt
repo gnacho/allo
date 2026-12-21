@@ -487,6 +487,17 @@ class Ocrm(
 
     /** The person a notification is about, whichever book they live in. */
     /**
+     * Every card the app holds, in every book, as it is stored.
+     *
+     * For the address-book mirror, which wants the vCard rather than the
+     * app's own view of a person: the mirror writes names, numbers and
+     * birthdays, and those live in the card, including the ones this app has
+     * no screen for.
+     */
+    fun allVCards(): List<String> =
+        books().flatMap { b -> store.contacts(b).filter { !it.deleted }.map { it.vcard } }
+
+    /**
      * Everybody past their own rhythm, in every book, for the weekly digest.
      *
      * Every book rather than the one on screen, like [dueToday] and for the
