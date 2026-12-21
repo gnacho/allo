@@ -217,5 +217,11 @@ object DavXml {
             .map { DavRef(it.href, it.etag) },
         removed = ms.responses.filter { it.status == 404 }.map { it.href },
         token = ms.syncToken,
+        // 404 is not in here: in a sync-collection that is the server saying a
+        // card was deleted, which is the whole point of asking. Anything else
+        // with a status of its own is a response that could not be read, and a
+        // listing missing part of itself is not evidence that the rest was
+        // deleted. Issue #93.
+        refused = ms.responses.count { it.status != null && it.status !in 200..299 && it.status != 404 },
     )
 }

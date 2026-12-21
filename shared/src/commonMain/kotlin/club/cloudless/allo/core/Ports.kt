@@ -36,7 +36,7 @@ interface FileRemote {
      * A collection that is not there answers 404, which is a [ServerException]
      * and not an error: it means nothing has ever been written for this book.
      */
-    suspend fun list(href: String, children: Boolean): List<FileRef>
+    suspend fun list(href: String, children: Boolean): Listing
 
     /** GET. The body, or null when the file is no longer there. */
     suspend fun read(href: String): String?
@@ -57,6 +57,20 @@ interface FileRemote {
 
 /** One entry of a PROPFIND. */
 data class FileRef(val href: String, val etag: String?, val collection: Boolean)
+
+/**
+ * The answer to a PROPFIND: what it listed, and how much of it could not be
+ * read.
+ *
+ * [refused] is the count of responses the server returned with a status of its
+ * own that was not a success - a 403 on one folder, a 404 on another. They
+ * used to be filtered out and forgotten, which made "the server listed nothing"
+ * and "the server refused everything" the same value: an empty list. Sync works
+ * out what was deleted by subtracting what was listed from what the phone
+ * holds, so those two being the same value meant a refusal deleted a book.
+ * Issue #93.
+ */
+data class Listing(val refs: List<FileRef>, val refused: Int = 0)
 
 /** Local storage of the relationship rows and of what is still to be sent. */
 interface LocalStore {
@@ -112,7 +126,17 @@ interface DavRemote {
 }
 
 data class DavRef(val href: String, val etag: String?)
-data class DavSync(val changed: List<DavRef>, val removed: List<String>, val token: String?)
+data class DavSync(
+    val changed: List<DavRef>,
+    val removed: List<String>,
+    val token: String?,
+    /**
+     * Responses the server refused rather than listed. See [Listing.refused]:
+     * a full listing is subtracted from what the phone holds, so one that was
+     * partly refused is not evidence of a deletion. Issue #93.
+     */
+    val refused: Int = 0,
+)
 data class DavCard(val href: String, val etag: String?, val vcard: String)
 
 /** A contact as the phone keeps it. */

@@ -195,6 +195,37 @@ class FakeDav : DavRemote {
     var forgetTokensBefore = 0
     var offline = false
 
+    /**
+     * A 403 that is *not* the token having expired: a share pulled, an ACL
+     * changed, an auth gateway in the way. The body has no `valid-sync-token`
+     * in it, because that is not what happened.
+     *
+     * Until #93 this was indistinguishable from [forgetTokensBefore], so an
+     * address book the phone had merely lost access to was read as a book to
+     * list again - and a listing it could not get was read as a book emptied.
+     */
+    var refuseWith: Int? = null
+
+    /**
+     * Responses the server returns with a status of its own instead of a card,
+     * inside an otherwise fine 207. The cards are still listed here: the point
+     * is what the phone does when told that part of the answer is missing.
+     */
+    var refusedResponses = 0
+
+    /** A 207 that lists nothing at all, with the cards still on the server. */
+    var listNothing = false
+
+    /**
+     * Cards the server has but leaves out of a listing - the half of a refusal
+     * that [refusedResponses] only counts. A test that wants the absence to
+     * mean something has to produce the absence.
+     */
+    var hiddenFromListing = emptySet<String>()
+
+    /** How many sync-collection requests arrived, and with which token. */
+    val listings = mutableListOf<String?>()
+
     private fun touch(href: String) { history += (++version) to href }
     private fun newEtag() = "\"e${++etagSeq}\""
 
@@ -209,17 +240,25 @@ class FakeDav : DavRemote {
 
     override suspend fun syncCollection(book: String, token: String?): DavSync {
         if (offline) throw OfflineException("no network")
+        listings += token
+        refuseWith?.let { throw ServerException(it, "<d:error><d:need-privileges/></d:error>") }
         val from = token?.removePrefix("t")?.toInt()
-        if (from != null && from < forgetTokensBefore) throw ServerException(403, "valid-sync-token")
+        if (from != null && from < forgetTokensBefore) {
+            throw ServerException(403, "<d:error><d:valid-sync-token/></d:error>")
+        }
         val mine = cards.filterKeys { it.startsWith(book) }
         if (from == null) {
-            return DavSync(mine.map { DavRef(it.key, it.value.etag) }, emptyList(), "t$version")
+            val listed = if (listNothing) emptyList() else {
+                mine.filterKeys { it !in hiddenFromListing }.map { DavRef(it.key, it.value.etag) }
+            }
+            return DavSync(listed, emptyList(), "t$version", refusedResponses)
         }
         val touched = history.filter { it.first > from }.map { it.second }.distinct().filter { it.startsWith(book) }
         return DavSync(
             touched.filter { it in cards }.map { DavRef(it, cards.getValue(it).etag) },
             touched.filter { it !in cards },
             "t$version",
+            refusedResponses,
         )
     }
 

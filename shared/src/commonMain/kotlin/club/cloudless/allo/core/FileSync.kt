@@ -188,13 +188,13 @@ class FileSync(
         } catch (e: ServerException) {
             if (e.status == 404) return report else throw e
         }
-        val rootEtag = rootRefs.firstOrNull()?.etag
+        val rootEtag = rootRefs.refs.firstOrNull()?.etag
         if (rootEtag != null && rootEtag == store.dirEtag(book, "")) return report
 
         val listing = remote.list(root, children = true)
         // Depth 1 includes the collection itself; it is not one of its own
         // children and descending into it would read the whole book.
-        val dirs = listing.filter { it.collection && !same(it.href, root) }
+        val dirs = listing.refs.filter { it.collection && !same(it.href, root) }
         val mine = store.items(book).groupBy { FileLayout.dir(it.kind, it.contact) }
 
         for (dir in dirs) {
@@ -206,16 +206,43 @@ class FileSync(
         // A directory the phone has rows under that the server no longer lists.
         // Deleting a contact's whole folder is a legitimate way to clear their
         // history, and the rows have to go with it.
+        //
+        // Only when the listing is worth subtracting from, though. Two ways it
+        // is not, and both of them used to delete the book (#93):
+        //
+        // - it refused part of itself, so what is missing from it is not
+        //   evidence of anything;
+        // - it came back with no folders at all while the phone holds rows
+        //   under several. A book really being emptied looks exactly like this,
+        //   and it is the rarer of the two by a long way: the other one is any
+        //   server that answers a 207 of refusals, or a proxy in a bad mood.
+        //   Showing rows that are no longer there is recoverable; deleting the
+        //   only copy of what somebody wrote is not.
         val listed = dirs.map { FileLayout.canonical(it.href.trimEnd('/').substringAfterLast('/')) }.toSet()
-        for ((name, rows) in mine) {
-            if (name in listed) continue
-            report = forget(book, name, rows, report)
+        val trustworthy = listing.refused == 0 && (dirs.isNotEmpty() || mine.isEmpty())
+        if (trustworthy) {
+            for ((name, rows) in mine) {
+                if (name in listed) continue
+                report = forget(book, name, rows, report)
+            }
+        } else {
+            // Not an error to put on screen - there may be nothing wrong with
+            // the server - but the run must not look finished, or the next one
+            // would skip it on the root etag and never look again.
+            report = report.copy(offline = true)
         }
 
         // Last, and only once everything below it went in: a crash halfway
         // leaves the root looking changed and the next sync descends again,
         // which is the cheap mistake. The expensive one is the other way.
-        store.setDirEtag(book, "", rootEtag)
+        //
+        // And not at all when the listing could not be believed. The root etag
+        // is the phone's note that it has seen this version of the book; taking
+        // that note on an answer it decided to ignore would make every later
+        // sync stop at the cheap Depth 0 check and never look inside again. The
+        // rows would be kept - which was the point - and then kept for ever,
+        // out of step with the server and nobody any the wiser.
+        if (trustworthy) store.setDirEtag(book, "", rootEtag)
         return report
     }
 
@@ -228,7 +255,7 @@ class FileSync(
         start: PrmSync.Report,
     ): PrmSync.Report {
         var report = start
-        val present = remote.list(root + name + "/", children = true)
+        val present = remote.list(root + name + "/", children = true).refs
         val plan = FileLayout.plan(present, rows)
 
         for (file in plan.fetch) {

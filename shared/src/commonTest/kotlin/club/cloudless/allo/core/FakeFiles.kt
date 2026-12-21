@@ -111,6 +111,22 @@ class FakeFiles : FileRemote {
     /** A change made on the server between syncs, by another phone. */
     fun touch(href: String, body: String) = seedFile(href, body)
 
+    /**
+     * A new etag on a collection without anything under it having changed, so
+     * the cheap Depth 0 check does not short-circuit the next sync. Needed by
+     * tests whose change is in how the server *answers* rather than in what it
+     * holds - [refuse], [hideChildren] - since those leave no etag behind.
+     */
+    fun bump(href: String) = stamp(norm(href))
+
+    /**
+     * A server that lists a collection but nothing inside it, while the
+     * contents are still there. A proxy with an opinion, a server mid-upgrade,
+     * an index not yet rebuilt. Indistinguishable from an emptied book by
+     * looking at the answer, which is why #93 deleted one for the other.
+     */
+    var hideChildren = false
+
     fun remove(href: String) {
         val p = norm(href)
         files.remove(p)
@@ -121,18 +137,31 @@ class FakeFiles : FileRemote {
 
     // --- FileRemote ----------------------------------------------------------
 
-    override suspend fun list(href: String, children: Boolean): List<FileRef> {
+    /**
+     * Responses this server answers with a status of its own instead of a
+     * listing: a path to the number to put on it. A 403 on one folder is the
+     * ordinary shape of a share being pulled while a sync runs, and until #93
+     * it was indistinguishable from the folder not existing.
+     */
+    var refuse: ((String) -> Int?)? = null
+
+    override suspend fun list(href: String, children: Boolean): Listing {
         val p = norm(href)
         check("propfind ${if (children) 1 else 0} $p")
         if (p !in dirs) throw ServerException(404, "not found")
         val said = spell ?: { it }
         val self = FileRef(said("$p/".replace("//", "/")), etags[p], collection = true)
-        if (!children) return listOf(self)
+        if (!children || hideChildren) return Listing(listOf(self))
         val kids = (dirs + files.keys)
             .filter { it != p && it.startsWith(if (p == "/") "/" else "$p/") }
             .filter { it.removePrefix(if (p == "/") "/" else "$p/").none { c -> c == '/' } }
+        val refused = kids.count { refuse?.invoke(it) != null }
+        val listedKids = kids.filter { refuse?.invoke(it) == null }
             .map { FileRef(said(if (it in dirs) "$it/" else it), etags[it], it in dirs) }
-        return listOf(self) + kids
+        // Every child refused and nothing readable is what the real transport
+        // turns into an [UnreadableException]; the fake stops short of that so
+        // a test can still look at the count.
+        return Listing(listOf(self) + listedKids, refused)
     }
 
     override suspend fun read(href: String): String? {
