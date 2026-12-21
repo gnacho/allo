@@ -52,6 +52,7 @@ import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Reminders
+import club.cloudless.allo.core.Transport
 import club.cloudless.allo.data.Ocrm
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
@@ -134,12 +135,10 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
             }
         }
         item { SectionTitle(stringResource(Res.string.more_things)) }
-        if (sync.crmAvailable != false) {
-            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_pets)) }, modifier = Modifier.clickable { nav.go(Screen.Pets) }) }
-            // The journal belongs to the book rather than to anybody in it, so
-            // this is the only way in: there is no sheet to hang it off.
-            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_journal)) }, modifier = Modifier.clickable { nav.go(Screen.Journal) }) }
-        }
+        item { ListItem(headlineContent = { Text(stringResource(Res.string.more_pets)) }, modifier = Modifier.clickable { nav.go(Screen.Pets) }) }
+        // The journal belongs to the book rather than to anybody in it, so
+        // this is the only way in: there is no sheet to hang it off.
+        item { ListItem(headlineContent = { Text(stringResource(Res.string.more_journal)) }, modifier = Modifier.clickable { nav.go(Screen.Journal) }) }
         // Next to the things rather than to the settings: copying people in is
         // something somebody does once, on purpose, not a preference.
         if (platform.canImportContacts) {
@@ -163,16 +162,7 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
                 modifier = Modifier.clickable { nav.go(Screen.Sync) },
             )
         }
-        if (sync.crmAvailable == false) {
-            item {
-                Text(
-                    stringResource(Res.string.more_crm_off),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp),
-                )
-            }
-        }
+
     }
 }
 
@@ -274,6 +264,31 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 ListItem(overlineContent = { Text(stringResource(Res.string.sync_server)) }, headlineContent = { Text(c.server) })
                 ListItem(overlineContent = { Text(stringResource(Res.string.sync_user)) }, headlineContent = { Text(c.user) })
                 c.expires?.let { ListItem(overlineContent = { Text(stringResource(Res.string.sync_token_expires)) }, headlineContent = { Text(it.substringBefore('T')) }) }
+                // Where the rows are kept, which a server decides rather than
+                // the user. Shown because it explains what somebody would
+                // otherwise have to guess at - why a folder appeared in their
+                // files, or why the app on another device and this one agree
+                // about contacts but not yet about everything else - and
+                // because it is the thing to say first when something is wrong.
+                sync.transport?.let { t ->
+                    ListItem(
+                        overlineContent = { Text(stringResource(Res.string.sync_storage)) },
+                        headlineContent = {
+                            Text(
+                                stringResource(
+                                    if (t == Transport.MODULE) Res.string.sync_storage_module else Res.string.sync_storage_files,
+                                ),
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                stringResource(
+                                    if (t == Transport.MODULE) Res.string.sync_storage_module_hint else Res.string.sync_storage_files_hint,
+                                ),
+                            )
+                        },
+                    )
+                }
                 // Only worth offering while there is something to offer, and
                 // only with an account to offer it to.
                 if (local.first > 0 || local.second > 0) {

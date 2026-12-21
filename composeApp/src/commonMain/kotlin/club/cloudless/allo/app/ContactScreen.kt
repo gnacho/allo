@@ -104,8 +104,12 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
 
     LaunchedEffect(href) { ocrm.viewed(href) }
     val c = contact ?: return
-    val crmOn = sync.crmAvailable != false
-    val tabs = if (crmOn) ContactTab.entries else listOf(ContactTab.DETAILS)
+    // Every tab, on every server. Until #61 a server without the `prm` module
+    // left a contact with nothing but their phone number: no history, no
+    // reminders, nothing anybody had written about them. The rows are now kept
+    // as files when the module is not there, and a contact has their notebook
+    // either way.
+    val tabs = ContactTab.entries
     val shownTab = if (tab in tabs) tab else ContactTab.DETAILS
     val now = ocrm.nowSeconds()
     val today = ocrm.today()
@@ -222,14 +226,12 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             }
             item { Box(Modifier.padding(48.dp)) }
         }
-        if (crmOn) {
-            ExtendedFloatingActionButton(
-                onClick = { sheet = true },
-                icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text(stringResource(Res.string.contact_log)) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            )
-        }
+        ExtendedFloatingActionButton(
+            onClick = { sheet = true },
+            icon = { Icon(Icons.Filled.Add, null) },
+            text = { Text(stringResource(Res.string.contact_log)) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
     }
 
     if (sheet) {

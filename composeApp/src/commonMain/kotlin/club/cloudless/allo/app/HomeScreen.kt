@@ -135,60 +135,58 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                 }
             }
         }
-        if (sync.crmAvailable != false) {
-            item { SectionTitle(stringResource(Res.string.home_attention)) }
-            if (data.attention.isEmpty()) {
-                item { EmptyState(stringResource(Res.string.home_all_clear), stringResource(Res.string.home_all_clear_hint)) }
-            }
-            items(data.attention) { a ->
-                val (uid, title, sub) = when (a) {
-                    is Feed.Attention.Reminder -> Triple(
-                        a.item.contact,
-                        a.item.data.string("label")
-                            ?: stringResource(if (a.item.kind == Kind.DATE) Res.string.kind_date else Res.string.kind_reminder),
-                        countdown(a.days),
-                    )
-                    is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: stringResource(Res.string.kind_task), stringResource(Res.string.home_task_due, countdown(a.days)))
-                    // A person whose cadence is set but who has nothing
-                    // logged is not "0 days ago": the app does not know when
-                    // they were last spoken to, and saying a number it made up
-                    // is how a list like this stops being believed.
-                    is Feed.Attention.Stale -> Triple(
-                        a.person.uid,
-                        stringResource(Res.string.home_stale_title, a.person.name.ifBlank { thisPerson }),
-                        a.days?.let { stringResource(Res.string.home_last_contact, it) } ?: stringResource(Res.string.home_never_contacted),
-                    )
-                }
-                val name = data.names[uid].orEmpty()
-                ListItem(
-                    headlineContent = { Text(title) },
-                    supportingContent = { Text(if (a is Feed.Attention.Stale || name.isEmpty()) sub else "$name · $sub") },
-                    leadingContent = { Avatar(name.ifEmpty { "?" }, uid ?: "?") },
-                    modifier = Modifier.clickable { data.hrefByUid[uid]?.let { nav.go(Screen.Contact(it)) } },
+        item { SectionTitle(stringResource(Res.string.home_attention)) }
+        if (data.attention.isEmpty()) {
+            item { EmptyState(stringResource(Res.string.home_all_clear), stringResource(Res.string.home_all_clear_hint)) }
+        }
+        items(data.attention) { a ->
+            val (uid, title, sub) = when (a) {
+                is Feed.Attention.Reminder -> Triple(
+                    a.item.contact,
+                    a.item.data.string("label")
+                        ?: stringResource(if (a.item.kind == Kind.DATE) Res.string.kind_date else Res.string.kind_reminder),
+                    countdown(a.days),
+                )
+                is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: stringResource(Res.string.kind_task), stringResource(Res.string.home_task_due, countdown(a.days)))
+                // A person whose cadence is set but who has nothing
+                // logged is not "0 days ago": the app does not know when
+                // they were last spoken to, and saying a number it made up
+                // is how a list like this stops being believed.
+                is Feed.Attention.Stale -> Triple(
+                    a.person.uid,
+                    stringResource(Res.string.home_stale_title, a.person.name.ifBlank { thisPerson }),
+                    a.days?.let { stringResource(Res.string.home_last_contact, it) } ?: stringResource(Res.string.home_never_contacted),
                 )
             }
-            item { SectionTitle(stringResource(Res.string.home_timeline)) }
-            if (data.timeline.isEmpty()) {
-                item { EmptyState(stringResource(Res.string.home_empty_title), stringResource(Res.string.home_empty_hint)) }
-            }
-            for ((year, entries) in data.timeline) {
-                item { Text("$year", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 20.dp, top = 8.dp)) }
-                items(entries) { e ->
-                    // Who the row is about: its sheet, or the people named
-                    // inside a life event or a journal entry, which belong to
-                    // the book and have no sheet of their own.
-                    val about = Feed.peopleIn(e.item)
-                    val name = about.mapNotNull { data.names[it] }.joinToString(", ")
-                    val first = about.firstOrNull()
-                    ListItem(
-                        // The timeline carries relationships too, and the other
-                        // end of one is a UID until somebody resolves it.
-                        headlineContent = { Text(itemTitle(e.item) { data.names[it] }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text(listOf(name, kindLabel(e.item.kind), ago(e.at, now)).filter { it.isNotEmpty() }.joinToString(" · ")) },
-                        leadingContent = { Avatar(data.names[first].orEmpty().ifEmpty { "?" }, first ?: "?", 36.dp) },
-                        modifier = Modifier.clickable { data.hrefByUid[first]?.let { nav.go(Screen.Contact(it)) } },
-                    )
-                }
+            val name = data.names[uid].orEmpty()
+            ListItem(
+                headlineContent = { Text(title) },
+                supportingContent = { Text(if (a is Feed.Attention.Stale || name.isEmpty()) sub else "$name · $sub") },
+                leadingContent = { Avatar(name.ifEmpty { "?" }, uid ?: "?") },
+                modifier = Modifier.clickable { data.hrefByUid[uid]?.let { nav.go(Screen.Contact(it)) } },
+            )
+        }
+        item { SectionTitle(stringResource(Res.string.home_timeline)) }
+        if (data.timeline.isEmpty()) {
+            item { EmptyState(stringResource(Res.string.home_empty_title), stringResource(Res.string.home_empty_hint)) }
+        }
+        for ((year, entries) in data.timeline) {
+            item { Text("$year", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 20.dp, top = 8.dp)) }
+            items(entries) { e ->
+                // Who the row is about: its sheet, or the people named
+                // inside a life event or a journal entry, which belong to
+                // the book and have no sheet of their own.
+                val about = Feed.peopleIn(e.item)
+                val name = about.mapNotNull { data.names[it] }.joinToString(", ")
+                val first = about.firstOrNull()
+                ListItem(
+                    // The timeline carries relationships too, and the other
+                    // end of one is a UID until somebody resolves it.
+                    headlineContent = { Text(itemTitle(e.item) { data.names[it] }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(listOf(name, kindLabel(e.item.kind), ago(e.at, now)).filter { it.isNotEmpty() }.joinToString(" · ")) },
+                    leadingContent = { Avatar(data.names[first].orEmpty().ifEmpty { "?" }, first ?: "?", 36.dp) },
+                    modifier = Modifier.clickable { data.hrefByUid[first]?.let { nav.go(Screen.Contact(it)) } },
+                )
             }
         }
     }

@@ -6,7 +6,13 @@ for development). It works fully offline and syncs with OpenCloud:
 - **Contacts** over CardDAV (Radicale behind OpenCloud).
 - **The CRM** (activities, notes, tasks, reminders, important dates,
   relationships, pets, gifts, debts, life events, journal) through the `prm`
-  module of [ocapps](https://github.com/gnacho/ocapps).
+  module of [ocapps](https://github.com/gnacho/ocapps), or, on a server that
+  does not have it, as files over plain WebDAV.
+
+Every feature works on every server, and all of them work with no server at all.
+An earlier version hid the lot when the module was missing - no history on a
+contact, no reminders, no pets - which had it backwards: the notebook is the
+app, and the server is where a copy of it is kept.
 
 You connect with a single code (QR or text). The web app generates it at
 **Contacts → Settings → Phone app**. The code still begins with `ocrm1:`: the
@@ -41,6 +47,24 @@ Conflict rules:
 - If the server rejects an operation (4xx), it is dropped and the screen reports it. For an edit, the book is re-read so the phone shows what the server has.
 
 A PUT on the server replaces the whole row, so an edit always sends the whole row. Fields the server derives are translated: a task is sent with `completed`.
+
+**Relationship rows without the module (files).**
+
+A server with no `prm` module still has files, so the rows go in one JSON file each, in a hidden folder in the account's own files:
+
+```
+.allo/<book>-<hash>/<contact UID>/<kind>-<id>.json
+```
+
+A sync is a `PROPFIND Depth: 0` on the book's folder. Servers of this family keep an etag per collection and propagate it upwards, so an unchanged etag means nothing below it moved and a sync with nothing to do is one request; when it has changed, a `Depth: 1` says which contacts' folders moved and only those are opened. `sync-collection` would be the obvious way and is not available: against a files collection the measured answer was `400`.
+
+Three things are worth knowing about it:
+
+- **The folder is a hint; the file is the truth.** A row's book and contact are read from the JSON, never from the path. Servers are free to spell a folder name back differently, and they do - a folder created as `urn%3Auuid%3Aada` is listed as `urn:uuid:ada` - and a phone that did not recognise its own folder would see its rows missing from a listing it had read in full.
+- **Push happens before pull**, as with the module. One consequence differs: an edit queued here, of a row another phone deleted, recreates the row, because a PUT to a free path does not fail. The module loses the edit instead. `If-Match` would prevent it and turn every ordinary race between two phones into a refusal.
+- **A book keeps the transport it started with.** Installing the module later does not move anything: the two keep their rows in different places, so a freshly installed module is empty, and re-deciding would read that emptiness over a history sitting in the files beside it. Moving a book between them is [#89](https://github.com/gnacho/allo/issues/89).
+
+Which one a book uses is shown under **Más → Sync and account**, as "Dónde se guarda".
 
 **Contacts (CardDAV).**
 - Every write is conditional: `If-Match` with the ETag the phone last saw, or `If-None-Match: *` for new contacts.
@@ -158,8 +182,9 @@ Everything written is keyed by the card's UID, so renaming somebody is a rename 
 
 ## Requirements on the server
 
-- opencloud-contacts with the mobile-link patch (it generates the code).
-- ocapps with the change-log patch (`006_changes.sql`, `GET changes`). Without it the app shows **contacts only** and says so under "Más".
+- opencloud-contacts with the mobile-link patch (it generates the code). This is the one requirement: it is what writes the pairing code.
+- Nothing else. With ocapps and its change-log patch (`006_changes.sql`, `GET changes`) the rows go in the module; without it they go in files over WebDAV, and every feature works either way.
+- With no account at all, everything works and stays on the phone.
 
 ## Building
 
