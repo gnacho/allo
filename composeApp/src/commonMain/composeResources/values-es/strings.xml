@@ -293,6 +293,10 @@
     <string name="restore_done_added">Añadidas %1$d personas y %2$d entradas.</string>
     <string name="restore_done_kept">%1$d ya estaban aquí y se han dejado como estaban.</string>
     <string name="restore_done_orphans">%1$d entradas son de alguien cuya ficha no está en este móvil: se conservan y salen en las entradas sin persona.</string>
+    <plurals name="restore_done_moved">
+        <item quantity="one">Una de ellas se guardó con otra cuenta, así que está en el libro de este teléfono.</item>
+        <item quantity="other">%1$d de ellas se guardaron con otra cuenta, así que están en el libro de este teléfono.</item>
+    </plurals>
     <string name="export_made_on">Exportado el</string>
     <string name="export_people">personas</string>
     <string name="export_entries">apuntes</string>

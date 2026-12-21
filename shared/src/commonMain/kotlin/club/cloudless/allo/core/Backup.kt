@@ -64,6 +64,10 @@ object Backup {
         val itemsKept: Int,
         /** Rows whose person is on no card, here or in the file. */
         val orphans: Int,
+        /** People the file filed under a book this phone does not have, moved
+         *  into the phone's own book so that they can be seen at all (#130).
+         *  Reported, because it changes where somebody has to go and look. */
+        val movedHere: Int = 0,
     )
 
     // --- Writing -------------------------------------------------------------
@@ -205,6 +209,74 @@ object Backup {
     }
 
     // --- Restoring -----------------------------------------------------------
+
+    /** [ontoThisPhone]'s answer: the file as it should be written, and how
+     *  many people in it had to be moved to get there. */
+    data class Rehomed(val content: Content, val people: Int)
+
+    /**
+     * Moves whatever belongs to a book this phone does not have into the
+     * phone's own book (#130).
+     *
+     * A backup carries the book each row was filed under, which is right for
+     * putting a phone back as it was and wrong for every other restore: a file
+     * written while paired to one account, restored onto a phone paired to
+     * another, used to go in under the old account's book - a book that is in
+     * no picker and that no screen reads. Everything was written, the counts
+     * said so, and not one of those people could be looked at. Measured: a
+     * card and two rows in, `contactList`, `peopleEverywhere`, `visibleBooks`
+     * and the orphan review all empty, and only the daily notification still
+     * talking about them.
+     *
+     * The phone's own book is the honest destination. It is always in
+     * [Ocrm.books], nothing in it is ever sent anywhere, and `Move it to the
+     * account` already exists for somebody who wants these people uploaded -
+     * which is a decision worth taking on purpose rather than by picking a
+     * file. Restoring straight into the current account's book would push
+     * another address book's people to a server on the strength of a file
+     * picker.
+     *
+     * The sync bookkeeping goes with the book: an etag and a server id from
+     * somebody else's account mean nothing here, and leaving them on would
+     * have the first sync ask about paths that are not ours. Queued uploads
+     * for those rows are dropped for the same reason - they were addressed to
+     * a server this phone is not talking to.
+     */
+    fun ontoThisPhone(content: Content, books: Set<String>): Rehomed {
+        if (content.contacts.all { it.book in books } && content.items.all { it.book in books }) {
+            return Rehomed(content, 0)
+        }
+        val moved = mutableSetOf<String>()
+        val contacts = content.contacts.map { c ->
+            if (c.book in books) c else {
+                val uid = runCatching { VCard.parse(c.vcard).uid }.getOrNull()
+                moved += c.href
+                c.copy(
+                    // Keyed the way every local card is: book + uid + ".vcf".
+                    // Without a readable uid the href is left alone, because a
+                    // made-up key is worse than an ugly one.
+                    href = uid?.let { LocalBook.ID + it + ".vcf" } ?: c.href,
+                    book = LocalBook.ID,
+                    etag = null,
+                    dirty = true,
+                    isNew = true,
+                    conflict = null,
+                )
+            }
+        }
+        val rows = content.items.map { i ->
+            if (i.book in books) i else i.copy(book = LocalBook.ID, remoteId = null, etag = null)
+        }
+        val rehomedRows = content.items.filter { it.book !in books }.map { it.localId }.toSet()
+        return Rehomed(
+            content.copy(
+                contacts = contacts,
+                items = rows,
+                pending = content.pending.filterNot { it.localId in rehomedRows },
+            ),
+            moved.size,
+        )
+    }
 
     /**
      * What to write, given what is already here.

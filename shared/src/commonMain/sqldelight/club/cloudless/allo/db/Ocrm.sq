@@ -186,11 +186,13 @@ SELECT * FROM item WHERE book = ? AND kind = ? ORDER BY updated_at DESC;
 itemsOfBook:
 SELECT * FROM item WHERE book = ? ORDER BY updated_at DESC;
 
--- Every book at once, for the daily notification. What is due does not depend
--- on which book happens to be open on screen, and a phone with an account also
--- has its own book, so asking for one book would drop half the answer.
-itemsOfKindEverywhere:
-SELECT * FROM item WHERE kind IN ? ORDER BY updated_at DESC;
+-- The three kinds the daily notification asks about, in one book. Asked once
+-- per book the app can show rather than of the table, because a row in a book
+-- that is not in `books()` - a backup restored from another account, say - is
+-- a row no screen will ever show, and announcing it would be telling somebody
+-- about a birthday they cannot go and look at (#130).
+itemsOfKind3:
+SELECT * FROM item WHERE book = ? AND kind IN (?, ?, ?) ORDER BY updated_at DESC;
 
 -- The UIDs a row may point at: every contact the phone still has, groups
 -- included, because what makes a row an orphan is that its card is gone, not
@@ -198,10 +200,6 @@ SELECT * FROM item WHERE kind IN ? ORDER BY updated_at DESC;
 -- its rows are already orphans.
 contactUids:
 SELECT uid FROM contact WHERE book = ? AND deleted = 0;
-
--- The same, for the notification, which reads every book at once.
-contactUidsEverywhere:
-SELECT uid FROM contact WHERE deleted = 0;
 
 -- A person's name without caring which book they are in, so a notification can
 -- say who it is about.
