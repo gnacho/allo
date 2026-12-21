@@ -146,8 +146,8 @@
     <string name="local_move_note">Nothing is uploaded now: it is queued and sent by the next sync, so this works offline.</string>
     <string name="local_move_done">Moved. The next sync sends it.</string>
     <plurals name="local_move_skipped">
-        <item quantity="one">%1$d contact stayed on the phone: the account already has someone with the same id. Merge it by hand.</item>
-        <item quantity="other">%1$d contacts stayed on the phone: the account already has someone with the same id. Merge them by hand.</item>
+        <item quantity="one">%1$d contact stayed on this phone, and everything written about them stayed with it: the account already has somebody with the same id. Open both and keep the one you want.</item>
+        <item quantity="other">%1$d contacts stayed on this phone, and everything written about them stayed with them: the account already has somebody with the same id. Open both and keep the ones you want.</item>
     </plurals>
 
     <!-- Home (HomeScreen.kt) -->

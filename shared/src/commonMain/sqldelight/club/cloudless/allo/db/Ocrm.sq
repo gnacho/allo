@@ -322,10 +322,24 @@ moveLocalContacts:
 UPDATE OR IGNORE contact
 SET href = :book || uid || '.vcf', book = :book, etag = NULL, is_new = 1, dirty = 1
 WHERE book = :from;
+-- Run *after* the contacts above, which is what makes the condition readable:
+-- whoever is still in the phone's book is whoever could not move, so their
+-- rows do not move either. A card that stays and is emptied of everything
+-- written about it is a sheet that lies by omission, which is what used to
+-- happen - the card stayed on an `OR IGNORE` and the rows left unconditionally
+-- (#132). Rows with no contact belong to the book rather than to a person, so
+-- they go with the book.
 moveLocalItems:
-UPDATE item SET book = :book WHERE book = :from;
+UPDATE item SET book = :book
+WHERE book = :from
+  AND (contact IS NULL OR contact NOT IN (SELECT uid FROM contact WHERE book = :from));
+-- And the uploads follow their rows: what stayed behind is not queued towards
+-- an account it is not in. An op whose row is gone altogether still moves, as
+-- it did before - a delete to send is all that is left of it.
 moveLocalOps:
-UPDATE pending_op SET book = :book WHERE book = :from;
+UPDATE pending_op SET book = :book
+WHERE book = :from
+  AND local_id NOT IN (SELECT local_id FROM item WHERE book = :from);
 dropLocalBookState:
 DELETE FROM book_state WHERE book = :from;
 localContactCount:
