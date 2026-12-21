@@ -112,9 +112,13 @@ class PrmSync(
      * not idempotent, and retrying them is still the right bet: the answer did
      * not come from the module, so the write it describes did not happen.
      */
-    private fun written(what: String, answer: JsonValue.Obj, id: Long?): JsonValue.Obj {
-        val got = answer.long("id")
-        if (got == null || got <= 0 || (id != null && got != id)) {
+    private fun written(what: String, answer: JsonValue.Obj, id: String?): JsonValue.Obj {
+        val got = answer.text("id")
+        // Read as text so a file transport's path passes the same check as the
+        // module's number. "0" and negatives are still refused: the module
+        // hands out ids from 1 up, so they mean the field was defaulted by
+        // something that was not the module.
+        if (got.isNullOrEmpty() || (got.toLongOrNull() ?: 1L) <= 0L || (id != null && got != id)) {
             val keys = answer.fields.keys.take(6).joinToString(", ").ifEmpty { "nothing" }
             throw UnreadableException("$what answered with $keys, not the row" + if (id != null) " $id" else "")
         }
@@ -128,13 +132,13 @@ class PrmSync(
                 store.transaction {
                     val current = store.item(op.localId)
                     if (current != null) {
-                        store.upsertItem(current.copy(serverId = row.long("id"), data = row, updatedAt = now()))
+                        store.upsertItem(current.copy(remoteId = row.text("id"), data = row, updatedAt = now()))
                     }
                     store.removeOp(op.opId)
                 }
             }
             is PendingOp.Update -> {
-                val id = item?.serverId ?: return store.removeOp(op.opId)
+                val id = item?.remoteId ?: return store.removeOp(op.opId)
                 val row = written("update ${op.kind.wire}", remote.update(op.kind, id, op.input), id)
                 store.transaction {
                     // Only the server's answer to the last queued edit should
@@ -146,7 +150,7 @@ class PrmSync(
                 }
             }
             is PendingOp.Dismiss -> {
-                val id = item?.serverId ?: return store.removeOp(op.opId)
+                val id = item?.remoteId ?: return store.removeOp(op.opId)
                 val row = written("dismiss reminder", remote.dismissReminder(id), id)
                 store.transaction {
                     if (store.pendingOps().none { it.localId == op.localId && it.opId != op.opId }) {
@@ -156,7 +160,7 @@ class PrmSync(
                 }
             }
             is PendingOp.Delete -> {
-                remote.delete(op.kind, op.serverId)
+                remote.delete(op.kind, op.remoteId)
                 store.removeOp(op.opId)
             }
         }
@@ -173,17 +177,17 @@ class PrmSync(
                 val pending = store.pendingOps()
                 for (change in page.changes) {
                     val kind = Kind.fromWire(change.kind) ?: continue // newer server: skip, keep going
-                    val existing = store.itemByServerId(kind, change.id)
+                    val existing = store.itemByRemoteId(kind, change.id)
                     when (change.op) {
                         Op.UPSERT -> {
                             val row = change.item ?: continue
-                            val deletedHere = pending.any { it is PendingOp.Delete && it.kind == kind && it.serverId == change.id }
+                            val deletedHere = pending.any { it is PendingOp.Delete && it.kind == kind && it.remoteId == change.id }
                             if (deletedHere) continue
                             if (existing != null && pending.any { it.localId == existing.localId }) continue
                             store.upsertItem(
                                 Item(
                                     localId = existing?.localId ?: newLocalId(),
-                                    serverId = change.id,
+                                    remoteId = change.id,
                                     kind = kind,
                                     book = row.string("book") ?: book,
                                     contact = row.string("contact")?.takeIf { it.isNotEmpty() },

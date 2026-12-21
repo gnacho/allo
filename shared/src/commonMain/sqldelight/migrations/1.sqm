@@ -1,0 +1,67 @@
+-- Version 2: a row's name on the server becomes text.
+--
+-- It was `server_id INTEGER`, which is the shape of the one transport that
+-- existed: the ocapps `prm` module hands out numeric ids. The file fallback
+-- (#61) names a row by the path of the file it lives in, and a row has one
+-- name rather than one per transport - keeping both an id and an href would be
+-- two columns that can disagree about the same thing.
+--
+-- Why the table is rebuilt rather than left alone. SQLite applies the column's
+-- affinity on the way in: a TEXT column converts the integer 42 to '42' by
+-- itself (measured: `typeof` reads `text` afterwards), and an INTEGER column
+-- converts the string '42' straight back to the integer 42. Leaving the old
+-- declaration would therefore have stored '42' as a number and a path as text,
+-- in the same column - two storage classes the unique index treats as
+-- different keys, and a difference that only shows up on the phones that had
+-- synced before upgrading.
+--
+-- The `CAST` is belt and braces: affinity would do it anyway, and writing it
+-- out means the conversion is stated where somebody reading the migration can
+-- see it rather than inferred from SQLite's rules. The declared type is also
+-- what SQLDelight generates the Kotlin type from, which is the other half of
+-- the reason this cannot be done with a comment.
+--
+-- Nulls stay null, so a row that had not reached the server still has not.
+
+CREATE TABLE item_new (
+    local_id TEXT NOT NULL PRIMARY KEY,
+    remote_id TEXT,
+    kind TEXT NOT NULL,
+    book TEXT NOT NULL,
+    contact TEXT,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    next_at INTEGER
+);
+INSERT INTO item_new(local_id, remote_id, kind, book, contact, data, updated_at, next_at)
+SELECT local_id, CAST(server_id AS TEXT), kind, book, contact, data, updated_at, next_at FROM item;
+-- Dropped by name before the table rather than with it. SQLite frees a table's
+-- indexes when the table goes, so these three lines change nothing on a phone;
+-- SQLDelight's migration checker does not follow that, and without them it
+-- reads the CREATE INDEX statements below as redefinitions and fails the
+-- build. Being explicit costs nothing and keeps the check working.
+DROP INDEX item_server;
+DROP INDEX item_contact;
+DROP INDEX item_next;
+DROP TABLE item;
+ALTER TABLE item_new RENAME TO item;
+CREATE UNIQUE INDEX item_remote ON item(kind, remote_id);
+CREATE INDEX item_contact ON item(book, contact, kind);
+CREATE INDEX item_next ON item(kind, next_at);
+
+-- The outbox carries the name of a row that is already gone locally, so it
+-- needs the same treatment: a queued delete of row 42 has to ask for "42".
+CREATE TABLE pending_op_new (
+    op_id INTEGER NOT NULL PRIMARY KEY,
+    type TEXT NOT NULL,
+    local_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    book TEXT,
+    contact TEXT,
+    remote_id TEXT,
+    input TEXT
+);
+INSERT INTO pending_op_new(op_id, type, local_id, kind, book, contact, remote_id, input)
+SELECT op_id, type, local_id, kind, book, contact, CAST(server_id AS TEXT), input FROM pending_op;
+DROP TABLE pending_op;
+ALTER TABLE pending_op_new RENAME TO pending_op;

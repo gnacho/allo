@@ -95,7 +95,7 @@ fun JournalScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier
                     val day = Journal.writtenAbout(d)?.let { shortDate(CivilDate.ofEpochSecond(it), today) }.orEmpty()
                     val who = Journal.mentionsOf(d).mapNotNull(nameOf)
                     ListItem(
-                        overlineContent = { Text(day + if (e.serverId == null) " · " + stringResource(Res.string.item_unsynced) else "") },
+                        overlineContent = { Text(day + if (e.remoteId == null) " · " + stringResource(Res.string.item_unsynced) else "") },
                         headlineContent = { Text(itemTitle(e), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             val sub = listOf(
@@ -235,7 +235,7 @@ fun JournalForm(
                     }
                 }
 
-                if (item != null && item.serverId == null) {
+                if (item != null && item.remoteId == null) {
                     Text(stringResource(Res.string.form_not_sent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

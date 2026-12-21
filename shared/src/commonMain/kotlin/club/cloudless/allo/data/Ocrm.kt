@@ -296,7 +296,7 @@ class Ocrm(
     fun setFavorite(href: String, on: Boolean) { q.setFavorite(if (on) 1L else 0L, href); changed() }
 
     private fun club.cloudless.allo.db.Item.toItem(): Item? =
-        Kind.fromWire(kind)?.let { Item(local_id, server_id, it, book, contact, Json.parseObject(data_), updated_at) }
+        Kind.fromWire(kind)?.let { Item(local_id, remote_id, it, book, contact, Json.parseObject(data_), updated_at) }
 
     /**
      * Everything on a contact's sheet: the rows stored against it, plus the

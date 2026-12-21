@@ -389,7 +389,7 @@ fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onCli
     ListItem(
         headlineContent = { Text(itemTitle(i, nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = if (sub.isNotEmpty()) { { Text(sub, maxLines = 3, overflow = TextOverflow.Ellipsis) } } else null,
-        overlineContent = { Text(kindLabel(i.kind) + if (i.serverId == null) " · " + stringResource(Res.string.item_unsynced) else "") },
+        overlineContent = { Text(kindLabel(i.kind) + if (i.remoteId == null) " · " + stringResource(Res.string.item_unsynced) else "") },
         leadingContent = when {
             onToggle != null -> { { Checkbox(checked = d.long("completed_at") != null, onCheckedChange = onToggle) } }
             // The glyph the web app uses, for the reason it gives: a history

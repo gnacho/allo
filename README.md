@@ -80,7 +80,7 @@ The export above is for reading. "Hacer una copia" writes the other kind: one JS
 
 It matters most in the configuration this app allows and most of its rivals do not: no account, no server, nothing synced anywhere. There the phone holds the only copy of your own record of your own relationships.
 
-What goes in: every address book the phone has (not only the one on screen), every entry, and the sync bookkeeping - `href`, `etag`, `server_id`, the dirty flags and the uploads not yet sent. That last part is the one worth explaining: a phone with an edit it has not uploaded yet is part of what that phone was, and a restore without server identity would re-upload everything the server already has.
+What goes in: every address book the phone has (not only the one on screen), every entry, and the sync bookkeeping - `href`, `etag`, `remote_id`, the dirty flags and the uploads not yet sent. That last part is the one worth explaining: a phone with an edit it has not uploaded yet is part of what that phone was, and a restore without server identity would re-upload everything the server already has.
 
 What does not: the app token. It lives in the Keystore, is revocable from the web, and belongs to a phone rather than to a backup. A restored phone is paired again, once.
 
@@ -100,7 +100,7 @@ The format, so it is not only this version that can read it:
 ```json
 {"allo": 1, "exported_at": 1766200000,
  "contacts": [{"href": "...", "book": "...", "etag": "...", "vcard": "BEGIN:VCARD...", "dirty": false, "new": false, "deleted": false, "conflict": null}],
- "items": [{"local_id": "...", "server_id": 7, "kind": "activity", "book": "...", "contact": "uid", "updated_at": 1766200000, "data": {}}],
+ "items": [{"local_id": "...", "remote_id": "7", "kind": "activity", "book": "...", "contact": "uid", "updated_at": 1766200000, "data": {}}],
  "pending": [{"op": "create", "local_id": "...", "kind": "note", "book": "...", "contact": "uid", "input": {}}]}
 ```
 

@@ -14,17 +14,30 @@ import club.cloudless.allo.db.OcrmDatabase
 object Migrations {
     fun open(driver: SqlDriver) {
         val target = OcrmDatabase.Schema.version
-        when (val current = version(driver)) {
-            target -> Unit
-            // A file written before the schema had a version at all. It holds
-            // the first schema and needs no work - only the stamp that says so.
-            // Creating it again would throw `table contact already exists`,
-            // which is the failure this whole change is about.
-            0L -> if (exists(driver)) stamp(driver, 1) else {
-                OcrmDatabase.Schema.create(driver).value
-                stamp(driver, target)
-            }
-            in 1L until target -> {
+        val stamped = version(driver)
+
+        // A brand new file: build today's schema and say so.
+        if (stamped == 0L && !exists(driver)) {
+            OcrmDatabase.Schema.create(driver).value
+            stamp(driver, target)
+            return
+        }
+
+        // A file written before the schema had a version at all. It holds the
+        // first schema, whatever today's is, because that is the only one that
+        // shipped without a stamp. Creating it again would throw `table
+        // contact already exists`, which is the failure this whole thing is
+        // about; so it is read as version 1 and walked up from there.
+        //
+        // Adopting it used to be the whole of this branch, which was right
+        // only while version 1 was also the current version: the file was
+        // stamped 1 and then nothing migrated it, so the first migration added
+        // after that would have skipped exactly the files that most needed it.
+        val current = if (stamped == 0L) 1L else stamped
+
+        when {
+            current == target -> if (stamped == 0L) stamp(driver, target)
+            current < target -> {
                 OcrmDatabase.Schema.migrate(driver, current, target).value
                 stamp(driver, target)
             }

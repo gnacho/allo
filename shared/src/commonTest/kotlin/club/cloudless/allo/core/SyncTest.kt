@@ -57,7 +57,7 @@ class PrmSyncTest {
         assertEquals(1, r.sent)
         assertEquals("third", server.rows.values.single().data.string("body"))
         val local = store.items.values.single()
-        assertNotNull(local.serverId)
+        assertNotNull(local.remoteId)
         assertEquals(note.localId, local.localId)
         assertTrue(store.ops.isEmpty())
     }
@@ -71,7 +71,7 @@ class PrmSyncTest {
         // as done, and no copy of it was left anywhere on the phone.
         val id = server.serverWrite(Kind.NOTE, BOOK, "uid-1", jsonObj("title" to "Ada", "body" to "the one copy"))
         runSync { sync.sync(BOOK) }
-        val note = store.itemByServerId(Kind.NOTE, id)!!
+        val note = store.itemByRemoteId(Kind.NOTE, "$id")!!
 
         crm.update(note.localId, jsonObj("title" to "Ada", "body" to "edited on the phone"))
         server.answerWith = jsonObj("changes" to JsonValue.Arr(emptyList()), "next" to 0, "more" to false)
@@ -80,7 +80,7 @@ class PrmSyncTest {
         // The edit is still the row, and still queued to be sent again.
         val after = store.item(note.localId)!!
         assertEquals("edited on the phone", after.data.string("body"))
-        assertEquals(id, after.serverId)
+        assertEquals("$id", after.remoteId)
         assertEquals(1, store.ops.size)
 
         // And once the answer is the row again, the edit lands.
@@ -102,12 +102,12 @@ class PrmSyncTest {
         server.answerWith = jsonObj("error" to "maintenance")
         assertFailsWith<UnreadableException> { runSync { sync.sync(BOOK) } }
         assertEquals("just written", store.item(note.localId)!!.data.string("body"))
-        assertNull(store.item(note.localId)!!.serverId)
+        assertNull(store.item(note.localId)!!.remoteId)
         assertEquals(1, store.ops.size)
 
         server.answerWith = null
         assertEquals(1, runSync { sync.sync(BOOK) }.sent)
-        assertNotNull(store.item(note.localId)!!.serverId)
+        assertNotNull(store.item(note.localId)!!.remoteId)
     }
 
     @Test
@@ -117,7 +117,7 @@ class PrmSyncTest {
         val id = server.serverWrite(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "mine"))
         val other = server.serverWrite(Kind.NOTE, BOOK, "uid-2", jsonObj("body" to "somebody else's"))
         runSync { sync.sync(BOOK) }
-        val note = store.itemByServerId(Kind.NOTE, id)!!
+        val note = store.itemByRemoteId(Kind.NOTE, "$id")!!
 
         crm.update(note.localId, jsonObj("body" to "mine, edited"))
         server.answerWith = server.rows.getValue(other).data
@@ -130,19 +130,19 @@ class PrmSyncTest {
     fun pullsChangesFromTheWebAndKeepsUnknownFields() {
         val id = server.serverWrite(Kind.PET, BOOK, "uid-2", jsonObj("name" to "Luna", "species" to "cat", "future_field" to 3))
         runSync { sync.sync(BOOK) }
-        val pet = store.itemByServerId(Kind.PET, id)!!
+        val pet = store.itemByRemoteId(Kind.PET, "$id")!!
         assertEquals("uid-2", pet.contact)
         assertEquals(3L, pet.data.long("future_field"))
 
         server.serverEdit(id, "name", "Luna II")
         val before = store.cursor(BOOK)
         runSync { sync.sync(BOOK) }
-        assertEquals("Luna II", store.itemByServerId(Kind.PET, id)!!.data.string("name"))
+        assertEquals("Luna II", store.itemByRemoteId(Kind.PET, "$id")!!.data.string("name"))
         assertTrue(store.cursor(BOOK) > before)
 
         server.serverDelete(id)
         runSync { sync.sync(BOOK) }
-        assertNull(store.itemByServerId(Kind.PET, id))
+        assertNull(store.itemByRemoteId(Kind.PET, "$id"))
     }
 
     @Test
@@ -150,8 +150,8 @@ class PrmSyncTest {
         val a = server.serverWrite(Kind.NOTE, BOOK, "u", jsonObj("body" to "a", "title" to "kept"))
         val b = server.serverWrite(Kind.NOTE, BOOK, "u", jsonObj("body" to "b"))
         runSync { sync.sync(BOOK) }
-        val localA = store.itemByServerId(Kind.NOTE, a)!!
-        val localB = store.itemByServerId(Kind.NOTE, b)!!
+        val localA = store.itemByRemoteId(Kind.NOTE, "$a")!!
+        val localB = store.itemByRemoteId(Kind.NOTE, "$b")!!
 
         server.offline = true
         crm.update(localA.localId, jsonObj("body" to "a from phone"))
@@ -162,19 +162,19 @@ class PrmSyncTest {
 
         runSync { sync.sync(BOOK) }
         assertEquals("a from phone", server.rows.getValue(a).data.string("body"))
-        assertEquals("a from phone", store.itemByServerId(Kind.NOTE, a)!!.data.string("body"))
+        assertEquals("a from phone", store.itemByRemoteId(Kind.NOTE, "$a")!!.data.string("body"))
         // The whole row went up, so the fields the phone did not touch survive.
         assertEquals("u", server.rows.getValue(a).data.string("contact"))
         assertEquals("kept", server.rows.getValue(a).data.string("title"))
         assertNull(server.rows[b])
-        assertNull(store.itemByServerId(Kind.NOTE, b))
+        assertNull(store.itemByRemoteId(Kind.NOTE, "$b"))
     }
 
     @Test
     fun serverDeleteWinsAndIsReported() {
         val id = server.serverWrite(Kind.TASK, BOOK, "u", jsonObj("title" to "t"))
         runSync { sync.sync(BOOK) }
-        val local = store.itemByServerId(Kind.TASK, id)!!
+        val local = store.itemByRemoteId(Kind.TASK, "$id")!!
         crm.update(local.localId, jsonObj("title" to "edited"))
         server.serverDelete(id)
         val r = runSync { sync.sync(BOOK) }
@@ -200,14 +200,14 @@ class PrmSyncTest {
     fun dismissAdvancesOfflineThenTakesTheServersRow() {
         val id = server.serverWrite(Kind.REMINDER, BOOK, "u", jsonObj("frequency" to "yearly", "recur_every" to 1, "month" to 12, "day" to 19, "year" to null))
         runSync { sync.sync(BOOK) }
-        val r = store.itemByServerId(Kind.REMINDER, id)!!
+        val r = store.itemByRemoteId(Kind.REMINDER, "$id")!!
         server.offline = true
         val dismissed = crm.dismissReminder(r.localId, CivilDate(2026, 12, 19))
         assertEquals(CivilDate(2027, 12, 19).toEpochDay() * 86_400, dismissed.data.long("next_at"))
         server.offline = false
         runSync { sync.sync(BOOK) }
         assertTrue("dismiss $id" in server.calls)
-        assertEquals(1L, store.itemByServerId(Kind.REMINDER, id)!!.data.long("last_fired_at"))
+        assertEquals(1L, store.itemByRemoteId(Kind.REMINDER, "$id")!!.data.long("last_fired_at"))
     }
 
     @Test
@@ -363,7 +363,7 @@ class CrmLocalRulesTest {
         val done = crm.update(t.localId, jsonObj("completed" to true))
         assertEquals(now, done.data.long("completed_at"))
         // Now a row as it would come from the server: completed_at, no `completed`.
-        store.upsertItem(done.copy(serverId = 5, data = JsonValue.Obj(done.data.fields - "completed")))
+        store.upsertItem(done.copy(remoteId = "5", data = JsonValue.Obj(done.data.fields - "completed")))
         store.ops.clear()
         crm.update(t.localId, jsonObj("title" to "Llamar a Ana"))
         val sent = (store.ops.single() as PendingOp.Update).input

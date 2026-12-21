@@ -168,7 +168,7 @@ fun LifeEventForm(
                     }
                 }
 
-                if (item != null && item.serverId == null) {
+                if (item != null && item.remoteId == null) {
                     Text(stringResource(Res.string.form_not_sent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

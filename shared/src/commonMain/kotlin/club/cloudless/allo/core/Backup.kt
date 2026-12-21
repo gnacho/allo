@@ -97,7 +97,7 @@ object Backup {
 
     private fun item(i: Item) = jsonObj(
         "local_id" to i.localId,
-        "server_id" to i.serverId,
+        "remote_id" to i.remoteId,
         "kind" to i.kind.wire,
         "book" to i.book,
         "contact" to i.contact,
@@ -108,7 +108,7 @@ object Backup {
     private fun op(o: PendingOp): JsonValue.Obj? = when (o) {
         is PendingOp.Create -> jsonObj("op" to "create", "local_id" to o.localId, "kind" to o.kind.wire, "book" to o.book, "contact" to o.contact, "input" to o.input)
         is PendingOp.Update -> jsonObj("op" to "update", "local_id" to o.localId, "kind" to o.kind.wire, "input" to o.input)
-        is PendingOp.Delete -> jsonObj("op" to "delete", "local_id" to o.localId, "kind" to o.kind.wire, "book" to o.book, "server_id" to o.serverId)
+        is PendingOp.Delete -> jsonObj("op" to "delete", "local_id" to o.localId, "kind" to o.kind.wire, "book" to o.book, "remote_id" to o.remoteId)
         is PendingOp.Dismiss -> jsonObj("op" to "dismiss", "local_id" to o.localId, "kind" to o.kind.wire)
     }
 
@@ -154,7 +154,7 @@ object Backup {
         val kind = Kind.fromWire(o.string("kind") ?: return null) ?: return null
         return Item(
             localId = localId,
-            serverId = o.long("server_id"),
+            remoteId = remoteId(o),
             kind = kind,
             book = o.string("book").orEmpty(),
             contact = o.string("contact"),
@@ -162,6 +162,20 @@ object Backup {
             updatedAt = o.long("updated_at") ?: 0,
         )
     }
+
+    /**
+     * The name a row has on the server, out of a file that may predate the
+     * name being text.
+     *
+     * Files written before #61 carry `server_id` as a number. They are still
+     * read: a backup is a file somebody keeps, and the app that reads it is
+     * whichever one they have installed when they need it, which may be a year
+     * later. [JsonValue.Obj.text] takes the number as the digits it arrived
+     * as, so an id restored from an old file matches the same id arriving from
+     * the module today.
+     */
+    private fun remoteId(o: JsonValue.Obj): String? =
+        (o.text("remote_id") ?: o.text("server_id"))?.takeIf { it.isNotEmpty() }
 
     private fun readOp(v: JsonValue): PendingOp? {
         val o = v as? JsonValue.Obj ?: return null
@@ -174,7 +188,7 @@ object Backup {
         return when (o.string("op")) {
             "create" -> PendingOp.Create(0, localId, kind, o.string("book").orEmpty(), o.string("contact"), input)
             "update" -> PendingOp.Update(0, localId, kind, input)
-            "delete" -> PendingOp.Delete(0, localId, kind, o.long("server_id") ?: return null, o.string("book").orEmpty())
+            "delete" -> PendingOp.Delete(0, localId, kind, remoteId(o) ?: return null, o.string("book").orEmpty())
             "dismiss" -> PendingOp.Dismiss(0, localId, kind)
             else -> null
         }
@@ -218,7 +232,7 @@ object Backup {
         // for a create that means a second copy of the row.
         val present = mine.keys + write.map { it.localId }
         val already = queued.map { it.localId to it::class }.toSet()
-        val uploaded = (mine.values + write).filter { it.serverId != null }.map { it.localId }.toSet()
+        val uploaded = (mine.values + write).filter { it.remoteId != null }.map { it.localId }.toSet()
         val queue = content.pending.filter {
             it.localId in present &&
                 it !is PendingOp.Delete &&

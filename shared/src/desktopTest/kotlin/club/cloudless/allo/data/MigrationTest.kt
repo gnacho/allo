@@ -85,19 +85,83 @@ class MigrationTest {
     }
 
     @Test
-    fun `an unstamped database is adopted instead of recreated`() {
-        val file = File.createTempFile("allo-unstamped", ".db").apply { delete() }
+    fun `a row's name on the server survives becoming text`() {
+        // The one thing version 2 is for. A phone that had synced carries ids
+        // as integers; the new code compares them as strings, so `42` has to
+        // come out as `"42"` and not as something that never matches - which
+        // would show every synced row as unsynced and then take a second copy
+        // of each from the server.
+        //
+        // Written with raw SQL because the generated queries are this build's,
+        // and this build has no `server_id` to insert into.
+        val file = File.createTempFile("allo-ids-", ".db")
         try {
-            // What every desktop file in existence looks like: the old code
-            // called create() and never wrote user_version, so they all read 0
-            // while holding a full schema. Creating again throws.
+            schemas.first().copyTo(file, overwrite = true)
             JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").use { old ->
-                OcrmDatabase.Schema.create(old).value
-                assertEquals(0L, Migrations.version(old))
+                old.execute(null, "PRAGMA user_version = 1", 0)
+                old.execute(
+                    null,
+                    "INSERT INTO item(local_id, server_id, kind, book, contact, data, updated_at, next_at) " +
+                        "VALUES ('L1', 42, 'note', '/b/', 'ada', '{\"id\":42,\"body\":\"hola\"}', 7, NULL)",
+                    0,
+                )
+                // A row that never reached the server stays unsent: CAST(NULL)
+                // is NULL, and the screens read that as "sin sincronizar".
+                old.execute(
+                    null,
+                    "INSERT INTO item(local_id, server_id, kind, book, contact, data, updated_at, next_at) " +
+                        "VALUES ('L2', NULL, 'note', '/b/', 'ada', '{\"body\":\"sin enviar\"}', 8, NULL)",
+                    0,
+                )
+                // And a queued delete, which carries the name of a row that is
+                // already gone locally: it has to ask the server for "42" too.
+                old.execute(
+                    null,
+                    "INSERT INTO pending_op(op_id, type, local_id, kind, book, contact, server_id, input) " +
+                        "VALUES (1, 'delete', 'L9', 'note', '/b/', NULL, 99, NULL)",
+                    0,
+                )
             }
             JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").use { reopened ->
                 Migrations.open(reopened)
-                assertEquals(1L, Migrations.version(reopened))
+                val q = OcrmDatabase(reopened).ocrmQueries
+                assertEquals("42", q.itemByLocalId("L1").executeAsOne().remote_id)
+                assertEquals("hola", q.itemByLocalId("L1").executeAsOne().data_.let { it.substringAfter("\"body\":\"").substringBefore("\"") })
+                assertEquals(null, q.itemByLocalId("L2").executeAsOne().remote_id)
+                // Found by the name the new code looks rows up with.
+                assertEquals("L1", q.itemByRemoteId("note", "42").executeAsOne().local_id)
+                assertEquals("99", q.pendingOps().executeAsOne().remote_id)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `an unstamped database is adopted and then migrated the whole way`() {
+        // What every desktop file written by the first releases looks like:
+        // the old code called create() and never wrote user_version, so they
+        // all read 0 while holding a full version 1 schema. Creating again
+        // throws, which is the failure this whole thing is about.
+        //
+        // Built from the frozen 1.db rather than from Schema.create(), which
+        // is how it used to be written: create() builds *today's* schema, so
+        // that version of this test stopped describing a legacy file the
+        // moment a second version existed, and passed by checking that a
+        // current schema was stamped as version 1.
+        //
+        // The second half is the part that was missing. Adopting used to stamp
+        // 1 and stop, so a file like this would have been marked up to date at
+        // a version it was not and skipped every migration ever added.
+        val file = File.createTempFile("allo-unstamped", ".db").apply { delete() }
+        try {
+            schemas.first().copyTo(file, overwrite = true)
+            JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").use { old ->
+                assertEquals(0L, Migrations.version(old), "the frozen file is meant to carry no stamp")
+            }
+            JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").use { reopened ->
+                Migrations.open(reopened)
+                assertEquals(OcrmDatabase.Schema.version, Migrations.version(reopened))
                 assertTrue(OcrmDatabase(reopened).ocrmQueries.contactsInBook("local:default/").executeAsList().isEmpty())
             }
         } finally {

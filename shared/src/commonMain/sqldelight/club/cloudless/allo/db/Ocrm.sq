@@ -24,7 +24,13 @@ CREATE INDEX contact_uid ON contact(uid);
 -- Relationship rows (notes, reminders, pets…), in the server's own JSON.
 CREATE TABLE item (
     local_id TEXT NOT NULL PRIMARY KEY,
-    server_id INTEGER,
+    -- How the server names this row, once it has one: the module's numeric id
+    -- written out, or the path of the file it lives in. Text rather than a
+    -- number because the two transports name rows differently and a row has
+    -- one name, not one per transport - two identity columns is two things
+    -- that can disagree. Null until the server has accepted it, which is what
+    -- the screens read to say "sin sincronizar".
+    remote_id TEXT,
     kind TEXT NOT NULL,
     book TEXT NOT NULL,
     contact TEXT,
@@ -33,7 +39,7 @@ CREATE TABLE item (
     -- Copied out of `data` for the home and reminders screens.
     next_at INTEGER
 );
-CREATE UNIQUE INDEX item_server ON item(kind, server_id);
+CREATE UNIQUE INDEX item_remote ON item(kind, remote_id);
 CREATE INDEX item_contact ON item(book, contact, kind);
 CREATE INDEX item_next ON item(kind, next_at);
 
@@ -45,7 +51,7 @@ CREATE TABLE pending_op (
     kind TEXT NOT NULL,
     book TEXT,
     contact TEXT,
-    server_id INTEGER,
+    remote_id TEXT,
     input TEXT
 );
 
@@ -115,8 +121,8 @@ UPDATE contact SET last_viewed_at = ? WHERE href = ?;
 itemByLocalId:
 SELECT * FROM item WHERE local_id = ?;
 
-itemByServerId:
-SELECT * FROM item WHERE kind = ? AND server_id = ?;
+itemByRemoteId:
+SELECT * FROM item WHERE kind = ? AND remote_id = ?;
 
 itemsOfContact:
 SELECT * FROM item WHERE book = ? AND contact = ? ORDER BY updated_at DESC;
@@ -157,7 +163,7 @@ SELECT * FROM item WHERE book = ? AND kind = 'reminder' ORDER BY next_at IS NULL
 
 -- Every column of the row is given, so a replace loses nothing (see upsertContact).
 upsertItem:
-INSERT OR REPLACE INTO item(local_id, server_id, kind, book, contact, data, updated_at, next_at)
+INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteItem:
@@ -182,7 +188,7 @@ WHERE
   (pending_op.book IS NOT NULL AND pending_op.book NOT LIKE 'local:%');
 
 insertOp:
-INSERT INTO pending_op(op_id, type, local_id, kind, book, contact, server_id, input) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO pending_op(op_id, type, local_id, kind, book, contact, remote_id, input) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 replaceOpInput:
 UPDATE pending_op SET input = ? WHERE op_id = ?;
