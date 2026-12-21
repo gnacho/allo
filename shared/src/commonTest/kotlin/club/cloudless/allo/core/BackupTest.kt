@@ -166,6 +166,84 @@ class BackupTest {
     }
 
     @Test
+    fun `a card the phone had deleted is not put back`() {
+        // A tombstone is the record that somebody asked for a deletion, not a
+        // card to restore. Put back on a phone that was never told, it asks
+        // the server for that deletion all over again - see the test below for
+        // what that costs.
+        val file = content(
+            contacts = listOf(
+                stored("/b/ana.vcf", "ana-1"),
+                stored("/b/bea.vcf", "bea-1").copy(deleted = true),
+            ),
+        )
+        val plan = Backup.plan(file, emptyList(), emptyList())
+        assertEquals(listOf("/b/ana.vcf"), plan.contacts.map { it.href })
+        assertEquals(0, plan.contactsKept, "it is not kept either: it was not put anywhere")
+    }
+
+    @Test
+    fun `restoring a backup does not delete a contact from the server`() {
+        // The whole point of the rule above, measured end to end the way it
+        // was measured as a bug: the server still had bea, and the restore
+        // took her off it (#104).
+        val dav = FakeDav()
+        val book = "/carddav/ana/contacts/"
+        val anaEtag = dav.serverPut(book + "ana.vcf", card("ana-1"))
+        val beaEtag = dav.serverPut(book + "bea.vcf", card("bea-1", "Bea"))
+        val file = Backup.Content(
+            exportedAt = 1,
+            contacts = listOf(
+                StoredContact(book + "ana.vcf", book, anaEtag, card("ana-1")),
+                StoredContact(book + "bea.vcf", book, beaEtag, card("bea-1", "Bea"), deleted = true),
+            ),
+            items = emptyList(),
+            pending = emptyList(),
+        )
+
+        // A phone with nothing on it, which is the only phone this reaches:
+        // one that has synced already has the card, so the href matches and
+        // the tombstone is ignored.
+        val store = MemoryContacts()
+        Backup.plan(file, emptyList(), emptyList()).contacts.forEach { store.upsertContact(it) }
+        val report = runSync { ContactSync(dav, store).sync(book) }
+
+        assertTrue(dav.cards.containsKey(book + "bea.vcf"), "the restore deleted her from the server")
+        assertEquals(0, report.sent, "a restore sends nothing: it has nothing to say")
+    }
+
+    @Test
+    fun `a card deleted in the file but alive here is left alone`() {
+        // The other way round, and the card wins: this phone has it, which
+        // means the server had it after the backup was written.
+        val here = listOf(StoredContact("/b/bea.vcf", "local:default/", "\"nuevo\"", card("bea-1", "Bea")))
+        val file = content(contacts = listOf(stored("/b/bea.vcf", "bea-1").copy(deleted = true)))
+        val plan = Backup.plan(file, here, emptyList())
+        assertTrue(plan.contacts.isEmpty())
+    }
+
+    @Test
+    fun `a row remembers which version of it the server had`() {
+        // Without it a restored phone reads back every row it just restored to
+        // be told what it already has (#105).
+        val c = content(items = listOf(row("L1", "ana-1", 100).copy(etag = "\"e-7\"")))
+        assertEquals("\"e-7\"", Backup.read(Backup.write(c))!!.items.single().etag)
+
+        // And a row restored at the version up there is not read again.
+        val restored = Backup.plan(c, emptyList(), emptyList()).items.single()
+        val present = listOf(FileRef("/b/ada/activity-L1.json", "\"e-7\"", collection = false))
+        assertTrue(FileLayout.plan(present, listOf(restored.copy(remoteId = "ada/activity-L1.json"))).fetch.isEmpty())
+    }
+
+    @Test
+    fun `a file written before versions were saved still restores`() {
+        // Null means "no version known", and a row read again is the cost of
+        // not knowing - never a wrong answer.
+        val old = """{"allo":1,"items":[{"local_id":"L1","kind":"note","book":"/b/","data":{"body":"x"}}]}"""
+        assertNull(Backup.read(old)!!.items.single().etag)
+    }
+
+    @Test
     fun `a delete is never queued again`() {
         // It would delete from the server a row that may be alive on this
         // phone - the one thing a restore must not do.

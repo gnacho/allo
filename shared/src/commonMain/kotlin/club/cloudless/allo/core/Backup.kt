@@ -102,6 +102,12 @@ object Backup {
         "book" to i.book,
         "contact" to i.contact,
         "updated_at" to i.updatedAt,
+        // The version the server had, so a restored phone does not read back
+        // every row it just restored to be told what it already has. Null on
+        // the module transport, which versions nothing, and written out anyway
+        // rather than conditionally: a field that is sometimes absent and
+        // sometimes null is two shapes for one fact (#105).
+        "etag" to i.etag,
         "data" to i.data,
     )
 
@@ -160,6 +166,10 @@ object Backup {
             contact = o.string("contact"),
             data = o.obj("data") ?: JsonValue.Obj(emptyMap()),
             updatedAt = o.long("updated_at") ?: 0,
+            // Absent in files written before this was saved, which is right:
+            // null means "no version known" and a row read again is the cost
+            // of not knowing, never a wrong answer.
+            etag = o.string("etag"),
         )
     }
 
@@ -209,10 +219,23 @@ object Backup {
         val hrefs = here.map { it.href }.toSet()
         val mine = items.associateBy { it.localId }
 
+        // A card the phone had deleted is kept as a tombstone, because that
+        // tombstone is the only record that anybody asked for the deletion -
+        // and restoring one is asking for it again, on a phone that may never
+        // have been told. Measured: a backup with one, restored onto a phone
+        // with nothing on it, and the next sync deleted the card from a server
+        // that still had it (#104).
+        //
+        // So a tombstone is not put back. Nothing is lost either way: if the
+        // server still has the card the next pull brings it, and if it does not
+        // there was nothing to put back. The same rule as the one below for a
+        // queued delete, which this was the hole in.
+        val restorable = content.contacts.filterNot { it.deleted }
+
         // Cards are matched on href, and one already here is left alone: the
         // address book is the live copy and syncs on its own, so the backup's
         // idea of somebody's phone number is older by definition.
-        val (newCards, keptCards) = content.contacts.partition { it.href !in hrefs }
+        val (newCards, keptCards) = restorable.partition { it.href !in hrefs }
 
         // Rows are matched on local_id, and the newer version wins, so
         // restoring the same file twice changes nothing the second time.
