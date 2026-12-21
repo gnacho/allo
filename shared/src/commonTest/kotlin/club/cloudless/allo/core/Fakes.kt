@@ -227,6 +227,18 @@ class FakeDav : DavRemote {
     val listings = mutableListOf<String?>()
 
     /**
+     * Cards the server lists and then does not hand over from a multiget - the
+     * mirror image of [hiddenFromListing], and the one that costs a card
+     * rather than a deletion. A multiget answers per href, so this is a 403 or
+     * 404 inside an otherwise fine 207, a card the server cannot read, or a
+     * proxy cutting the multistatus short. Issue #114.
+     */
+    var withholdFromMultiget = emptySet<String>()
+
+    /** Every multiget that arrived, with the hrefs it asked about. */
+    val multigets = mutableListOf<List<String>>()
+
+    /**
      * The collection itself is not there: the book was deleted on the server,
      * or the pairing code named one that never existed. Everything inside it
      * answers 404, which is the same status a card that is merely gone
@@ -292,7 +304,9 @@ class FakeDav : DavRemote {
         // rather than listing nothing. Measured in `Http.send`: every status
         // over 400 becomes a ServerException, multiget included.
         if (collectionGone) throw ServerException(404, "no such collection")
-        return hrefs.mapNotNull { h -> cards[h]?.let { DavCard(h, it.etag, it.vcard) } }
+        multigets += hrefs
+        return hrefs.filter { it !in withholdFromMultiget }
+            .mapNotNull { h -> cards[h]?.let { DavCard(h, it.etag, it.vcard) } }
     }
 
     override suspend fun put(href: String, vcard: String, ifMatch: String?, create: Boolean): String? {
