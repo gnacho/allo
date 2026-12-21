@@ -443,27 +443,42 @@ class Ocrm(
         Orphans.of(q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }, aliveUids())
 
     /**
-     * Everything in this book, for writing it out as a file.
+     * Everything the phone holds, for writing it out as a file.
+     *
+     * Every book, not the one on screen, for the reason [backup] gives about
+     * itself: a phone with an account also keeps its own book, and a file
+     * called "Export everything" that holds one of them is one somebody only
+     * finds out was half a file when they come to read it. Nothing in it says
+     * a book was left out either - the counts under `Contents` add up, to the
+     * wrong total. Issue #116.
      *
      * Deliberately not [allItems], which hides orphans because the screens
      * that use it are about people who are here. An export is the one place
      * where a row pointing at a card this phone no longer has still has to
      * appear: somebody typed it, and a file that quietly leaves it out is
      * worse than no file, because it will be trusted.
+     *
+     * People are deduplicated by UID: the same person can be in two books -
+     * a card adopted into an account, a card shared into one - and listing
+     * them twice would make the export look wrong in the direction that gets
+     * it mistrusted. Their rows still gather under them, from both books,
+     * because [Export.markdown] groups by UID as well.
      */
     fun everything(): Pair<List<Export.Person>, List<Item>> {
-        val people = q.visibleContacts(_book.value).executeAsList().map { row ->
-            val card = runCatching { VCard.parse(row.vcard) }.getOrNull()
-            Export.Person(
-                uid = row.uid,
-                name = row.name,
-                phones = card?.phones.orEmpty(),
-                emails = card?.emails.orEmpty(),
-                organization = card?.organization,
-                note = card?.note,
-            )
-        }
-        val items = q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }
+        val people = books().flatMap { b -> q.visibleContacts(b).executeAsList() }
+            .distinctBy { it.uid }
+            .map { row ->
+                val card = runCatching { VCard.parse(row.vcard) }.getOrNull()
+                Export.Person(
+                    uid = row.uid,
+                    name = row.name,
+                    phones = card?.phones.orEmpty(),
+                    emails = card?.emails.orEmpty(),
+                    organization = card?.organization,
+                    note = card?.note,
+                )
+            }
+        val items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
         return people to items
     }
 
