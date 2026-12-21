@@ -6,6 +6,8 @@ import club.cloudless.allo.core.DavCard
 import club.cloudless.allo.core.DavRemote
 import club.cloudless.allo.core.DavSync
 import club.cloudless.allo.core.DavXml
+import club.cloudless.allo.core.FileRef
+import club.cloudless.allo.core.FileRemote
 import club.cloudless.allo.core.Json
 import club.cloudless.allo.core.JsonValue
 import club.cloudless.allo.core.Kind
@@ -32,14 +34,26 @@ import kotlinx.coroutines.CancellationException
 class Http(private val client: HttpClient, private val connection: Connection) {
     private val auth = connection.basicAuth()
 
-    suspend fun send(method: HttpMethod, target: String, body: String? = null, type: ContentType? = null, build: HttpRequestBuilder.() -> Unit = {}): HttpResponse {
+    /**
+     * @param extra anything else the request needs: `Depth`, `If-Match`.
+     *
+     * Not called `build`. It was, and the bug that came of it is worth the
+     * note: inside `client.request { }` the receiver is an
+     * `HttpRequestBuilder`, which has a `build()` method of its own, so
+     * `build()` resolved to that method and the parameter was never called.
+     * It compiled, every caller looked right, and for over a year no request
+     * carried a single one of the headers written at the call sites - no
+     * `Depth`, no `If-Match`, no `If-None-Match`. Caught by the first test
+     * that asserted on a header rather than on a result.
+     */
+    suspend fun send(method: HttpMethod, target: String, body: String? = null, type: ContentType? = null, extra: HttpRequestBuilder.() -> Unit = {}): HttpResponse {
         val response = try {
             client.request {
                 this.method = method
                 url(target)
                 header("Authorization", auth)
                 if (body != null) setBody(TextContent(body, type ?: ContentType.Application.Json))
-                build()
+                extra()
             }
         } catch (e: CancellationException) {
             throw e
@@ -167,5 +181,103 @@ class KtorDavRemote(private val http: Http) : DavRemote {
 
     private companion object {
         const val PROPFIND_EMPTY = """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>"""
+    }
+}
+
+/**
+ * Plain WebDAV over Ktor: the fallback for servers without the `prm` module.
+ *
+ * Nothing here is CardDAV. The requests are the five a file store understands,
+ * which is the point - this has to work on a stock ownCloud, Nextcloud or
+ * anything else that speaks WebDAV, with nothing installed and nothing enabled.
+ */
+class KtorFileRemote(private val http: Http) : FileRemote {
+    private val xml = ContentType("application", "xml").withParameter("charset", "utf-8")
+    private val propfind = HttpMethod("PROPFIND")
+    private val mkcol = HttpMethod("MKCOL")
+
+    override suspend fun list(href: String, children: Boolean): List<FileRef> {
+        val r = http.send(propfind, http.absolute(href), DavXml.PROPFIND_ETAGS, xml) {
+            header("Depth", if (children) "1" else "0")
+        }
+        return read("propfind $href", r.bodyAsText(), DavXml::parse).responses
+            .filter { it.status == null || it.status in 200..299 }
+            .map { FileRef(it.href, it.etag, it.collection) }
+    }
+
+    override suspend fun read(href: String): String? = try {
+        http.send(HttpMethod.Get, http.absolute(href)).bodyAsText()
+    } catch (e: ServerException) {
+        // Deleted between the listing and the read, which is a race a sync
+        // runs into rather than a failure: the next one will not list it.
+        if (e.status == 404) null else throw e
+    }
+
+    /**
+     * @param create asks the server to refuse if something is already there.
+     *   Measured on an ownCloud-family server and **not honoured**: a PUT with
+     *   `If-None-Match: *` over an existing file answered 204 and overwrote it,
+     *   where `If-Match` on the same server answered 412 as it should.
+     *
+     *   Sent anyway, because a server that does honour it is right to, and
+     *   nothing here depends on it: [FileSync] writes with `create = false`
+     *   throughout, and the one place a file must not be clobbered - an edit
+     *   racing another phone - is guarded by `If-Match`, which does work.
+     */
+    override suspend fun write(href: String, body: String, ifMatch: String?, create: Boolean): String? {
+        val r = http.send(HttpMethod.Put, http.absolute(href), body, ContentType.Application.Json) {
+            if (create) header("If-None-Match", "*")
+            if (ifMatch != null) header("If-Match", ifMatch)
+        }
+        // Quoted, and some servers send the weak form. Stored as it arrives
+        // and only ever compared with what the same server sends later, so the
+        // only thing that matters is not inventing a difference here.
+        return r.headers["ETag"] ?: r.headers["OC-ETag"]
+    }
+
+    override suspend fun remove(href: String, ifMatch: String?) {
+        http.send(HttpMethod.Delete, http.absolute(href)) {
+            if (ifMatch != null) header("If-Match", ifMatch)
+        }
+    }
+
+    /**
+     * MKCOL, making whatever is missing above it.
+     *
+     * Upwards from the collection wanted, not downwards from the server root.
+     * The first attempt was the other way - split the path and MKCOL each
+     * segment in turn - and the live test found it immediately: the first
+     * thing it tried to create was `/remote.php/`, which is not a directory
+     * anybody can make, and the answer to that stopped the sync and cost the
+     * rows it was meant to be writing.
+     *
+     * So it asks for what it wants, and only if the answer is "there is
+     * nothing above this" does it ask for the parent, recursively. An existing
+     * collection answers 405, which ends the climb straight away - so the
+     * usual case, where only the last directory is missing, is two requests.
+     */
+    override suspend fun makeCollection(href: String) = make(href, 0)
+
+    private suspend fun make(href: String, climbed: Int) {
+        try {
+            http.send(mkcol, http.absolute(href))
+            return
+        } catch (e: ServerException) {
+            // Already there: nothing to do, and nothing above it to check.
+            if (e.status == 405) return
+            // 409 is WebDAV's "the parent is not there" (measured on a real
+            // server). 404 is what some answer instead for the same thing.
+            if (e.status != 409 && e.status != 404) throw e
+            val parent = href.trimEnd('/').substringBeforeLast('/', "").ifEmpty { throw e } + "/"
+            // A guard against climbing for ever if a server answers 409 to
+            // everything, including things it will never let anybody create.
+            if (climbed >= MAX_CLIMB) throw e
+            make(parent, climbed + 1)
+            http.send(mkcol, http.absolute(href))
+        }
+    }
+
+    private companion object {
+        const val MAX_CLIMB = 8
     }
 }

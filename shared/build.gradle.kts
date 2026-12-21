@@ -37,6 +37,9 @@ kotlin {
         val desktopTest by getting {
             dependencies {
                 implementation(libs.sqldelight.jvm)
+                // For LiveFileSyncTest, which talks to a real server when it
+                // is given one and skips itself when it is not.
+                implementation(libs.ktor.client.cio)
             }
         }
     }

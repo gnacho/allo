@@ -40,15 +40,28 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     override fun upsertItem(item: Item) {
         q.upsertItem(
             item.localId, item.remoteId, item.kind.wire, item.book, item.contact,
-            Json.write(item.data), item.updatedAt, item.data.long("next_at"),
+            Json.write(item.data), item.updatedAt, item.data.long("next_at"), item.etag,
         )
     }
 
     override fun deleteItem(localId: String) { q.deleteItem(localId) }
 
+    override fun items(book: String): List<Item> = q.itemsOfBook(book).executeAsList().mapNotNull { it.toItem() }
+
+    // --- Directory etags -----------------------------------------------------
+
+    override fun dirEtag(book: String, path: String): String? =
+        q.dirEtag(book, path).executeAsOneOrNull()?.etag
+
+    override fun setDirEtag(book: String, path: String, etag: String?) { q.setDirEtag(book, path, etag) }
+
+    override fun forgetDir(book: String, path: String) { q.forgetDir(book, path) }
+
+    override fun forgetBookDirs(book: String) { q.forgetBookDirs(book) }
+
     private fun club.cloudless.allo.db.Item.toItem(): Item? {
         val k = Kind.fromWire(kind) ?: return null
-        return Item(local_id, remote_id, k, book, contact, Json.parseObject(data_), updated_at)
+        return Item(local_id, remote_id, k, book, contact, Json.parseObject(data_), updated_at, etag)
     }
 
     // --- Outbox --------------------------------------------------------------

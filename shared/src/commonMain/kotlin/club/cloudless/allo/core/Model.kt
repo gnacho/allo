@@ -71,6 +71,12 @@ data class Item(
     /** The row in the server's own JSON shape, unknown fields included. */
     val data: JsonValue.Obj,
     val updatedAt: Long,
+    /**
+     * The version the server had when this row was last read or written.
+     * Only the file transport has one: the module versions nothing, so with
+     * it this stays null and nothing reads it.
+     */
+    val etag: String? = null,
 )
 
 /** What the phone still has to tell the server. */
@@ -93,6 +99,21 @@ class OfflineException(message: String, cause: Throwable? = null) : Exception(me
 
 /** The server answered and refused. [status] is the HTTP status. */
 class ServerException(val status: Int, message: String) : Exception(message)
+
+/**
+ * A write could not be placed because the path above it is not there, and
+ * making it did not work either.
+ *
+ * Its own exception because of what it is not. It is not the server refusing
+ * the row - the row was never looked at - and it is not the row having been
+ * deleted elsewhere. Both of those end with the local row being thrown away,
+ * which is the wrong answer to "the folder is missing": that is somebody's
+ * note being deleted because of a directory.
+ *
+ * It stops the run with everything still queued, like a 5xx, because the next
+ * attempt may well work.
+ */
+class PathMissingException(message: String) : Exception(message)
 
 /**
  * The server answered with something this app cannot read: a login page, a
