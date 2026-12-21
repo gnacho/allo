@@ -593,9 +593,19 @@ class Ocrm(
      * app's own view of a person: the mirror writes names, numbers and
      * birthdays, and those live in the card, including the ones this app has
      * no screen for.
+     *
+     * Read from the database rather than walked book by book through [books],
+     * because [books] is the *live connection's* books and the mirror deletes
+     * by absence. A phone whose keystore key is gone - a restored backup, a
+     * device reset, the case `KeystoreSecretStore.load` returns null for - has
+     * no connection and every one of these rows, and asking the session would
+     * have answered that the account's people are not the app's people. The
+     * mirror then took them out of the phone's address book. Issue #108.
+     *
+     * A disconnect is not that: it wipes the account's cards outright, so they
+     * are genuinely not here and the mirror is right to take them away.
      */
-    fun allVCards(): List<String> =
-        books().flatMap { b -> store.contacts(b).filter { !it.deleted }.map { it.vcard } }
+    fun allVCards(): List<String> = store.allContacts().map { it.vcard }
 
     /**
      * Everybody past their own rhythm, in every book, for the weekly digest.

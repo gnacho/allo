@@ -104,6 +104,14 @@ SELECT * FROM contact WHERE href = ?;
 contactsInBook:
 SELECT * FROM contact WHERE book = ?;
 
+-- Every card the app holds, whatever book it is in and whether or not that
+-- book belongs to an account this phone can still reach. The address-book
+-- mirror reads this rather than asking a book at a time: a book list comes
+-- from the live connection, and a phone with no connection still holds every
+-- one of these rows. See #108.
+allContacts:
+SELECT * FROM contact WHERE deleted = 0 ORDER BY book, href;
+
 visibleContacts:
 SELECT * FROM contact WHERE book = ? AND deleted = 0 AND is_group = 0 ORDER BY sort_key;
 
