@@ -863,8 +863,26 @@ class Ocrm(
             if (numbers.isEmpty()) null else Calls.Card(row.uid, numbers)
         }
 
+    /**
+     * Every card the app holds, in every book, for deciding who is already
+     * here (#125).
+     *
+     * "Already here" is a question about the app, not about the book somebody
+     * happens to be looking at. Measured before this, two books and the same
+     * person in the account: with her book open the plan matched her card,
+     * with the phone's own book open the same person came back `isNew` and a
+     * second card was written - with a new UID, so her history divided, the
+     * export listed her twice and the mirror put a second copy of her in the
+     * phone's own address book.
+     *
+     * Nobody is matched by name here, on purpose, so the number match is the
+     * one thing that catches a duplicate, and it was looking in one book.
+     *
+     * The new cards still go in the open book: importing happens with somebody
+     * looking at a book they chose, and that part is not a scoping mistake.
+     */
     fun knownForImport(): List<Import.Known> =
-        q.visibleContacts(_book.value).executeAsList().mapNotNull { row ->
+        books().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
             val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
             Import.Known(row.uid, card)
         }
@@ -880,7 +898,17 @@ class Ocrm(
      */
     fun importPeople(plans: List<Import.Plan>): Int {
         if (plans.isEmpty()) return 0
-        val hrefByUid = q.visibleContacts(_book.value).executeAsList().associate { it.uid to it.href }
+        // Across books for the same reason the recognition is (#125): a plan
+        // that matched somebody in another book used to find no href here and
+        // `continue` past it without a word, so a ticked "add this number to
+        // the card I already have" did nothing and was not even counted.
+        //
+        // The open book first, so somebody who is in two books is completed
+        // where the app already is.
+        val hrefByUid = books().sortedByDescending { it == _book.value }
+            .flatMap { b -> q.visibleContacts(b).executeAsList() }
+            .distinctBy { it.uid }
+            .associate { it.uid to it.href }
         var written = 0
         store.transaction {
             for (p in plans) {
