@@ -96,7 +96,10 @@ object Calls {
         val empty: Boolean get() = daysSinceLast == null && due == 0
     }
 
-    fun brief(items: List<Item>, today: CivilDate): Brief {
+    /** [person] is whose card this is, so that a birthday written on the card
+     *  and never copied into a row still counts as something due today. Null
+     *  when the caller has the rows but not the card. */
+    fun brief(items: List<Item>, person: Feed.Person?, today: CivilDate): Brief {
         val last = items
             .filter { it.kind == Kind.ACTIVITY }
             .mapNotNull { i -> i.data.long("happened_at")?.let { it to i } }
@@ -106,7 +109,7 @@ object Calls {
             lastSummary = last?.second?.data?.string("summary")?.ifBlank { null },
             // The same rule the daily notification uses, so the two cannot
             // disagree about whether something is due.
-            due = Notify.due(items, today).size,
+            due = Notify.due(items, listOfNotNull(person), today).size,
         )
     }
 }

@@ -125,7 +125,9 @@ class CallReceiver : BroadcastReceiver() {
     private suspend fun brief(context: Context, number: String) {
         val ocrm = AndroidPlatform.ocrm(context, BuildConfig.ALLOW_HTTP)
         val uid = Calls.match(number, ocrm.cardsForCalls()) ?: return
-        val brief = Calls.brief(ocrm.itemsOf(uid), ocrm.today())
+        // Their card as well as their rows: a birthday that only ever existed
+        // on the card is still a thing due today while the phone is ringing.
+        val brief = Calls.brief(ocrm.itemsOf(uid), ocrm.people().firstOrNull { it.uid == uid }, ocrm.today())
         // Nothing to say is a reason to say nothing: a notification reading
         // only the name is noise on top of a screen already showing the name.
         if (brief.empty) return

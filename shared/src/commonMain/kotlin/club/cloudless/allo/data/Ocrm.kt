@@ -509,7 +509,19 @@ class Ocrm(
      *  The pickers that use this do not care about the cadence, but a person
      *  built without it reads as "never chase me", and a caller that fed these
      *  to [Feed.attention] would get a list that is always empty. */
-    fun people(): List<Feed.Person> = contactList().map { Feed.Person(it.uid, it.name, Cadence.of(it.card)) }
+    fun people(): List<Feed.Person> = contactList().map { person(it.uid, it.name, it.card) }
+
+    /**
+     * The one way a card becomes a [Feed.Person].
+     *
+     * Built in one place because the two things it reads off the card - the
+     * rhythm and the birthday - are both invisible when they are missing. A
+     * screen that assembled its own people got no birthdays and looked exactly
+     * like a screen with no birthdays to show, which is how #98 survived the
+     * first attempt at fixing it.
+     */
+    private fun person(uid: String, name: String, card: VCard) =
+        Feed.Person(uid, name, Cadence.of(card), card.birthday)
 
     /**
      * Every relationship already recorded between [uid] and somebody else,
@@ -547,8 +559,22 @@ class Ocrm(
                 .executeAsList().mapNotNull { it.toItem() },
             q.contactUidsEverywhere().executeAsList().toSet(),
         ),
+        // Every book, like the rows above: whose birthday it is today has
+        // nothing to do with which book happens to be open.
+        peopleEverywhere(),
         today(),
     )
+
+    /** Everybody in every book, with the rhythm and the birthday on their card.
+     *  Shared by the daily notification and the weekly digest, which both work
+     *  across books. */
+    private fun peopleEverywhere(): List<Feed.Person> = books().flatMap { b ->
+        store.contacts(b).filter { !it.deleted }.mapNotNull { c ->
+            val card = runCatching { VCard.parse(c.vcard) }.getOrNull() ?: return@mapNotNull null
+            val uid = card.uid ?: return@mapNotNull null
+            person(uid, card.formattedName, card)
+        }
+    }
 
     /** The person a notification is about, whichever book they live in. */
     /**
@@ -570,13 +596,7 @@ class Ocrm(
      * not about whether somebody has been quiet for four months.
      */
     fun overduePeople(): List<Feed.Attention.Stale> {
-        val people = books().flatMap { b ->
-            store.contacts(b).filter { !it.deleted }.mapNotNull { c ->
-                val card = runCatching { VCard.parse(c.vcard) }.getOrNull() ?: return@mapNotNull null
-                val uid = card.uid ?: return@mapNotNull null
-                Feed.Person(uid, card.formattedName, Cadence.of(card))
-            }
-        }
+        val people = peopleEverywhere()
         val items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
         return Feed.overdue(items, people, nowSeconds())
     }

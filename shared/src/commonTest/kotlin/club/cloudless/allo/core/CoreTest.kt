@@ -607,6 +607,7 @@ class FeedTest {
                 is Feed.Attention.Reminder -> it.days
                 is Feed.Attention.Task -> it.days
                 is Feed.Attention.Stale -> it.days
+                is Feed.Attention.Birthday -> it.days
             }
         })
         assertEquals("Carla", (a[3] as Feed.Attention.Stale).person.name)
@@ -628,7 +629,7 @@ class FeedTest {
         assertEquals(1, a.size)
         assertEquals(3L, (a[0] as Feed.Attention.Reminder).days)
 
-        assertEquals(listOf(Reminders.Bucket.THIS_WEEK), Feed.reminders(listOf(birthday), today).map { it.first })
+        assertEquals(listOf(Reminders.Bucket.THIS_WEEK), Feed.reminders(listOf(birthday), emptyList(), today).map { it.first })
 
         // A date with no day is not a date yet, and the yearly recurrence is
         // the server's, so 29 February falls on the 28th in a common year
@@ -649,7 +650,7 @@ class FeedTest {
             item(Kind.ACTIVITY, "a", "happened_at" to day(CivilDate(2025, 3, 1))),
             item(Kind.NOTE, "a", "created_at" to day(CivilDate(2026, 1, 1))),
         )
-        assertEquals(listOf(Reminders.Bucket.THIS_WEEK, Reminders.Bucket.LATER), Feed.reminders(items, today).map { it.first })
+        assertEquals(listOf(Reminders.Bucket.THIS_WEEK, Reminders.Bucket.LATER), Feed.reminders(items, emptyList(), today).map { it.first })
         assertEquals(listOf(2026, 2025), Feed.timeline(items).map { it.first })
     }
 

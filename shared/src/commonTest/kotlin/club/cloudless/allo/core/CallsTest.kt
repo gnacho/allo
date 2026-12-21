@@ -78,6 +78,7 @@ class CallsTest {
         val tenDaysAgo = CivilDate.ofEpochDay(19_990).toEpochDay() * 86_400 + 3_600
         val brief = Calls.brief(
             listOf(item(Kind.ACTIVITY, "happened_at" to tenDaysAgo, "summary" to "Comida")),
+            null,
             today,
         )
         assertEquals(10, brief.daysSinceLast)
@@ -95,6 +96,7 @@ class CallsTest {
                 item(Kind.ACTIVITY, "happened_at" to at(19_998), "summary" to "Reciente"),
                 item(Kind.NOTE, "title" to "una nota"),
             ),
+            null,
             today,
         )
         assertEquals(2, brief.daysSinceLast)
@@ -106,28 +108,28 @@ class CallsTest {
         // Including a birthday: being told it is their birthday while the
         // phone is ringing is most of the value of this whole feature.
         val today = CivilDate.ofEpochDay(20_000)
-        val brief = Calls.brief(
-            listOf(
-                item(Kind.REMINDER, "label" to "Llamar", "next_at" to CivilDate.ofEpochDay(19_999).toEpochDay() * 86_400),
-                item(Kind.TASK, "title" to "Devolver el libro", "due_at" to CivilDate.ofEpochDay(20_000).toEpochDay() * 86_400),
-            ),
-            today,
+        val rows = listOf(
+            item(Kind.REMINDER, "label" to "Llamar", "next_at" to CivilDate.ofEpochDay(19_999).toEpochDay() * 86_400),
+            item(Kind.TASK, "title" to "Devolver el libro", "due_at" to CivilDate.ofEpochDay(20_000).toEpochDay() * 86_400),
         )
-        assertEquals(2, brief.due)
-        assertEquals(Notify.due(
-            listOf(
-                item(Kind.REMINDER, "label" to "Llamar", "next_at" to CivilDate.ofEpochDay(19_999).toEpochDay() * 86_400),
-                item(Kind.TASK, "title" to "Devolver el libro", "due_at" to CivilDate.ofEpochDay(20_000).toEpochDay() * 86_400),
-            ),
-            today,
-        ).size, brief.due)
+        // Her birthday is on her card and in no row at all, which is where
+        // every birthday that was imported or synced rather than typed here
+        // lives. Counting only rows made this say two while the phone rang on
+        // somebody's birthday.
+        val ana = Feed.Person("ana", "Ana", null, Triple(1990, today.month, today.day))
+        val brief = Calls.brief(rows, ana, today)
+        assertEquals(3, brief.due)
+        assertEquals(Notify.due(rows, listOf(ana), today).size, brief.due)
+        // And without her card the rows are all it can count, which is what
+        // the caller gets for not passing one.
+        assertEquals(2, Calls.brief(rows, null, today).due)
     }
 
     @Test
     fun `somebody with nothing on their card gets no briefing`() {
         // Rather than a notification that says nothing, which is worse than no
         // notification at all.
-        val brief = Calls.brief(emptyList(), CivilDate.ofEpochDay(20_000))
+        val brief = Calls.brief(emptyList(), null, CivilDate.ofEpochDay(20_000))
         assertTrue(brief.empty)
         assertNull(brief.daysSinceLast)
         assertEquals(0, brief.due)

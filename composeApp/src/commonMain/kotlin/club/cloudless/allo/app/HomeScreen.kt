@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
-import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.Kind
@@ -61,11 +60,18 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     val data = load(ocrm, book, initial = null) {
         val contacts = ocrm.contactList()
         val items = ocrm.allItems()
-        val people = contacts.map { Feed.Person(it.uid, it.name, Cadence.of(it.card)) }
+        // Theirs to build, not this screen's: a person carries the rhythm and
+        // the birthday off their card, and a screen that assembled its own got
+        // neither while looking exactly like a book with neither in it.
+        val people = ocrm.people()
         val today = ocrm.today()
         HomeData(
             people = contacts.size,
-            reminders = items.count { Feed.upcomingAt(it, today)?.let { d -> d.toEpochDay() - today.toEpochDay() <= 30 } == true },
+            // Birthdays off cards as well as rows: a header reading "nothing
+            // in thirty days" above a list showing a birthday in three is
+            // worse than either of them being wrong on its own.
+            reminders = items.count { Feed.upcomingAt(it, today)?.let { d -> d.toEpochDay() - today.toEpochDay() <= 30 } == true } +
+                Feed.birthdays(items, people, today).count { it.days <= 30 },
             tasks = items.count { it.kind == Kind.TASK && it.data.long("completed_at") == null },
             attention = Feed.attention(items, people, today, ocrm.nowSeconds()),
             timeline = Feed.timeline(items).map { (y, e) -> y to e.take(20) }.take(3),
@@ -148,6 +154,11 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                     countdown(a.days),
                 )
                 is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title") ?: stringResource(Res.string.kind_task), stringResource(Res.string.home_task_due, countdown(a.days)))
+                // A birthday written on somebody's card and in no row. Said
+                // the way a date row with no label of its own is said, because
+                // that is what it is: the name goes in the line below, from
+                // the uid, like every other row here.
+                is Feed.Attention.Birthday -> Triple(a.person.uid, dateKindLabel("birthday"), countdown(a.days))
                 // A person whose cadence is set but who has nothing
                 // logged is not "0 days ago": the app does not know when
                 // they were last spoken to, and saying a number it made up

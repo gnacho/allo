@@ -9,16 +9,68 @@ package club.cloudless.allo.core
 object Feed {
     /** Somebody the attention list can be about, with the rhythm they were
      *  given, if any. Null is the default and means never chased. */
-    data class Person(val uid: String, val name: String, val cadence: Cadence? = null)
+    /**
+     * Somebody in the book, with the two things about them that are written on
+     * their card rather than in a row: the rhythm they were given, and their
+     * birthday.
+     *
+     * [birthday] is `(year?, month, day)` straight off `BDAY`, year-less when
+     * the card has no year. It travels here rather than being copied into a
+     * `date` row at import time so that there is one answer to "when is their
+     * birthday": edit the card anywhere - this app, the web app, any other
+     * CardDAV client - and every screen follows. A second copy in a row would
+     * have to be reconciled with the card, and nothing was ever going to.
+     *
+     * The constructor is `internal` so that no screen can assemble its own
+     * people. One did, out of names and cadences, and got a list with every
+     * birthday quietly missing - which looks exactly like a book that has
+     * none, and is why the first fix for #98 passed every test and still
+     * showed nothing. Screens ask `Ocrm` for them.
+     */
+    @ConsistentCopyVisibility
+    data class Person internal constructor(
+        val uid: String,
+        val name: String,
+        val cadence: Cadence? = null,
+        val birthday: Triple<Int?, Int, Int>? = null,
+    )
 
     sealed interface Attention {
         val sort: Long
 
-        data class Reminder(val item: Item, val date: CivilDate, val days: Long) : Attention {
+        /**
+         * Something that falls on a known day, whatever it is written on.
+         *
+         * The upcoming list groups by how far off a thing is and needs the day
+         * and the countdown without caring which of the two it is holding; the
+         * row it draws does care, and is told apart there. Shared here rather
+         * than cast for at the call site.
+         */
+        sealed interface Coming : Attention {
+            val date: CivilDate
+            val days: Long
+        }
+
+        data class Reminder(val item: Item, override val date: CivilDate, override val days: Long) : Coming {
             override val sort get() = days
         }
 
         data class Task(val item: Item, val days: Long) : Attention {
+            override val sort get() = days
+        }
+
+        /**
+         * A birthday that is on somebody's card and in no row anywhere.
+         *
+         * Its own variant rather than a made-up [Item] with a `date` kind. A
+         * synthetic row would reach screens that offer to edit or delete what
+         * they are showing, and the thing behind this one cannot be either:
+         * it is a field on a vCard, and the row it would pretend to be does
+         * not exist to delete. Being a separate shape means the compiler asks
+         * every consumer what to do with it instead of letting one of them
+         * quietly treat it as a row.
+         */
+        data class Birthday(val person: Person, override val date: CivilDate, override val days: Long) : Coming {
             override val sort get() = days
         }
 
@@ -116,11 +168,80 @@ object Feed {
         else -> null
     }
 
-    fun reminders(items: List<Item>, today: CivilDate): List<Pair<Reminders.Bucket, List<Attention.Reminder>>> {
-        val dated = items.mapNotNull { r ->
-            val d = upcomingAt(r, today) ?: return@mapNotNull null
-            Attention.Reminder(r, d, d.toEpochDay() - today.toEpochDay())
-        }.sortedWith(compareBy({ it.days }, { it.item.localId }))
+    /**
+     * When [p]'s birthday next falls, or null if their card has none.
+     *
+     * The same yearly recurrence a `date` row gets, through the same function,
+     * so a birthday on a card and a birthday in a row cannot land on different
+     * days - including 29 February, which both read as the 28th in ordinary
+     * years rather than skipping the year.
+     */
+    fun birthdayAt(p: Person, today: CivilDate): CivilDate? {
+        val (_, month, day) = p.birthday ?: return null
+        return Reminders.nextOccurrence(Reminders.Frequency.YEARLY, 1, null, month, day, today)
+    }
+
+    /**
+     * The card birthdays worth showing, with the ones already written as a row
+     * left out.
+     *
+     * Somebody can have both: a `BDAY` on the card and a `date` row of kind
+     * birthday, because the web app writes rows and every CardDAV client
+     * writes cards. Showing each person twice on the one screen that says what
+     * is coming would look like a bug whichever copy was right, so the row
+     * wins - it is the copy that can be opened, edited and deleted, and it may
+     * carry a label the card has no room for.
+     *
+     * Matched on the person and the day, not on the person alone: a row for
+     * somebody's birthday on a different day is a disagreement worth seeing,
+     * not a duplicate to hide.
+     */
+    fun birthdays(items: List<Item>, people: List<Person>, today: CivilDate): List<Attention.Birthday> {
+        val inRows = items.filter { it.kind == Kind.DATE && (it.data.string("kind") ?: "birthday") == "birthday" }
+            .mapNotNull { r ->
+                val c = r.contact ?: return@mapNotNull null
+                val m = r.data.long("month")?.toInt() ?: return@mapNotNull null
+                val d = r.data.long("day")?.toInt() ?: return@mapNotNull null
+                Triple(c, m, d)
+            }.toSet()
+        return people.mapNotNull { p ->
+            val (_, month, day) = p.birthday ?: return@mapNotNull null
+            if (Triple(p.uid, month, day) in inRows) return@mapNotNull null
+            val next = birthdayAt(p, today) ?: return@mapNotNull null
+            Attention.Birthday(p, next, next.toEpochDay() - today.toEpochDay())
+        }
+    }
+
+    /**
+     * What identifies the thing behind a row: its own id, or the person whose
+     * card the birthday is on.
+     *
+     * Two callers. Here, it keeps the order from wobbling between runs when
+     * two things fall on the same day. On screen, it is the list key, which
+     * has to stay the same across a redraw - and a birthday has no row id to
+     * be keyed by.
+     */
+    fun key(c: Attention.Coming): String = when (c) {
+        is Attention.Reminder -> c.item.localId
+        is Attention.Birthday -> Notify.cardBirthdayId(c.person.uid)
+    }
+
+    /**
+     * Everything the book has coming, in buckets, rows and card birthdays
+     * together.
+     *
+     * [people] is not optional and has no default on purpose: this is the list
+     * behind the one screen whose job is to say what is coming, and a caller
+     * that could leave the people out would be a caller that silently shows no
+     * birthdays - which is the bug this grew out of (#98).
+     */
+    fun reminders(items: List<Item>, people: List<Person>, today: CivilDate): List<Pair<Reminders.Bucket, List<Attention.Coming>>> {
+        val dated = (
+            items.mapNotNull { r ->
+                val d = upcomingAt(r, today) ?: return@mapNotNull null
+                Attention.Reminder(r, d, d.toEpochDay() - today.toEpochDay())
+            } + birthdays(items, people, today)
+            ).sortedWith(compareBy({ it.days }, ::key))
         return Reminders.Bucket.entries.filter { it != Reminders.Bucket.DONE }
             .map { b -> b to dated.filter { Reminders.bucket(it.date, today) == b } }
             .filter { it.second.isNotEmpty() }
@@ -155,6 +276,10 @@ object Feed {
             val days = d.toEpochDay() - today.toEpochDay()
             if (days <= 7) out += Attention.Reminder(r, d, days)
         }
+        // Within the same week as everything else here. A birthday is the one
+        // thing on this list that cannot be dealt with early and cannot be
+        // late, which is exactly why it has to appear before the day.
+        for (b in birthdays(items, people, today)) if (b.days <= 7) out += b
         for (t in items.filter { it.kind == Kind.TASK }) {
             if (t.data.long("completed_at") != null) continue
             val due = t.data.long("due_at") ?: continue
