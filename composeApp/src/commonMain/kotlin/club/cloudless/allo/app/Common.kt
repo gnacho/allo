@@ -323,17 +323,73 @@ fun initials(name: String): String {
  * The first [n] characters as a reader counts them, rather than as UTF-16
  * counts them: taking one unit off an emoji takes half a surrogate pair and
  * draws a tofu box, which looks like a broken app rather than an odd name.
+ *
+ * "As a reader counts them" is doing the work. Three things that are more than
+ * one unit each are one character to the person reading the circle, and all
+ * three cut wrong when counted by units:
+ *
+ * - A **letter with its accent written separately**: `e` followed by U+0301 is
+ *   é, and several address books export names that way. Cut after the `e` and
+ *   the accent is left behind, which is ordinary Spanish and French names
+ *   silently losing it - quieter than a tofu box and harder to explain, since
+ *   É and E look like the same letter to anybody who does not use them (#97).
+ * - A **flag**: two regional indicators, which draw as one flag together and
+ *   as two bare letters apart.
+ * - An **emoji built with a joiner or a variation selector**, which falls into
+ *   its pieces at the join.
+ *
+ * Done by hand rather than with `BreakIterator`, which is not in common code,
+ * or `\X`, which is not on every platform this runs on. The point is the cap
+ * on the circle, not full text segmentation.
  */
-private fun String.firstLetters(n: Int): String {
+internal fun String.firstLetters(n: Int): String {
     var end = 0
     var taken = 0
     while (end < length && taken < n) {
-        val pair = this[end].isHighSurrogate() && end + 1 < length && this[end + 1].isLowSurrogate()
-        end += if (pair) 2 else 1
+        end += stepAt(end)
         taken++
     }
     return substring(0, end)
 }
+
+/** How many UTF-16 units the character starting at [i] takes up. */
+private fun String.stepAt(i: Int): Int {
+    var end = i + unitsAt(i)
+    // A flag is exactly two regional indicators. Exactly: three in a row are a
+    // flag and a stray letter, not a flag and a half.
+    if (isRegionalIndicator(i) && end < length && isRegionalIndicator(end)) end += unitsAt(end)
+    // Everything that hangs off the character before it: accents and other
+    // combining marks, and whatever a joiner joins on. Variation selectors
+    // need no case of their own - measured, they are nonspacing marks - and a
+    // branch no test can break is a branch that is not there.
+    while (end < length) {
+        val c = this[end]
+        end += when {
+            c.category in HANGS_ON -> 1
+            c == '\u200D' && end + 1 < length -> 1 + unitsAt(end + 1)
+            else -> break
+        }
+    }
+    return end - i
+}
+
+private fun String.unitsAt(i: Int): Int =
+    if (this[i].isHighSurrogate() && i + 1 < length && this[i + 1].isLowSurrogate()) 2 else 1
+
+private fun String.isRegionalIndicator(i: Int): Boolean =
+    unitsAt(i) == 2 && surrogateCodePoint(this[i], this[i + 1]) in 0x1F1E6..0x1F1FF
+
+/** Its own function because common code has no `codePointAt`. */
+private fun surrogateCodePoint(high: Char, low: Char): Int =
+    0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
+
+/** Categories that are written onto the character before them rather than
+ *  beside it: accents, Indic vowel signs, enclosing circles. */
+private val HANGS_ON = setOf(
+    CharCategory.NON_SPACING_MARK,
+    CharCategory.COMBINING_SPACING_MARK,
+    CharCategory.ENCLOSING_MARK,
+)
 
 @Composable
 fun Avatar(name: String, seed: String = name, size: Dp = 40.dp) {
