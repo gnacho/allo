@@ -786,8 +786,11 @@ class Ocrm(
         // groups, which a readable document should not carry even though a
         // backup must.
         val every = q.booksWithRows().executeAsList()
+        // Grouped rather than `distinctBy`: the same person in two books is one
+        // person in the document, but their cards are two cards, and keeping
+        // the first one dropped every field only the other one had - measured
+        // on a device as a person with nine fields exported with one (#238).
         val people = every.flatMap { b -> q.visibleContacts(b).executeAsList() }
-            .distinctBy { it.uid }
             .map { row ->
                 val card = runCatching { VCard.parse(row.vcard) }.getOrNull()
                 Export.Person(
@@ -804,6 +807,8 @@ class Ocrm(
                     nickname = card?.nickname,
                 )
             }
+            .groupBy { it.uid }
+            .map { (_, copies) -> Export.merge(copies) }
         val items = every.flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
         return people to items
     }
