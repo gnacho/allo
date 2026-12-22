@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -266,7 +268,15 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
 
     Column(modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(Res.string.sync_title)) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } })
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Scrolling, because how tall this gets depends on what is going on:
+        // the offer to move the phone's own book in, the refused rows notice,
+        // whether notifications are blocked, whether the device can lock. On a
+        // phone it already overflowed, and what fell off the bottom was the
+        // only way to sign out of an account (#156).
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             // With no account there is nothing to say about syncing, and a
             // "Sync now" button would be a button that does nothing: `syncNow`
             // returns immediately without a connection.
