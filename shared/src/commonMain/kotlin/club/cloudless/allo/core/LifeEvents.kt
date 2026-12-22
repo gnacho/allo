@@ -133,7 +133,26 @@ object LifeEvents {
             if (month != null) put("month", JsonValue.Num(month.toString()))
             if (month != null && day != null) put("day", JsonValue.Num(day.toString()))
         }
-        val people = participants.map { p ->
+        return JsonValue.Obj(buildMap {
+            put("type", JsonValue.Str(type.trim()))
+            put("date", JsonValue.Obj(date))
+            for ((k, v) in listOf("title" to title, "place" to place, "description" to description)) {
+                if (v.trim().isNotEmpty()) put(k, JsonValue.Str(v.trim()))
+            }
+            put("participants", participantsJson(participants))
+        })
+    }
+
+    /**
+     * The guest list as the API takes it.
+     *
+     * Its own function because a row is written back with one name taken out
+     * as well as written from a form (#147), and a guest list that is built
+     * one way on the way in and another way on the way back is two shapes for
+     * one field.
+     */
+    fun participantsJson(participants: List<Participant>): JsonValue.Arr = JsonValue.Arr(
+        participants.map { p ->
             val contact = p.contact?.trim().orEmpty()
             val name = p.name?.trim().orEmpty()
             val role = p.role?.trim().orEmpty()
@@ -142,16 +161,8 @@ object LifeEvents {
                 if (name.isNotEmpty()) put("name", JsonValue.Str(name))
                 if (role.isNotEmpty()) put("role", JsonValue.Str(role))
             })
-        }
-        return JsonValue.Obj(buildMap {
-            put("type", JsonValue.Str(type.trim()))
-            put("date", JsonValue.Obj(date))
-            for ((k, v) in listOf("title" to title, "place" to place, "description" to description)) {
-                if (v.trim().isNotEmpty()) put(k, JsonValue.Str(v.trim()))
-            }
-            put("participants", JsonValue.Arr(people))
-        })
-    }
+        },
+    )
 
     /**
      * A date typed as much of it as is remembered: `1998`, `6/1998`,
