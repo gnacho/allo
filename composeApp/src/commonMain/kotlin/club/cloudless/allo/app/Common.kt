@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import club.cloudless.allo.core.Import
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.CivilDate
+import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.LocalBook
 import club.cloudless.allo.core.Palette
 import club.cloudless.allo.data.Ocrm
@@ -542,6 +543,36 @@ fun BookPicker(books: List<String>, current: String, onPick: (String) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),
+        )
+    }
+}
+
+/**
+ * The line under a form saying where this row stands with the server.
+ *
+ * Three states, and it used to show two of them wrongly. `existing?.remoteId ==
+ * null` said "not sent yet" about a row in the phone's own book, which is never
+ * going anywhere by design - the rule #112 drew, and `waitingToSend` is where
+ * it is drawn. And it said the same about a row the server had already refused,
+ * which reads as "give it a minute" when the row needs changing (#138).
+ *
+ * In one place because four forms had the same line.
+ */
+@Composable
+fun SendStateNote(existing: Item?) {
+    val why = existing?.rejectedReason.orEmpty().trim()
+    when {
+        existing == null -> Unit
+        existing.rejected -> Text(
+            if (why.isEmpty()) stringResource(Res.string.refused_why_plain, existing.rejectedStatus ?: 0)
+            else stringResource(Res.string.refused_why, existing.rejectedStatus ?: 0, why),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        existing.waitingToSend -> Text(
+            stringResource(Res.string.form_not_sent),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

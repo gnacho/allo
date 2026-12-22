@@ -152,6 +152,27 @@ class RejectedRowsPersistTest {
     }
 
     @Test
+    fun `the card reads the mark, not just the sync screen`() {
+        // What the fix was missing, measured on a device: the row marked 400
+        // in SQLite and the card showing `Note · not synced`, because `Ocrm`
+        // had a second copy of "how a stored row becomes an Item" which left
+        // the refusal columns out. Every screen reads rows through that path,
+        // so this is the one that matters most.
+        card(account, "uid-ada", "Ada Lovelace")
+        o.selectBook(account)
+        val row = o.add(Kind.NOTE, "uid-ada", jsonObj("title" to "refused"))
+        store.markItemRejected(row.localId, 1_000L, 400, "body: the server will not take this")
+
+        val onCard = assertNotNull(o.itemsOf("uid-ada").firstOrNull { it.localId == row.localId }, "on the card")
+        assertTrue(onCard.rejected, "the card knows it was refused")
+        assertEquals(400, onCard.rejectedStatus)
+        assertFalse(onCard.waitingToSend, "so it does not claim to be waiting")
+
+        // And the same through the other reads the screens use.
+        assertTrue(o.itemsOfKindEverywhere(Kind.NOTE).single { it.localId == row.localId }.rejected)
+    }
+
+    @Test
     fun `editing one clears the mark in the database too`() {
         card(LocalBook.ID, "uid-bea", "Bea Solo")
         o.selectBook(LocalBook.ID)

@@ -81,13 +81,6 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
 
     override fun forgetBookDirs(book: String) { q.forgetBookDirs(book) }
 
-    private fun club.cloudless.allo.db.Item.toItem(): Item? {
-        val k = Kind.fromWire(kind) ?: return null
-        return Item(
-            local_id, remote_id, k, book, contact, Json.parseObject(data_), updated_at, etag,
-            rejected_at, rejected_status?.toInt(), rejected_reason,
-        )
-    }
 
     override fun markItemRejected(localId: String, at: Long, status: Int, reason: String) {
         q.markItemRejected(at, status.toLong(), reason, localId)
@@ -236,4 +229,23 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
          */
         fun sortKey(name: String): String = Names.fold(name)
     }
+}
+
+/**
+ * How a stored row becomes an [Item], in one place.
+ *
+ * It was in two: `SqlStore` had this one and `Ocrm` had its own, which left out
+ * the etag and then left out the refusal columns as well - so every screen read
+ * rows that claimed never to have been refused while the database said
+ * otherwise. Measured on a device: a note the server had answered 400 to, with
+ * `rejected_status = 400` in SQLite, showing `Note · not synced` on the card.
+ *
+ * So there is one copy now, and both callers use it.
+ */
+internal fun club.cloudless.allo.db.Item.toItem(): Item? {
+    val k = Kind.fromWire(kind) ?: return null
+    return Item(
+        local_id, remote_id, k, book, contact, Json.parseObject(data_), updated_at, etag,
+        rejected_at, rejected_status?.toInt(), rejected_reason,
+    )
 }
