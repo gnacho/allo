@@ -251,6 +251,15 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     var hour by remember { mutableStateOf(platform.notifyHour) }
     var pickingHour by remember { mutableStateOf(false) }
     var mirror by remember { mutableStateOf(platform.mirrorContacts) }
+    // What the system allows, asked again whenever it may have changed (#178).
+    // Granting a permission does not touch anything this screen holds, so the
+    // notices below would otherwise go on saying the system is refusing until
+    // somebody left the screen and came back - including right after they
+    // granted it from the notice's own button.
+    val answered = platform.permissionEpoch
+    val callsAllowed = remember(answered, calls) { platform.callsAllowed }
+    val mirrorAllowed = remember(answered, mirror) { platform.mirrorAllowed }
+    val notifyAllowed = remember(answered, notify) { platform.notifyAllowed }
     var weekday by remember { mutableStateOf(platform.digestWeekday) }
     var pickingDay by remember { mutableStateOf(false) }
     val now = ocrm.nowSeconds()
@@ -389,7 +398,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 // somebody decides the app is broken. Measured on a device -
                 // the permission revoked in the settings, the switch still
                 // reading on, and nothing anywhere saying why (#176).
-                if (calls && !platform.callsAllowed) {
+                if (calls && !callsAllowed) {
                     ListItem(
                         headlineContent = { Text(stringResource(Res.string.calls_blocked)) },
                         trailingContent = {
@@ -418,7 +427,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 // met a SecurityException, somebody added after that never
                 // reached the dialer, and this screen went on saying the
                 // mirror was on (#176).
-                if (mirror && !platform.mirrorAllowed) {
+                if (mirror && !mirrorAllowed) {
                     ListItem(
                         headlineContent = { Text(stringResource(Res.string.mirror_blocked)) },
                         trailingContent = {
@@ -463,7 +472,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     // Said plainly, because the switch above being on while the
                     // system is silencing the app is exactly the situation where
                     // somebody concludes the app is broken.
-                    if (!platform.notifyAllowed) {
+                    if (!notifyAllowed) {
                         ListItem(
                             headlineContent = { Text(stringResource(Res.string.notify_blocked)) },
                             trailingContent = {
