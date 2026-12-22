@@ -219,6 +219,66 @@ class CallsTest {
     }
 
     @Test
+    fun `an unsettled debt is said and a settled one is not`() {
+        // The one fact here with money in it, and the one that must not be
+        // said carelessly: a debt that was paid back and announced anyway is
+        // the app saying something that stopped being true (#208).
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(
+            listOf(
+                item(Kind.DEBT, "reason" to "El taladro", "amount" to 2_000L, "currency" to "EUR", "direction" to "they_owe"),
+                item(Kind.DEBT, "reason" to "Ya pagada", "amount" to 90_000L, "currency" to "EUR", "direction" to "they_owe", "status" to "settled"),
+            ),
+            null,
+            today,
+        )
+        assertEquals(listOf(2_000L), brief.debts.map { it.minor })
+        assertTrue(brief.debts.single().theyOwe)
+        assertFalse(brief.empty)
+    }
+
+    @Test
+    fun `both directions are said, because neither is true of the other`() {
+        // Owed fifty and owing two hundred is not one number. Saying the
+        // larger alone would answer the wrong question.
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(
+            listOf(
+                item(Kind.DEBT, "reason" to "La cena", "amount" to 5_000L, "direction" to "they_owe"),
+                item(Kind.DEBT, "reason" to "El viaje", "amount" to 20_000L, "direction" to "i_owe"),
+            ),
+            null,
+            today,
+        )
+        // Owed to you first.
+        assertEquals(listOf(true, false), brief.debts.map { it.theyOwe })
+        assertEquals(listOf(5_000L, 20_000L), brief.debts.map { it.minor })
+    }
+
+    @Test
+    fun `the largest of several the same way stands for them`() {
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(
+            (1..3).map { item(Kind.DEBT, "reason" to "D$it", "amount" to it * 1_000L, "direction" to "they_owe") },
+            null,
+            today,
+        )
+        assertEquals(listOf(3_000L), brief.debts.map { it.minor })
+    }
+
+    @Test
+    fun `a debt with no amount is still a debt`() {
+        // The form allows recording that something is owed without saying how
+        // much, and that is still worth knowing before answering.
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(listOf(item(Kind.DEBT, "reason" to "Le debo una", "direction" to "i_owe")), null, today)
+        assertEquals(1, brief.debts.size)
+        assertNull(brief.debts.single().minor)
+        assertFalse(brief.debts.single().theyOwe)
+        assertFalse(brief.empty)
+    }
+
+    @Test
     fun `the summary never arrives without its day`() {
         // Why `lastSummary` is allowed to stay out of `empty`: both are read
         // off the same recorded conversation, so a card cannot hold the words

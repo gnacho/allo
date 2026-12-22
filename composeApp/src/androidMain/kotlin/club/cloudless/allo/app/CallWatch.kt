@@ -10,6 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Calls
+import club.cloudless.allo.core.Formats
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.data.AndroidPlatform
 import kotlinx.coroutines.CoroutineScope
@@ -137,13 +138,26 @@ class CallReceiver : BroadcastReceiver() {
         // Nothing to say is a reason to say nothing: a notification reading
         // only the name is noise on top of a screen already showing the name.
         if (brief.empty) return
-        val lines = listOfNotNull(
-            // The note first, which is a change of order and deliberate (#206).
-            // On a line this long most of it is cut off, and the note is the
-            // one thing here that exists nowhere else on the phone: when you
-            // last spoke and how many things are due are both summaries, and
-            // the dialer is already showing the name.
-            brief.note,
+        // The language's own decimal mark and grouping, read from the system
+        // rather than from a composition: there is none here, and `formats()`
+        // needs one. Same answer, since `Locale.current` is this.
+        val style = java.util.Locale.getDefault().let { Formats.styleOf(it.language, it.country) }
+        // Facts before summaries, which is deliberate (#206, #208). On a line
+        // this long most of it is cut off, and a note or a debt is a thing
+        // somebody said or owes; when you last spoke and how many things are
+        // due are counts of other things. The dialer is already showing the
+        // name, so none of this is spent repeating it.
+        val lines = listOfNotNull(brief.note) + brief.debts.map { d ->
+            // Which way it goes and how much. The direction is never left to
+            // be guessed: owing and being owed are opposite facts, and getting
+            // that backwards on a lock screen is worse than saying nothing.
+            getString(
+                if (d.theyOwe) Res.string.debt_they_owe else Res.string.debt_i_owe,
+            ).let { who ->
+                val amount = Formats.money(d.minor, d.currency, style)
+                if (amount.isBlank()) who else getString(Res.string.call_brief_debt, who, amount)
+            }
+        } + listOfNotNull(
             brief.daysSinceLast?.let { days ->
                 if (days <= 0) {
                     getString(Res.string.call_brief_today)

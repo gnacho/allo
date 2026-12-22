@@ -108,13 +108,32 @@ object Calls {
          * is noise on a ringing phone.
          */
         val coming: List<Coming>,
+        /**
+         * What is owed and not settled yet, at most one each way (#208).
+         *
+         * Of everything held about somebody this is the one with money in it,
+         * and it is also the one that must not be said carelessly: a settled
+         * debt announced on a lock screen is the app saying something that
+         * stopped being true.
+         */
+        val debts: List<Debt>,
     ) {
         /** Whether there is anything to say at all. */
-        val empty: Boolean get() = daysSinceLast == null && due == 0 && note == null && coming.isEmpty()
+        val empty: Boolean get() =
+            daysSinceLast == null && due == 0 && note == null && coming.isEmpty() && debts.isEmpty()
     }
 
     /** An open task and how far off it is; `days` is null when it has no date. */
     data class Coming(val label: String, val days: Long?)
+
+    /**
+     * An unsettled debt: how much, in what, and which way it goes.
+     *
+     * [minor] is minor units as everywhere else, so the words and the grouping
+     * are decided where the language is known. Null when somebody recorded
+     * that a debt exists without saying how much, which the form allows.
+     */
+    data class Debt(val minor: Long?, val currency: String?, val theyOwe: Boolean)
 
     /** How many of those fit on one line of a notification somebody glances at. */
     const val COMING = 2
@@ -177,6 +196,29 @@ object Calls {
                     )
                 }
                 .filter { it.label.isNotBlank() },
+            // The largest unsettled one each way, and no more than that: a
+            // line somebody glances at cannot hold a ledger.
+            //
+            // Not a sum, on purpose. Two debts in two currencies cannot be
+            // added up without inventing a rate, and adding across directions
+            // would turn "they owe me fifty, I owe them two hundred" into one
+            // number that is true of neither. One each way says both.
+            debts = items
+                .filter { it.kind == Kind.DEBT && it.data.string("status") != "settled" }
+                .groupBy { it.data.string("direction") == "i_owe" }
+                .values
+                .mapNotNull { sameWay ->
+                    sameWay.maxByOrNull { it.data.long("amount") ?: 0L }?.let { d ->
+                        Debt(
+                            minor = d.data.long("amount"),
+                            currency = d.data.string("currency"),
+                            theyOwe = d.data.string("direction") != "i_owe",
+                        )
+                    }
+                }
+                // Owed to you first: it is the one that needs saying before
+                // the call rather than after it.
+                .sortedByDescending { it.theyOwe },
         )
     }
 }

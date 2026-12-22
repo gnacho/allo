@@ -36,8 +36,6 @@ WATCH = ROOT / "composeApp/src/androidMain/kotlin/club/cloudless/allo/app/CallWa
 # one is whether it would change what somebody does in the five seconds before
 # answering.
 LEFT_OUT = {
-    "DEBT": "worth saying and not done yet - it needs the amount, its currency and which "
-            "way it goes, and only while it is not settled. Tracked as its own issue.",
     "GIFT": "an idea for a present is for shopping, not for a ringing phone, and reading it "
             "out on the lock screen is how a surprise stops being one.",
     "PET": "the dog's name does not change whether this call gets answered.",
@@ -49,6 +47,7 @@ LEFT_OUT = {
 # Where each kind the briefing does read is read.
 READ_AS = {
     "NOTE": r"it\.kind == Kind\.NOTE",
+    "DEBT": r"it\.kind == Kind\.DEBT",
     "ACTIVITY": r"it\.kind == Kind\.ACTIVITY",
     # Through `Notify.due` and `Feed.openTasks`, which is the point: the
     # briefing and the daily notification cannot disagree about what is late.
@@ -100,6 +99,19 @@ for kind in kinds:
             f"said while the phone rings (#206)"
         )
 
+# 1b. And a debt is read only while it is unsettled. Its own rule rather than
+#     part of the pattern above, so that the sentence points at the status
+#     rather than reading as the briefing having dropped debts altogether -
+#     a check that misdescribes what broke sends somebody to the wrong place.
+if "DEBT" in kinds and re.search(r"Kind\.DEBT", calls) and not re.search(
+    r'Kind\.DEBT && it\.data\.string\("status"\) != "settled"', calls
+):
+    problems.append(
+        "the briefing reads debts without checking `status`: a debt that was paid back would "
+        "be announced on a lock screen, which is the app saying a thing that stopped being "
+        "true (#208)"
+    )
+
 # 2. `empty` covers every fact of the briefing. This is the bug itself: it
 #    decides whether there is a notification at all, so a fact outside it is a
 #    fact that, on its own, produces silence.
@@ -109,7 +121,14 @@ if not block:
     facts = []
 else:
     facts = re.findall(r"(?m)^\s*val (\w+):", no_comments(block.group(1)))
-    empty = re.search(r"val empty: Boolean get\(\) =([^\n]*)", no_comments(block.group(2)))
+    # Over however many lines it takes - it outgrew one the moment there was a
+    # fourth fact - but stopping at a blank line or at the next member, so that
+    # a field mentioned somewhere else below cannot pass for being checked.
+    empty = re.search(
+        r"val empty: Boolean get\(\) =(.*?)(?:\n\s*\n|\n\s*(?:val|fun|@)|$)",
+        no_comments(block.group(2)),
+        re.S,
+    )
     if not empty:
         problems.append("`Brief.empty` cannot be read, and it is what decides whether anything is said (#206)")
     else:
