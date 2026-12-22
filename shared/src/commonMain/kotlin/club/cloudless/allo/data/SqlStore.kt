@@ -146,6 +146,16 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     override fun nextOpId(): Long = (q.maxOpId().executeAsOne().max ?: 0) + 1
     fun pendingCount(): Long = q.pendingCount().executeAsOne()
 
+    /**
+     * Everything waiting to reach the server, ops and people both.
+     *
+     * The counter and the per-row label have to agree about what "waiting"
+     * means - that is the rule #112 drew for notes - and a person waiting was
+     * counted by neither, so the screen said `0 changes pending` with somebody
+     * on the phone who had never been sent (#180).
+     */
+    fun waitingToSendCount(): Long = pendingCount() + q.unsentContactCount().executeAsOne()
+
     private fun Pending_op.toOp(): PendingOp? {
         val k = Kind.fromWire(kind) ?: return null
         val obj = input?.let(Json::parseObject) ?: JsonValue.Obj(emptyMap())
