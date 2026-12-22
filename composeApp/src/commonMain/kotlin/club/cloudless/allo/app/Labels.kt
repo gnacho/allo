@@ -321,6 +321,8 @@ fun exportWords(): Export.Words {
         repeats = stringResource(Res.string.export_repeats),
         about = stringResource(Res.string.export_about),
         nobody = stringResource(Res.string.export_no_name),
+        howOften = stringResource(Res.string.cadence_title),
+        cadences = Cadence.entries.associateWith { cadenceLabel(it) },
         unknownEnd = stringResource(Res.string.rel_unknown_end),
         kinds = Kind.entries.associateWith { kindLabel(it) },
         slug = { slugs[it] ?: it },

@@ -31,6 +31,8 @@ class ExportTest {
         about = "Sobre esta persona",
         nobody = "Sin nombre",
         unknownEnd = "Alguien que no está en esta libreta",
+        howOften = "Cada cuánto",
+        cadences = Cadence.entries.associateWith { it.wire },
         kinds = Kind.entries.associateWith { it.wire },
         slug = { "<$it>" },
     )
@@ -58,6 +60,43 @@ class ExportTest {
         // instead of as a gap somebody notices years later.
         assertEquals(items.size, out.lines().count { it.startsWith("#### ") })
         for (n in items.indices) assertTrue("T$n" in out, "falta T$n en el documento")
+    }
+
+    @Test
+    fun `the birthday and the rhythm are written down with the rest of the facts`() {
+        // Both are things the app itself reads - the birthday goes on Upcoming
+        // even when no row holds it, and the rhythm decides who turns up on
+        // Home - so a file promising everything written about somebody has to
+        // carry them (#162).
+        val out = Export.markdown(
+            listOf(ana.copy(birthday = Triple(1815, 12, 10), cadence = Cadence.WEEKLY)),
+            emptyList(), today, words,
+        )
+        assertTrue("- Nacimiento: 1815-12-10" in out, "falta el cumpleanos:\n$out")
+        assertTrue("- Cada cuánto: weekly" in out, "falta el ritmo:\n$out")
+    }
+
+    @Test
+    fun `a birthday with no year is written as the day it is`() {
+        // `--MMDD` is a real card: somebody knows the day and not the year, and
+        // inventing one would be worse than the shorter line.
+        val out = Export.markdown(listOf(ana.copy(birthday = Triple(null, 2, 29))), emptyList(), today, words)
+        assertTrue("- Nacimiento: 02-29" in out, out)
+    }
+
+    @Test
+    fun `somebody with neither gets neither line`() {
+        val out = Export.markdown(listOf(ana), emptyList(), today, words)
+        assertTrue("Nacimiento" !in out && "Cada cuánto" !in out, out)
+    }
+
+    @Test
+    fun `a rhythm with no wording of its own still says something`() {
+        // The map comes from outside, so a build that forgot one must not print
+        // an empty label: the wire name is worth more than a blank.
+        val bare = words.copy(cadences = emptyMap())
+        val out = Export.markdown(listOf(ana.copy(cadence = Cadence.MONTHLY)), emptyList(), today, bare)
+        assertTrue("- Cada cuánto: monthly" in out, out)
     }
 
     @Test
