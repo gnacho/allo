@@ -140,7 +140,18 @@
     <string name="sync_no_account_hint">Your contacts and notes are on this phone and nowhere else. Connecting an account lets you see them on the web too, and keeps a copy somewhere other than your pocket.</string>
     <string name="sync_connect_account">Connect an OpenCloud account</string>
     <string name="local_move_title">Move it to the account</string>
-    <string name="local_move_counts">Written on this phone: %1$d contacts, %2$d entries.</string>
+    <!-- Two counts in one sentence, so two pluralised pieces: a `<plurals>`
+         selects on one quantity, and "1 contacts, 1 entries" is what a
+         phone used without an account says the first time (#244). -->
+    <string name="local_move_counts">Written on this phone: %1$s, %2$s.</string>
+    <plurals name="local_move_contacts">
+        <item quantity="one">%1$d contact</item>
+        <item quantity="other">%1$d contacts</item>
+    </plurals>
+    <plurals name="local_move_entries">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
     <string name="local_move_action">Move to the account</string>
     <string name="local_move_pick">Which address book?</string>
     <string name="local_move_note">Nothing is uploaded now: it is queued and sent by the next sync, so this works offline.</string>
@@ -306,9 +317,23 @@
     <string name="restore_not_a_backup">That file is not an Allo backup</string>
     <string name="restore_nothing_chosen">Nothing restored</string>
     <string name="restore_done_title">Restored</string>
-    <string name="restore_done_added">Added %1$d people and %2$d entries.</string>
-    <string name="restore_done_kept">%1$d were already here and were left alone.</string>
-    <string name="restore_done_orphans">%1$d entries belong to somebody whose card is not on this phone: they are kept, and listed under entries without a person.</string>
+    <string name="restore_done_added">Added %1$s and %2$s.</string>
+    <plurals name="restore_added_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <plurals name="restore_added_entries">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <plurals name="restore_done_kept">
+        <item quantity="one">%1$d was already here and was left alone.</item>
+        <item quantity="other">%1$d were already here and were left alone.</item>
+    </plurals>
+    <plurals name="restore_done_orphans">
+        <item quantity="one">%1$d entry belongs to somebody whose card is not on this phone: it is kept, and listed under entries without a person.</item>
+        <item quantity="other">%1$d entries belong to somebody whose card is not on this phone: they are kept, and listed under entries without a person.</item>
+    </plurals>
     <plurals name="restore_done_moved">
         <item quantity="one">One of them was saved with a different account, so they are in this phone's own book.</item>
         <item quantity="other">%1$d of them were saved with a different account, so they are in this phone's own book.</item>

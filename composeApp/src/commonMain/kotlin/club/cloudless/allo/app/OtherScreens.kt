@@ -412,7 +412,20 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 if (local.first > 0 || local.second > 0) {
                     ListItem(
                         overlineContent = { Text(stringResource(Res.string.local_move_title)) },
-                        headlineContent = { Text(stringResource(Res.string.local_move_counts, local.first, local.second)) },
+                        headlineContent = {
+                            // Two counts, two plurals, composed into the
+                            // sentence: this read "1 contacts, 1 entries" to
+                            // anybody who had used the app without an account
+                            // and written one of each, which is what somebody
+                            // has the first time (#244).
+                            Text(
+                                stringResource(
+                                    Res.string.local_move_counts,
+                                    pluralStringResource(Res.plurals.local_move_contacts, local.first.toInt(), local.first),
+                                    pluralStringResource(Res.plurals.local_move_entries, local.second.toInt(), local.second),
+                                ),
+                            )
+                        },
                         supportingContent = { Text(stringResource(Res.string.local_move_note)) },
                         trailingContent = {
                             TextButton(onClick = { moving = true }) { Text(stringResource(Res.string.local_move_action)) }
@@ -878,9 +891,13 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoi
             text = {
                 Text(
                     listOfNotNull(
-                        stringResource(Res.string.restore_done_added, plan.contacts.size, plan.items.size),
-                        stringResource(Res.string.restore_done_kept, plan.contactsKept + plan.itemsKept),
-                        plan.orphans.takeIf { it > 0 }?.let { stringResource(Res.string.restore_done_orphans, it) },
+                        stringResource(
+                            Res.string.restore_done_added,
+                            pluralStringResource(Res.plurals.restore_added_people, plan.contacts.size, plan.contacts.size),
+                            pluralStringResource(Res.plurals.restore_added_entries, plan.items.size, plan.items.size),
+                        ),
+                        (plan.contactsKept + plan.itemsKept).let { pluralStringResource(Res.plurals.restore_done_kept, it, it) },
+                        plan.orphans.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.restore_done_orphans, it, it) },
                         // Where to go and look, when it is not where the file
                         // said: a backup from another account lands in this
                         // phone's own book, and a count with no address is how

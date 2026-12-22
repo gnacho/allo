@@ -234,6 +234,13 @@ jobs:
       - name: A name is worth saying
         run: python3 tools/check-a-name-is-worth-saying.py
 
+      # "Written on this phone: 1 contacts, 1 entries", on the screen somebody
+      # reaches the first time they connect an account to a phone they had
+      # been using without one. Two counts in one sentence cannot be one
+      # `<plurals>`, so the sentence is composed from pluralised pieces (#244).
+      - name: A count agrees with its noun
+        run: python3 tools/check-a-count-agrees-with-its-noun.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The
