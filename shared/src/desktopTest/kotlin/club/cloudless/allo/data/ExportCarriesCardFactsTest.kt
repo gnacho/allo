@@ -76,6 +76,29 @@ class ExportCarriesCardFactsTest {
     }
 
     @Test
+    fun `the address, website and nickname on a card reach the export too`() {
+        // Fields no screen in this app shows, carried because the file is an
+        // archive (#164).
+        // Written as text rather than with `add`, because `add` escapes the
+        // whole value - right for a note, wrong for the seven components of an
+        // `ADR` - and a card with an address always arrives as text anyway: no
+        // screen in this app writes one.
+        store.upsertContact(
+            StoredContact(
+                "${LocalBook.ID}uid-ada.vcf", LocalBook.ID, null,
+                "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-ada\r\nFN:Ada Lovelace\r\n" +
+                    "ADR;TYPE=home:;;Calle Mayor 1;Madrid;;28001;ES\r\nURL:https://ada.test\r\nNICKNAME:Addy\r\nEND:VCARD\r\n",
+            ),
+        )
+
+        val p = o.everything().first.single()
+
+        assertEquals(listOf("Calle Mayor 1, Madrid, 28001, ES"), p.addresses)
+        assertEquals(listOf("https://ada.test"), p.websites)
+        assertEquals("Addy", p.nickname)
+    }
+
+    @Test
     fun `a card this build cannot parse still exports its name`() {
         // The one place a card arrives unreadable: the export is also the file
         // somebody falls back on, so a broken card must not take the whole

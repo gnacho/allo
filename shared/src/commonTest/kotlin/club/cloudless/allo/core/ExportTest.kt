@@ -21,6 +21,9 @@ class ExportTest {
         phone = "Teléfono",
         email = "Correo",
         organization = "Organización",
+        address = "Dirección",
+        website = "Web",
+        nickname = "Apodo",
         note = "Nota",
         type = "Tipo",
         due = "Fecha",
@@ -74,6 +77,46 @@ class ExportTest {
         )
         assertTrue("- Nacimiento: 1815-12-10" in out, "falta el cumpleanos:\n$out")
         assertTrue("- Cada cuánto: weekly" in out, "falta el ritmo:\n$out")
+    }
+
+    @Test
+    fun `the address, the website and the nickname are written too`() {
+        // No screen in this app shows these, and the file is an archive: a
+        // postal address on a card is exactly what somebody reading it in ten
+        // years wants to find (#164).
+        val out = Export.markdown(
+            listOf(
+                ana.copy(
+                    addresses = listOf("Calle Mayor 1, Madrid, 28001, ES"),
+                    websites = listOf("https://ana.test"),
+                    nickname = "Anita",
+                ),
+            ),
+            emptyList(), today, words,
+        )
+        assertTrue("- Dirección: Calle Mayor 1, Madrid, 28001, ES" in out, out)
+        assertTrue("- Web: https://ana.test" in out, out)
+        assertTrue("- Apodo: Anita" in out, out)
+    }
+
+    @Test
+    fun `the nickname is read before the numbers, as part of the name`() {
+        val out = Export.markdown(
+            listOf(ana.copy(nickname = "Anita")),
+            emptyList(), today, words,
+        )
+        assertTrue(out.indexOf("- Apodo:") < out.indexOf("- Teléfono:"), out)
+    }
+
+    @Test
+    fun `two addresses are both written`() {
+        // Home and work is the ordinary case, and picking one would be
+        // choosing for somebody which of their houses matters.
+        val out = Export.markdown(
+            listOf(ana.copy(addresses = listOf("Calle Mayor 1, Madrid", "Gran Vía 2, Madrid"))),
+            emptyList(), today, words,
+        )
+        assertEquals(2, out.lines().count { it.startsWith("- Dirección: ") }, out)
     }
 
     @Test
