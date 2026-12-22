@@ -248,3 +248,14 @@ fun toJson(v: Any?): JsonValue = when (v) {
 /** A copy of this object with [key] set to [value]. */
 fun JsonValue.Obj.with(key: String, value: Any?): JsonValue.Obj =
     JsonValue.Obj(LinkedHashMap(fields).also { it[key] = toJson(value) })
+
+/**
+ * A copy of this object with [key] gone.
+ *
+ * Not the same as setting it to null, which this app means literally: the
+ * server's PUT replaces the row, so `completed_at: null` is how a finished
+ * task is reopened. A field that should not be sent at all has to be absent,
+ * not present and empty (#142).
+ */
+fun JsonValue.Obj.without(key: String): JsonValue.Obj =
+    JsonValue.Obj(LinkedHashMap(fields).also { it.remove(key) })

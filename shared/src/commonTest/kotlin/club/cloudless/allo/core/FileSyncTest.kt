@@ -332,17 +332,46 @@ class FileSyncTest {
     }
 
     @Test
-    fun `an edit beats a delete made elsewhere, which the module cannot do`() {
-        // The one place the two transports differ, and it is the transport's
-        // doing rather than a choice: a PUT to a path nobody is using writes
-        // the file, where the module would have answered 404 and the edit
-        // would have been dropped and reported as lost.
+    fun `an unsent edit is kept when the listing is what finds the file gone`() {
+        // The other way this row is met: the push stopped at an earlier op with
+        // a status that is nobody's fault, so the edit was never sent, and the
+        // listing is what notices the file is not there. That path used to
+        // delete the row and count it as lost, with nothing reading the count
+        // (#142).
+        val item = synced("L1")
+        settle()
+        // An op ahead of it in the queue that the server will not take now and
+        // that says nothing about the content: the run stops there, so the
+        // edit below is never sent and never recreates its file.
+        store.upsertItem(row("L2", body = "otra"))
+        store.enqueue(PendingOp.Create(store.nextOpId(), "L2", Kind.NOTE, BOOK, "ada", jsonObj("body" to "otra")))
+        store.upsertItem(item.copy(data = jsonObj("body" to "editada aqui")))
+        store.enqueue(PendingOp.Update(store.nextOpId(), "L1", Kind.NOTE, jsonObj("body" to "editada aqui")))
+        server.remove(root + "ada/note-L1.json")
+        server.onWrite = { throw ServerException(403, "not now") }
+
+        runSync { sync.sync(BOOK) }
+
+        val kept = store.items["L1"]
+        assertNotNull(kept, "the edit nobody has seen is not the thing to throw away")
+        assertEquals("editada aqui", kept.data.string("body"))
+        assertNull(kept.remoteId, "the path it named is not there any more")
+        assertTrue(store.ops.any { it is PendingOp.Create && it.localId == "L1" }, "offered again")
+    }
+
+    @Test
+    fun `an edit beats a delete made elsewhere, as it does on the module now`() {
+        // This used to be the one place the two transports differed, and it was
+        // the transport's doing rather than a choice: a PUT to a path nobody is
+        // using writes the file, where the module answered 404 and the edit was
+        // dropped - silently, as it turned out, since nothing read the count
+        // that called it lost (#142).
         //
         // So the edit brings the row back. That is the safe side of the
         // difference - a row that came back can be deleted again, and an edit
-        // that was thrown away is gone - and the alternative is `If-Match`,
-        // which would turn every ordinary race between two phones into a
-        // refusal.
+        // that was thrown away is gone - and it is what both transports do now.
+        // The alternative is `If-Match`, which would turn every ordinary race
+        // between two phones into a refusal.
         val item = synced("L1")
         settle()
         store.upsertItem(item.copy(data = jsonObj("body" to "editada aqui")))
@@ -351,7 +380,6 @@ class FileSyncTest {
 
         val report = runSync { sync.sync(BOOK) }
         assertEquals(1, report.sent)
-        assertEquals(0, report.lostToServerDelete, "nothing was lost, so nothing is reported as lost")
         assertEquals("editada aqui", store.items["L1"]!!.data.string("body"))
         assertEquals("editada aqui", Json.parseObject(server.body(root + "ada/note-L1.json")!!).string("body"))
         assertTrue(store.ops.isEmpty())

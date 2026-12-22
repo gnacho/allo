@@ -11,6 +11,26 @@ package club.cloudless.allo.core
  * - deleting a row the server has not seen cancels its create, and nothing is
  *   sent at all.
  */
+/**
+ * The row as the server's input for that kind.
+ *
+ * They are the same fields except where the server derives one: a task is
+ * written with `completed` and read back with `completed_at`, so a full-row
+ * PUT that left it out would reopen a finished task.
+ *
+ * Out here rather than inside [Crm] because the outbox needs the same answer:
+ * a row the server has deleted under an unsent edit is offered again as a
+ * create, and it has to be offered in the same shape (#142). Two copies of
+ * "the row as the server wants it" would drift, which is a thing that has
+ * already happened once in this app, one layer down.
+ */
+internal object Inputs {
+    fun of(kind: Kind, row: JsonValue.Obj): JsonValue.Obj = when (kind) {
+        Kind.TASK -> if (row["completed"] != null) row else row.with("completed", row.long("completed_at") != null)
+        else -> row
+    }
+}
+
 class Crm(
     private val store: LocalStore,
     private val newLocalId: () -> String,
@@ -110,16 +130,7 @@ class Crm(
         return item
     }
 
-    /**
-     * The row as the server's input for that kind. They are the same fields
-     * except where the server derives one: a task is written with `completed`
-     * and read back with `completed_at`, so a full-row PUT that left it out
-     * would reopen a finished task.
-     */
-    private fun toInput(kind: Kind, row: JsonValue.Obj): JsonValue.Obj = when (kind) {
-        Kind.TASK -> if (row["completed"] != null) row else row.with("completed", row.long("completed_at") != null)
-        else -> row
-    }
+    private fun toInput(kind: Kind, row: JsonValue.Obj): JsonValue.Obj = Inputs.of(kind, row)
 
     /** What the server would add to the row, worked out here so the screens
      *  are right before it syncs. */
