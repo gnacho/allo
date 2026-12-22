@@ -156,6 +156,40 @@ class ReadsSeeEveryBookTest {
     }
 
     @Test
+    fun `a task filed against her is in today's notification`() {
+        sheIsInABookThePairingStoppedNaming()
+        store.upsertItem(
+            Item("task-1", null, Kind.TASK, dropped, "uid-mary", jsonObj("title" to "Call her", "due_at" to 1_000L), 1_700_000_000),
+        )
+
+        val due = o.dueToday()
+
+        assertEquals(listOf("Call her"), due.map { it.label }, "a task with a date on it is what the notification is for")
+    }
+
+    @Test
+    fun `she is not chased on the day she was called`() {
+        o.useWithoutAccount()
+        // A rhythm, so she is somebody this app chases at all.
+        val card = VCard.create("uid-mary", "Mary Somerville")
+        card.set("X-ALLO-CADENCE", "monthly")
+        store.upsertContact(StoredContact("${dropped}mary.vcf", dropped, "\"e1\"", card.write()))
+        // And she was called today. The record of it is filed where she is.
+        store.upsertItem(
+            Item("act-1", null, Kind.ACTIVITY, dropped, "uid-mary", jsonObj("kind" to "call", "happened_at" to o.nowSeconds()), 1_700_000_000),
+        )
+        o.selectBook(LocalBook.ID)
+
+        val chased = o.overduePeople()
+
+        // Measured before this: 1. Her card was read everywhere and her
+        // activities in the pairing's books, and `Feed.overdue` reads nothing
+        // on record as nothing at all, so the app said she had been neglected
+        // on the day she was spoken to (#226).
+        assertTrue(chased.isEmpty(), "she was called today, and the call is on record where she is")
+    }
+
+    @Test
     fun `her number is recognised when the phone rings`() {
         sheIsInABookThePairingStoppedNaming()
 

@@ -181,16 +181,38 @@ class RestoreFromAnotherAccountTest {
     }
 
     @Test
-    fun `a dead book left by anything else is not announced either`() {
-        // Belt and braces for the notification: rows under a book that is not
-        // in books() are not read, whatever put them there.
+    fun `a dead book left by anything else is announced, because it can be opened`() {
+        // The rule this guards has not changed - what is announced is what can
+        // be opened - but which way it points did, and it was measured rather
+        // than assumed.
+        //
+        // It read the other way until #226: rows under a book outside
+        // `books()` were announced by nothing, because no screen held them
+        // either. #219 widened the screens, so with this same phone and this
+        // same row:
+        //
+        //     contactListEverywhere  = [Zoe Keeper]
+        //     itemsOfKindEverywhere  = [her birthday]
+        //     personAnywhere(uid-zoe)= true
+        //     dueToday               = []          <- before #226
+        //
+        // Which is the same disagreement #172 was about, pointing the other
+        // way: a row every screen holds and the notification does not mention.
+        // So the invariant is asserted here, rather than one of its two
+        // answers.
         val me = Phone(mine)
         me.store.upsertContact(StoredContact("${theirs}zoe.vcf", theirs, null, VCard.create("uid-zoe", "Zoe Keeper").write()))
         me.o.selectBook(theirs)
         val today = me.o.today()
         me.o.add(Kind.DATE, "uid-zoe", jsonObj("label" to "Cumple", "kind" to "birthday", "month" to today.month.toLong(), "day" to today.day.toLong()))
 
-        assertEquals(emptyList(), me.o.dueToday().map { it.label }, "no screen shows this row, so nothing announces it")
+        assertEquals(listOf("Cumple"), me.o.dueToday().map { it.label }, "her birthday is today and her sheet opens")
+        assertEquals(
+            me.o.dueToday().isNotEmpty(),
+            me.o.itemsOfKindEverywhere(Kind.DATE).isNotEmpty(),
+            "announced and openable are the same set, whichever way round they are",
+        )
+        assertNotNull(me.o.personAnywhere("uid-zoe"), "and the person the notification names is reachable")
     }
 
     @Test

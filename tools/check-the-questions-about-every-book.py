@@ -94,6 +94,17 @@ ABOUT_A_PERSON = {
         "to `knownAnywhere`, which is wide, so a narrow answer here means the "
         "uid never arrives and the wide half is never reached (#226)."
     ),
+    "dueToday": (
+        "what is due today, for the daily notification. Said \"across every "
+        "book\" in its own documentation while asking for one of the two "
+        "(#226)."
+    ),
+    "overduePeople": (
+        "who has not been heard from. Read people wide and their activities "
+        "narrow, so somebody was chased as never heard from on the day she "
+        "was called: `Feed.overdue` reads \"no activity on record\" as \"no "
+        "activity\" (#226)."
+    ),
     "mendRefs": (
         "the other half of that delete: a relationship whose other end has "
         "gone reads as `Unnamed` for ever, and the module counts it as state "
@@ -102,18 +113,10 @@ ABOUT_A_PERSON = {
 }
 
 # About a person and still asking the pairing's list, each with what it costs.
-# Tracked by #226, which also says why they are not one change: the two that
-# lose data go first, then the ringing phone, then the two notifications, which
-# want a test for "seen today" and not only for "nothing on record".
-STILL_THE_PAIRINGS_LIST = {
-    "dueToday": "what is due today, for the daily notification (#226).",
-    "overduePeople": (
-        "who has not been heard from. Reads people wide and their activities "
-        "narrow, so somebody is chased as never heard from on the day she was "
-        "called: `Feed.overdue` reads \"no activity on record\" as \"no "
-        "activity\" (#226)."
-    ),
-}
+# Empty since #226 closed the last of them, and able to be filled again only on
+# purpose: a read that is about a person and asks the pairing's list has to be
+# written down here, with the issue that tracks it, before it can pass.
+STILL_THE_PAIRINGS_LIST: dict[str, str] = {}
 
 # Asking the pairing's list is the right question here, and these are all of
 # them: both are about which books this account has, not about what is filed.
