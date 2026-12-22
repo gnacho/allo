@@ -153,6 +153,12 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     val contactDeletedMsg = stringResource(Res.string.contact_deleted)
 
     val phoneLabel = stringResource(Res.string.contact_phone)
+    // Read by the search since #190 and written into the archive, and until
+    // #200 shown nowhere: searching for a street found somebody whose sheet
+    // then had nothing to show for it.
+    val addressLabel = stringResource(Res.string.contact_address)
+    val websiteLabel = stringResource(Res.string.contact_website)
+    val nicknameLabel = stringResource(Res.string.contact_nickname)
     val birthdayLabel = stringResource(Res.string.contact_birthday)
     val noteLabel = stringResource(Res.string.kind_note)
     val birthday = c.card.birthday
@@ -170,8 +176,13 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     // A birthday and a note have nothing to open, so they stay as they were: a
     // row that reacts to a tap by doing nothing is what #196 was about.
     val detailRows = buildList {
+        // First, like in the archive: what somebody is called is not a detail
+        // about them.
+        c.card.nickname?.takeIf { it.isNotBlank() }?.let { add(Detail(nicknameLabel, it)) }
         c.card.phones.forEach { phone -> add(Detail(phoneLabel, phone) { if (!platform.dial(phone)) notify(noDialer) }) }
         c.card.emails.forEach { mail -> add(Detail(emailLabel, mail) { if (!platform.email(mail)) notify(noMail) }) }
+        c.card.addresses.filter { it.isNotBlank() }.forEach { add(Detail(addressLabel, it)) }
+        c.card.websites.filter { it.isNotBlank() }.forEach { add(Detail(websiteLabel, it)) }
         birthdayValue?.let { add(Detail(birthdayLabel, it)) }
         c.card.note?.takeIf { it.isNotBlank() }?.let { add(Detail(noteLabel, it)) }
     }

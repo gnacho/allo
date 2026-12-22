@@ -238,6 +238,9 @@
     <string name="contact_keep_server">Keep the server's</string>
     <string name="contact_send_mine">Your version will be sent</string>
     <string name="contact_phone">Phone</string>
+    <string name="contact_address">Address</string>
+    <string name="contact_website">Website</string>
+    <string name="contact_nickname">Known as</string>
     <string name="contact_birthday">Birthday</string>
     <string name="contact_empty">No data</string>
     <string name="contact_empty_hint">Edit the contact on the web to add phones or emails.</string>

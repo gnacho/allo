@@ -102,6 +102,12 @@ jobs:
       - name: Quick actions say when nothing opened
         run: python3 tools/check-quick-actions-say-when-nothing-opened.py
 
+      # A search for a street found somebody whose sheet did not contain the
+      # word, because the address, the website and the nickname were read,
+      # archived and searchable while being on no screen at all.
+      - name: Nothing is held about somebody without a screen showing it
+        run: python3 tools/check-nothing-is-held-unseen.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a
