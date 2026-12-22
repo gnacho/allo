@@ -129,7 +129,7 @@
     <string name="connect_error_unauthorized">El servidor no acepta este token. Puede que esté revocado o caducado: genera uno nuevo.</string>
     <string name="connect_error_unreachable">No se pudo contactar con el servidor. Revisa la conexión e inténtalo de nuevo.</string>
     <string name="connect_error_no_books">El código no incluye ninguna libreta de direcciones.</string>
-    <string name="connect_token_note">El token solo da acceso a tus contactos y al CRM. Puedes revocarlo cuando quieras desde la web.</string>
+    <string name="connect_token_note">Es una contraseña de aplicación para toda tu cuenta, creada solo para este móvil. Si pierdes el móvil, revócala desde la web: tiene su propia etiqueta, así que no se cierra la sesión en nada más.</string>
     <string name="connect_skip">Usar sin cuenta</string>
     <string name="connect_skip_hint">Todo se queda en este móvil. Puedes conectar una cuenta cuando quieras y llevarte lo que hayas escrito.</string>
 
