@@ -946,7 +946,12 @@ fun RefusedScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier
             items(rows, key = { it.localId }) { i ->
                 ListItem(
                     overlineContent = { Text(kindLabel(i.kind), color = MaterialTheme.colorScheme.error) },
-                    headlineContent = { Text(itemTitle(i, nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    // Titled with what somebody wrote, not with what the
+                    // server kept. This is the one list whose whole subject is
+                    // wording the server turned down, and for a refused edit
+                    // the row itself holds the older version, so the entry
+                    // would be headed by words nobody here typed (#234).
+                    headlineContent = { Text(itemTitle(i.copy(data = i.asWritten), nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     // What the server said, as it said it. A status on its own
                     // is not an explanation, and prose the module wrote is
                     // more use than anything this screen could guess.

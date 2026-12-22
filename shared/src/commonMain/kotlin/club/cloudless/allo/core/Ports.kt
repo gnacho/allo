@@ -137,7 +137,11 @@ interface LocalStore {
      * outbox is holding the op that was refused, not the row, and the row is
      * not otherwise changing.
      */
-    fun markItemRejected(localId: String, at: Long, status: Int, reason: String)
+    /**
+     * @param input what the refused op carried, for an edit, and null for a
+     *   create - where the row itself is still what was written (#234).
+     */
+    fun markItemRejected(localId: String, at: Long, status: Int, reason: String, input: JsonValue.Obj? = null)
 
     /** Every refused row, newest first, for the screen that lists them. */
     fun rejectedItems(): List<Item>

@@ -37,8 +37,10 @@ class MemoryStore : LocalStore {
     override fun deleteItem(localId: String) { items.remove(localId) }
     override fun items(book: String) = items.values.filter { it.book == book }
 
-    override fun markItemRejected(localId: String, at: Long, status: Int, reason: String) {
-        items[localId] = items[localId]?.copy(rejectedAt = at, rejectedStatus = status, rejectedReason = reason) ?: return
+    override fun markItemRejected(localId: String, at: Long, status: Int, reason: String, input: JsonValue.Obj?) {
+        items[localId] = items[localId]?.copy(
+            rejectedAt = at, rejectedStatus = status, rejectedReason = reason, rejectedInput = input,
+        ) ?: return
     }
 
     override fun rejectedItems() = items.values.filter { it.rejected }.sortedByDescending { it.rejectedAt }

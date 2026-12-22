@@ -1,0 +1,28 @@
+-- v8 -> v9: an edit the server refuses keeps what somebody wrote (#234).
+--
+-- #138 made a refused *create* keep its row, marked, listed and openable. A
+-- refused *edit* was left doing something else entirely: the op was dropped,
+-- the row was not marked, and the book was read again from the server, so what
+-- had just been typed was replaced by the older words. Measured with a probe
+-- over the real `Outbox.push`, a row already on the server, edited, and a 400
+-- on the way out:
+--
+--     ANTES   texto=LO QUE ACABO DE ESCRIBIR  ops=1  rejected=0
+--     DESPUES marcada=false  ops=0
+--             rejectedItems (what the screen can open)=0
+--             informe: rejected=1  offline=false   -> the screen says "Synced"
+--             readAgain llamado 1 vez
+--
+-- Nothing marked, nothing counted, nothing to open, and the sync reported
+-- success. The hint on the Refused screen - "Nothing was deleted: open one to
+-- change what the server would not take" - was true of one half of the feature.
+--
+-- The row cannot simply keep the local words: the server's version has to
+-- arrive, because the phone showing an edit that will never land is the thing
+-- the re-read exists to prevent. So both are kept. `data` is the server's, as
+-- before, and this column is what was refused, which is the only copy of it
+-- once the op is gone.
+--
+-- Null for every existing row, and for a refused create: there the row itself
+-- is still what was written, because nothing of it ever reached the server.
+ALTER TABLE item ADD COLUMN rejected_input TEXT;

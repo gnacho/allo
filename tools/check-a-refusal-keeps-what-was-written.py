@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""
+Nothing somebody typed is thrown away because a server said no.
+
+Three bugs with one shape, two of them closed before this gate existed:
+
+  #92  - a revoked token made the outbox drop every queued op, so a note
+         written a minute earlier was deleted having never been sent anywhere.
+         Closed by `refusesContent`: only a 4xx about the *content* may be
+         dropped.
+  #138 - a refused create dropped the row with the op. The count of refusals
+         lived in memory, so the next sync cleared the only sign that anything
+         had happened. Closed by keeping the row and marking it.
+  #234 - a refused edit dropped the op, left the row unmarked, and read the
+         book again, so the server's older words replaced the new ones.
+         Measured with a probe over the real `Outbox.push`:
+
+             ANTES   texto=LO QUE ACABO DE ESCRIBIR  ops=1  rejected=0
+             DESPUES marcada=false  ops=0
+                     rejectedItems (what the screen can open)=0
+                     informe: rejected=1  offline=false  -> "Synced"
+                     readAgain llamado 1 vez
+
+The shape is always the same: the server refuses, the op is dropped - which is
+right, a 400 about the content is a 400 for ever - and the words go with it.
+The rule that replaces it is that the op may go and the row may not, because
+after the op is dropped the phone is the only place the words exist.
+
+So, three things, none of which a test noticed for two of the three bugs:
+
+  - every branch of the refusal in `Outbox` either marks the row or is one of
+    the ops that carries nothing anybody typed, named here with the reason,
+  - the mark carries what was refused, and editing clears it, or a row would
+    stay refused for ever over wording it no longer has,
+  - what the forms open with is `asWritten` rather than `data`, or somebody is
+    asked to fix words they did not write.
+
+The names below are a list, and a list can be emptied. What cannot be emptied
+is the first rule: the branches are read out of the source, so a new one has to
+be answered for.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUTBOX = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Outbox.kt"
+CRM = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Crm.kt"
+MODEL = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Model.kt"
+FORM = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ItemForm.kt"
+
+# Ops that carry nothing anybody typed, so dropping them loses nothing. Each
+# one needs its reason written down, because "it is fine" is what was believed
+# about the edit for as long as #234 lasted.
+CARRIES_NOTHING_TYPED = {
+    "Delete": "the row is already gone from the phone, which is why the op carries its name on the server instead",
+    "Dismiss": "a dismissal is a date, and the next reminder will offer it again",
+}
+
+problems = []
+
+outbox = OUTBOX.read_text(encoding="utf-8")
+
+# The refusal: the `when (op)` inside the content-refusal branch. Found by the
+# statement that drops the op rather than by line number.
+block = re.search(
+    r"if \(!refusesContent\(e\.status\)\).*?store\.transaction \{(.*?)\n                \}",
+    outbox,
+    re.S,
+)
+if not block:
+    problems.append(
+        "the content-refusal branch of `Outbox.push` is not where this gate can read it. It is the one "
+        "place that decides what a 'no' costs: if it moved, this has to move with it"
+    )
+    branches = []
+else:
+    body = block.group(1)
+    if "store.removeOp(op.opId)" not in body:
+        problems.append("the refused op is no longer dropped, which means a 400 about the content is retried for ever")
+    branches = re.findall(r"is PendingOp\.(\w+) ->", body)
+    if not branches:
+        problems.append("no `is PendingOp...` branch in the refusal, so what happens to the row depends on nothing")
+
+    # Every op there is, not only the ones with a branch. A new kind of op
+    # falling into `else` is exactly how the edit got there: `else ->
+    # readAgain(book)` was written when the only other op was a delete, and it
+    # quietly adopted the edit afterwards.
+    kinds = re.findall(
+        r"data class (\w+)\(override val opId: Long",
+        MODEL.read_text(encoding="utf-8"),
+    )
+    if not kinds:
+        problems.append("the kinds of `PendingOp` are not where this gate can read them, so the list below is unchecked")
+    for name in kinds:
+        if name not in branches and name not in CARRIES_NOTHING_TYPED:
+            problems.append(
+                f"`PendingOp.{name}` has no branch in the refusal, so it falls into `else` and the row is "
+                f"left to the re-read. Give it one, or write it down in CARRIES_NOTHING_TYPED with why "
+                f"losing what it carried costs nobody anything (#234)"
+            )
+
+    for name in CARRIES_NOTHING_TYPED:
+        if name not in kinds:
+            problems.append(f"`PendingOp.{name}` is written off here and is no longer a kind of op. Drop it from the list")
+
+    for name in branches:
+        # The branch's own code, up to the next branch or the end.
+        start = body.index(f"is PendingOp.{name} ->")
+        rest = body[start:]
+        nxt = re.search(r"\n                        (?:is PendingOp\.\w+|else) ->", rest[1:])
+        code = rest[: nxt.start() + 1] if nxt else rest
+        marks = "markItemRejected" in code
+        if name in CARRIES_NOTHING_TYPED and marks:
+            problems.append(
+                f"`PendingOp.{name}` is written off here as carrying nothing anybody typed, and its branch "
+                f"marks the row anyway. One of the two is wrong"
+            )
+        elif not marks and name not in CARRIES_NOTHING_TYPED:
+            problems.append(
+                f"a refused `PendingOp.{name}` drops the op without keeping the row. Mark it, so it is "
+                f"counted and can be opened, or write it down in CARRIES_NOTHING_TYPED with why losing it "
+                f"costs nobody anything (#92, #138, #234)"
+            )
+    # The `else` branch itself, not the word anywhere in the block: the edit
+    # branch calls `readAgain` too, so looking for it at all would have let an
+    # `else -> Unit` through - and `else` is where every op nobody has thought
+    # about ends up.
+    fallback = re.search(r"\n                        else -> (.*?)(?=\n                    \})", body, re.S)
+    if not fallback:
+        problems.append("the refusal has no `else`, so an op nobody listed decides nothing at all")
+    elif "readAgain" not in fallback.group(1):
+        problems.append(
+            "the `else` of the refusal no longer reads the book again, so the phone can be left showing an "
+            "edit the server will never have"
+        )
+
+for name, reason in CARRIES_NOTHING_TYPED.items():
+    if not reason.strip():
+        problems.append(f"`PendingOp.{name}` is excused with an empty reason, which excuses anything")
+
+# What the mark carries, and that it can be cleared. A row marked for ever over
+# wording it no longer has is the same dead end one step along.
+if "op.input" not in outbox:
+    problems.append(
+        "the mark no longer carries what the refused op was carrying. Once the op is dropped there is no "
+        "other copy of it (#234)"
+    )
+
+crm = CRM.read_text(encoding="utf-8")
+if "rejectedInput = null" not in crm:
+    problems.append("editing a refused row no longer clears the refused wording, so it would be offered for ever")
+if "current.rejected && current.remoteId == null" not in crm:
+    problems.append(
+        "the way back from a refusal no longer asks whether the server has this row. A refused edit offered "
+        "again as a create asks for a second copy of somebody already up there (#234)"
+    )
+
+model = MODEL.read_text(encoding="utf-8")
+# `\b`, not a plain substring: `val asWrittenOld` contains `val asWritten`,
+# and renaming something is the commonest way of removing it.
+if not re.search(r"val asWritten\b", model):
+    problems.append("`Item.asWritten` is gone, and with it the only thing that knows which wording a form should open on")
+
+form = FORM.read_text(encoding="utf-8")
+if "existing?.asWritten" not in form:
+    problems.append(
+        "the form opens on the row rather than on `asWritten`, so a refused edit asks somebody to change "
+        "the server's words instead of their own (#234)"
+    )
+
+if problems:
+    print("check-a-refusal-keeps-what-was-written: FAIL")
+    for p in problems:
+        print(f"  - {p}")
+    sys.exit(1)
+
+print(
+    f"check-a-refusal-keeps-what-was-written: OK "
+    f"({len(branches)} branches of the refusal, {len(CARRIES_NOTHING_TYPED)} ops written off with a reason, "
+    f"the mark carries the wording, and the forms open on it)"
+)

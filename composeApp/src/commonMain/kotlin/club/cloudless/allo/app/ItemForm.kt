@@ -55,7 +55,10 @@ fun ItemForm(
     prefill: JsonValue.Obj? = null,
     onSave: (JsonValue.Obj) -> Unit,
 ) {
-    val d = existing?.data ?: prefill
+    // `asWritten`, not `data`: for an edit the server refused, the row holds
+    // the server's older version and the words that were turned down are the
+    // ones this form is asking somebody to change (#234).
+    val d = existing?.asWritten ?: prefill
     fun s(key: String) = d?.string(key).orEmpty()
     /** `{year, month, day}` stored under [key] (pets' born and died). */
     fun civilField(key: String): String = d?.obj(key)?.let { o ->

@@ -65,7 +65,17 @@ CREATE TABLE item (
     -- what it said is the same dead end one step along.
     rejected_at INTEGER,
     rejected_status INTEGER,
-    rejected_reason TEXT
+    rejected_reason TEXT,
+    -- What was typed and the server would not take, for an edit (#234).
+    --
+    -- A refused create needs none of this: nothing of it ever reached the
+    -- server, so the row itself is still what somebody wrote. An edit is the
+    -- other case - the server has an older version and the book is read again
+    -- from the start, which is what stops the phone showing an edit that will
+    -- never land - and without this column that re-read was the moment the
+    -- words disappeared. So `data` stays the server's and this is the refused
+    -- edit, kept because once the op is dropped it is the only copy.
+    rejected_input TEXT
 );
 CREATE UNIQUE INDEX item_remote ON item(kind, remote_id);
 CREATE INDEX item_contact ON item(book, contact, kind);
@@ -297,14 +307,15 @@ SELECT * FROM item WHERE book = ? AND kind = 'reminder' ORDER BY next_at IS NULL
 -- clear a mark nobody meant to clear (#138). Clearing it is something a caller
 -- asks for, by writing a row with it unset.
 upsertItem:
-INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at, etag, rejected_at, rejected_status, rejected_reason)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at, etag, rejected_at, rejected_status, rejected_reason, rejected_input)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- Marking is its own statement, not an upsert of a row read a moment ago: the
 -- outbox is holding an op, not the row, and re-reading it to write it back
 -- would be a read and a write where one write will do.
 markItemRejected:
-UPDATE item SET rejected_at = :at, rejected_status = :status, rejected_reason = :reason
+UPDATE item SET rejected_at = :at, rejected_status = :status, rejected_reason = :reason,
+                rejected_input = :input
 WHERE local_id = :localId;
 
 rejectedItems:

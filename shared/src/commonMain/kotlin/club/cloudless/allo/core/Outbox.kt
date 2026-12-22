@@ -115,6 +115,28 @@ class Outbox(
                         // exists. Deleting it left a counter that lived in
                         // memory until the next sync cleared it.
                         is PendingOp.Create -> store.markItemRejected(op.localId, now(), e.status, e.message ?: "")
+                        // The same promise, kept for the other half of it
+                        // (#234). This used to read the book again and nothing
+                        // else: the row was left unmarked, the count stayed at
+                        // zero, the screen listing refusals had no way in, and
+                        // the re-read replaced what had just been typed with
+                        // the server's older words - while the run reported
+                        // success, so the phone said "Synced".
+                        //
+                        // Both things are true at once and both are kept. The
+                        // book still has to be read again, because a phone
+                        // showing an edit that will never land is what that
+                        // re-read is for; and what was refused is kept beside
+                        // the row, because the op carrying it has just been
+                        // dropped and this is the only copy left.
+                        is PendingOp.Update -> {
+                            store.markItemRejected(op.localId, now(), e.status, e.message ?: "", op.input)
+                            readAgain(book)
+                        }
+                        // A refused delete or dismiss carries nothing somebody
+                        // typed: the row is already gone locally for a delete,
+                        // and a dismissal is a date. Reading the book again is
+                        // the whole answer.
                         else -> readAgain(book)
                     }
                 }
