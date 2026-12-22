@@ -41,8 +41,13 @@ object Export {
         val organization: String? = null,
         val note: String? = null,
         /** Each `ADR` as one readable line, and `URL` and `NICKNAME` as they
-         *  are. No screen in this app shows them; the file is an archive, and
-         *  a card's postal address belongs in an archive (#164). */
+         *  are. Added here first, when no screen showed them and the argument
+         *  was that an archive should carry what a card holds even so (#164).
+         *  Three places read them now - a person's sheet shows all three, the
+         *  search finds people by them (#190), and the importer both compares
+         *  and writes them (#202, #214) - so the archive carrying them is no
+         *  longer the only reason they are kept, and dropping them here would
+         *  leave the file poorer than the screen (#216). */
         val addresses: List<String> = emptyList(),
         val websites: List<String> = emptyList(),
         val nickname: String? = null,
