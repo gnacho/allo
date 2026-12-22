@@ -715,10 +715,21 @@ class Ocrm(
 
     /** The same, across every book (#127), so the home screen's review offers
      *  the rows that are genuinely left over rather than the ones that belong
-     *  to somebody in a book that is not open. */
+     *  to somebody in a book that is not open.
+     *
+     *  Every book there is anything filed under, and last of the three widened
+     *  in #219 because this is the one with teeth: [removeOrphans] deletes what
+     *  this lists, so a row that was merely invisible becomes a row somebody is
+     *  invited to delete. It is safe in this order and only in this order -
+     *  [aliveUidsEverywhere] was widened first, so a row filed under a dropped
+     *  book alongside the person it belongs to has an owner here and is not
+     *  offered. What is offered is a row whose person is in no book at all,
+     *  which is what the notice says it is offering, and which used to sit
+     *  there unreachable: not on any screen, not tidied by the tap that claims
+     *  to tidy everything, and still copied into every backup. */
     fun orphansEverywhere(): List<Item> = aliveUidsEverywhere().let { alive ->
         Orphans.of(
-            books().flatMap { b -> q.itemsOfBook(b).executeAsList() }.mapNotNull { it.toItem() },
+            everyBookHere().flatMap { b -> q.itemsOfBook(b).executeAsList() }.mapNotNull { it.toItem() },
             alive,
             alive,
         )
