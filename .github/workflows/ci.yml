@@ -65,6 +65,18 @@ jobs:
       - name: Every screen can scroll
         run: python3 tools/check-screens-scroll.py
 
+      # Three bugs with one shape, and the shape is a question asked of the
+      # wrong thing: `books()` is the books this pairing names, which is right
+      # for a screen and wrong for a file that claims to hold everything. The
+      # JSON backup asked it (#140), then the readable document (#166), then
+      # the restore, which answered "is she already here" with a list she was
+      # not in and wrote a second copy of her (#172). Nothing fails and no test
+      # notices: the file is simply short, and that is found out by the person
+      # who needed it. So the functions that build one are listed with what
+      # they build, and have to read the database.
+      - name: The files that hold everything read the phone, not the pairing
+        run: python3 tools/check-file-builders-read-the-phone.py
+
       # The relationship catalogue is a copy of the server's, on purpose: the
       # phone writes offline and the module refuses a slug it does not know, so
       # it cannot ask first. The two drifting apart is the part that is not on
