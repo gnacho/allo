@@ -201,6 +201,19 @@ SELECT * FROM item WHERE book = ? AND kind = ? ORDER BY updated_at DESC;
 itemsOfBook:
 SELECT * FROM item WHERE book = ? ORDER BY updated_at DESC;
 
+-- Every book there is anything filed under, which is not the same question as
+-- "which books is this phone paired with" (#140).
+--
+-- The pairing's list is what the screens read, and that is right: a book the
+-- account no longer names is not somewhere to list people from. The backup is
+-- the one place where the difference costs something, because a row nobody can
+-- see is still a row somebody wrote, and a file that claims to hold everything
+-- has to hold it.
+booksWithRows:
+SELECT book FROM item
+UNION
+SELECT book FROM contact;
+
 -- The three kinds the daily notification asks about, in one book. Asked once
 -- per book the app can show rather than of the table, because a row in a book
 -- that is not in `books()` - a backup restored from another account, say - is

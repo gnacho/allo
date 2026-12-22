@@ -651,20 +651,41 @@ class Ocrm(
     /**
      * Everything the phone holds, for the file that can put it back.
      *
-     * Every book, not the one on screen: a phone with an account also has its
-     * own local book, and a backup of whichever happened to be open is a
-     * backup somebody only finds out was half a backup when they need it.
+     * Every book there is anything filed under - not the one on screen, and
+     * not only the ones this pairing names. A backup of whichever book
+     * happened to be open is a backup somebody only finds out was half a
+     * backup when they need it, and the same was true one level up: the
+     * pairing's list is not every book either (#140).
      *
      * Tombstones and dirty cards included, verbatim. A card deleted here and
      * not yet deleted on the server is part of what this phone was, and
      * dropping it would make the restore bring the person back.
      */
-    fun backup(): Backup.Content = Backup.Content(
-        exportedAt = nowSeconds(),
-        contacts = books().flatMap { store.contacts(it) },
-        items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
-        pending = store.pendingOps(),
-    )
+    fun backup(): Backup.Content {
+        // Asked of the database, not of the pairing (#140). `books()` is the
+        // books this pairing names, and a row can outlive that list: re-pairing
+        // with a code whose books differ, an address book renamed or removed,
+        // or the server filing a row under a path that differs by a trailing
+        // slash. Measured: one contact and one note in a book dropped from the
+        // pairing left `books()` without it, nothing on any screen, the rows
+        // still in SQLite, and `backup items = 0`. Somebody moving to a new
+        // phone would have found out afterwards.
+        //
+        // `restore` already knows what to do with the other half: rows under a
+        // book this phone does not have go into its own book.
+        //
+        // Only the database. Adding `books()` to this list was measured to
+        // change nothing - a paired book with nothing filed under it
+        // contributes nothing to a backup - and the union already answers each
+        // book once, so there is nothing to deduplicate either.
+        val every = q.booksWithRows().executeAsList()
+        return Backup.Content(
+            exportedAt = nowSeconds(),
+            contacts = every.flatMap { store.contacts(it) },
+            items = every.flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
+            pending = store.pendingOps(),
+        )
+    }
 
     /**
      * Puts a backup back, and says what it did.
