@@ -148,6 +148,37 @@ class EveryBookOnScreenTest {
     }
 
     @Test
+    fun `what the review offers is what removing takes`() {
+        // #150: the notice counts every book and the removal read the open
+        // one, so one tap tidied part of what it had just listed.
+        o.useWithoutAccount()
+        val marta = o.newContact("Marta Offline")
+        card(account, "uid-ada", "Ada Lovelace", href = hersHref)
+        o.selectBook(account)
+        o.add(Kind.NOTE, "uid-nobody", jsonObj("body" to "en la cuenta"))
+        o.selectBook(LocalBook.ID)
+        o.add(Kind.NOTE, "uid-nadie", jsonObj("body" to "en el libro del movil"))
+        // Her card stays, or an address book with nobody in it is refused
+        // outright and there is no orphan to find at all.
+        assertTrue(o.contactList().any { it.href == marta.href })
+
+        assertEquals(
+            listOf("en el libro del movil", "en la cuenta"),
+            o.orphansEverywhere().mapNotNull { it.data.string("body") }.sorted(),
+            "what the notice counts",
+        )
+
+        o.removeOrphans()
+
+        assertEquals(0, o.orphansEverywhere().size, "and the notice does not come back")
+        assertEquals(
+            emptyList<String>(),
+            o.books().flatMap { store.items(it) }.mapNotNull { it.data.string("body") },
+            "from the database, not just from the list",
+        )
+    }
+
+    @Test
     fun `a row whose person really is gone is still an orphan`() {
         overdueInTheAccount()
         o.selectBook(account)
