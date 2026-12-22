@@ -348,6 +348,12 @@ class Ocrm(
                 break
             }
         }
+        // Only after a sync that got all the way through every book. A
+        // deletion that arrived in this one has landed, and - this is the part
+        // that needs the whole run - every book's cards have been read, so
+        // somebody named in one book and filed in another is not mistaken for
+        // gone (#147).
+        if (!offline && error == null) mendRefs()
         _sync.update {
             it.copy(
                 running = false, offline = offline, transport = transport, conflicts = conflicts,
@@ -1122,6 +1128,7 @@ class Ocrm(
      */
     fun deleteContact(href: String) {
         deleteOne(href)
+        mendRefs()
         changed()
     }
 
@@ -1173,8 +1180,49 @@ class Ocrm(
         if (hrefs.isEmpty()) return 0
         var done = 0
         store.transaction { for (href in hrefs) if (deleteOne(href)) done++ }
+        mendRefs()
         changed()
         return done
+    }
+
+    /**
+     * Takes the people who are gone out of the rows that name them (#147).
+     *
+     * A life event's guest list and a journal entry's mentions hold UIDs, and
+     * neither row belongs to a sheet, so deleting the person leaves the
+     * reference behind where nothing on this phone can see it: both screens
+     * drop a UID that resolves to nobody. The module does see it - its scan
+     * counts a participant and a mention as state held for a contact - so the
+     * book would be reported as holding something for somebody who is not
+     * there, and nothing on the phone could ever tidy it.
+     *
+     * Run on every deletion from here and after every sync that finished, and
+     * not only when a card has just gone: a phone that has been through a
+     * version without this carries the references already, and the sync is the
+     * only moment it is known that the address book has really been read.
+     *
+     * Every book, because the mend is judged across books and a row in one can
+     * name somebody in another. Returns how many rows were rewritten, which is
+     * what the tests read.
+     */
+    fun mendRefs(): Int {
+        val alive = aliveUidsEverywhere()
+        // The same refusal [Orphans] makes: an address book that came back
+        // empty must never cascade into rewriting every row that names
+        // anybody.
+        if (alive.isEmpty()) return 0
+        var mended = 0
+        for (b in books()) {
+            for (kind in listOf(Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY)) {
+                for (row in q.itemsOfKind(b, kind.wire).executeAsList().mapNotNull { it.toItem() }) {
+                    val patch = Orphans.mend(row, alive) ?: continue
+                    crm.update(row.localId, patch)
+                    mended++
+                }
+            }
+        }
+        if (mended > 0) changed()
+        return mended
     }
     fun keepMine(href: String) { contacts.keepMine(href); changed() }
     fun keepServer(href: String) { contacts.keepServer(href); changed() }

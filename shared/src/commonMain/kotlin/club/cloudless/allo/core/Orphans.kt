@@ -39,7 +39,8 @@ object Orphans {
         if (alive.isEmpty() || aliveAnywhere.isEmpty()) return false
         val uid = item.contact
         if (uid != null && uid.isNotBlank() && uid !in alive) return true
-        return farEndGone(item, aliveAnywhere)
+        if (farEndGone(item, aliveAnywhere)) return true
+        return nobodyLeftAt(item, aliveAnywhere)
     }
 
     /**
@@ -66,6 +67,85 @@ object Orphans {
         val other = item.data.string("other")?.trim().orEmpty()
         if (other.isEmpty() || other in aliveAnywhere) return false
         return item.data.string("other_name").isNullOrBlank()
+    }
+
+    /**
+     * Whether a life event has nobody left at it (#147).
+     *
+     * An event belongs to the book and names the people inside the row, so it
+     * has no sheet of its own: who was there is the only way to reach it. Lose
+     * the last of them and the row is reachable by its id and nothing else -
+     * which is the same thing the module says by refusing to store an event
+     * with an empty guest list, and by deleting an event whose last participant
+     * a purge has just taken.
+     *
+     * Somebody written in by name is there: a name is not a reference to a card
+     * and cannot go stale. Judged across books for the reason the far end of a
+     * relationship is - the row is about people, and which book it sits in is
+     * not something any of them chose.
+     *
+     * The row is offered rather than swept, unlike the mend below: an event is
+     * something somebody wrote, and the one thing this screen is for is saying
+     * what is about to be lost before losing it.
+     */
+    private fun nobodyLeftAt(item: Item, aliveAnywhere: Set<String>): Boolean {
+        if (item.kind != Kind.LIFE_EVENT) return false
+        return LifeEvents.participantsOf(item.data).none { stillThere(it, aliveAnywhere) }
+    }
+
+    private fun stillThere(p: LifeEvents.Participant, alive: Set<String>): Boolean {
+        val uid = p.contact?.trim().orEmpty()
+        return uid.isEmpty() || uid in alive
+    }
+
+    /**
+     * What a row that names somebody who is gone should say instead, or null
+     * when it has nothing to take out (#147).
+     *
+     * A life event's guest list and a journal entry's mentions are references
+     * like any other, and the module counts them: a UID deleted from CardDAV
+     * leaves them pointing at nothing, and `orphans/scan` reports the book as
+     * holding state for a contact that is not there. The phone cannot see any
+     * of it - both screens drop a UID that resolves to nobody - so a book could
+     * read as clean on the phone and dirty on the server for ever, with no way
+     * from here to tidy it.
+     *
+     * Unlike an orphan this is mended rather than offered, and the two part
+     * company for the reason the module gives when its purge does the same:
+     *
+     * - A life event that still has somebody at it stays, with one fewer name.
+     *   The wedding happened and the guest list is now shorter.
+     * - A journal entry needs nobody at all. Losing a mention loses the link to
+     *   that contact's timeline and nothing else: the entry is somebody's
+     *   writing about a day, and deleting it because the person it named is
+     *   gone would be destroying a diary to tidy up an index.
+     *
+     * Nothing anybody can read changes, which is why this needs no asking: the
+     * name was never on the screen to begin with. An event with nobody left at
+     * it is not mended into an empty guest list the module would refuse - it is
+     * an orphan, and [isOrphan] says so.
+     *
+     * Returns the field to write, not the whole row: a row with a queued create
+     * carries its input to the server, and merging the phone's own bookkeeping
+     * into that input would send fields the module never gave.
+     */
+    fun mend(item: Item, alive: Set<String>): JsonValue.Obj? {
+        if (alive.isEmpty()) return null
+        return when (item.kind) {
+            Kind.LIFE_EVENT -> {
+                val all = LifeEvents.participantsOf(item.data)
+                val left = all.filter { stillThere(it, alive) }
+                // Nobody left is the orphan's case, not this one.
+                if (left.size == all.size || left.isEmpty()) null
+                else jsonObj("participants" to LifeEvents.participantsJson(left))
+            }
+            Kind.JOURNAL_ENTRY -> {
+                val all = Journal.mentionsOf(item.data)
+                val left = all.filter { it in alive }
+                if (left.size == all.size) null else jsonObj("mentions" to left)
+            }
+            else -> null
+        }
     }
 
     /** The rows to show: everything that still has its person. */

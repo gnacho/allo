@@ -644,6 +644,113 @@ class OrphansTest {
         // the refusal does not depend on that staying true.
         val rel = listOf(rel("uid-byron", "uid-ada"))
         assertEquals(emptyList(), Orphans.of(rel, setOf("uid-byron"), emptySet()))
+
+        // And the mend, which rewrites rather than deletes but is the same
+        // cascade the other way round: every guest list emptied down to the
+        // one name that is written in rather than picked.
+        assertEquals(null, Orphans.mend(wedding("uid-ada", "uid-byron"), emptySet()))
+        // The entry is the one that would really go through with it: a guest
+        // list emptied down to nothing is the orphan's case and is refused
+        // there anyway, while an entry with no mentions left is a row this
+        // would happily write.
+        assertEquals(null, Orphans.mend(entry("uid-ada"), emptySet()))
+    }
+
+    /** A life event with [who] at it, each a UID unless it starts with a capital. */
+    private fun wedding(vararg who: String) = Item(
+        "L${++n}", "$n", Kind.LIFE_EVENT, "/b/", null,
+        LifeEvents.input(
+            "married", 1835, 7, 8, "La boda", "", "",
+            who.map { if (it.startsWith("uid-")) LifeEvents.Participant(it, null, null) else LifeEvents.Participant(null, it, null) },
+        ),
+        0,
+    )
+
+    private fun entry(vararg mentions: String) = Item(
+        "L${++n}", "$n", Kind.JOURNAL_ENTRY, "/b/", null,
+        Journal.input(2026, 12, 22, "Un dia", "", null, mentions.toList()),
+        0,
+    )
+
+    @Test
+    fun aLifeEventWithNobodyLeftAtItBelongsToNobody() {
+        // An event has no sheet of its own: who was there is the only way to
+        // reach it, so the last of them going makes it unreachable.
+        assertTrue(Orphans.isOrphan(wedding("uid-ada"), setOf("uid-byron"), setOf("uid-byron")))
+        assertFalse(
+            Orphans.isOrphan(wedding("uid-ada", "uid-byron"), setOf("uid-byron"), setOf("uid-byron")),
+            "somebody is still at it, so the wedding still happened",
+        )
+        assertFalse(
+            Orphans.isOrphan(wedding("Alex"), setOf("uid-byron"), setOf("uid-byron")),
+            "written in by name: not a reference, so there is nothing to go stale",
+        )
+        // Judged across books, as the far end of a relationship is: the row is
+        // about people and the book it sits in is nobody's choice.
+        assertFalse(
+            Orphans.isOrphan(wedding("uid-bea"), setOf("uid-byron"), setOf("uid-byron", "uid-bea")),
+            "the other book is still this phone's",
+        )
+        // A journal entry needs nobody at all, so it is never left over.
+        assertFalse(Orphans.isOrphan(entry("uid-ada"), setOf("uid-byron"), setOf("uid-byron")))
+    }
+
+    @Test
+    fun theGoneNamesComeOutOfTheRowsThatHoldThem() {
+        val alive = setOf("uid-byron")
+
+        val mended = Orphans.mend(wedding("uid-ada", "uid-byron"), alive)
+        assertEquals(
+            listOf("uid-byron"),
+            LifeEvents.participantsOf(mended!!).map { it.contact },
+            "the wedding happened and the guest list is shorter",
+        )
+        assertEquals(
+            listOf("uid-byron"),
+            Journal.mentionsOf(Orphans.mend(entry("uid-ada", "uid-byron"), alive)!!),
+            "and the diary keeps its day",
+        )
+        assertEquals(
+            emptyList(),
+            Journal.mentionsOf(Orphans.mend(entry("uid-ada"), alive)!!),
+            "down to none, because an entry needs nobody",
+        )
+
+        assertEquals(null, Orphans.mend(wedding("uid-byron"), alive), "nothing to take out")
+        assertEquals(null, Orphans.mend(entry("uid-byron"), alive), "nor here")
+        assertEquals(
+            null,
+            Orphans.mend(wedding("uid-ada"), alive),
+            "nobody left is the orphan's case: not mended into a row the module would refuse",
+        )
+        assertEquals(
+            null,
+            Orphans.mend(Item("LZ", "z", Kind.NOTE, "/b/", "uid-ada", jsonObj("body" to "x"), 0), alive),
+            "and a row that belongs to a sheet is already answered by isOrphan",
+        )
+    }
+
+    @Test
+    fun aMendedGuestKeepsWhatWasWrittenAboutThem() {
+        // Rewritten through the same builder the form uses, so a role or a
+        // written-in name is not quietly dropped by the repair.
+        val mixed = Item(
+            "LM", "m", Kind.LIFE_EVENT, "/b/", null,
+            LifeEvents.input(
+                "married", 1835, 7, 8, "La boda", "", "",
+                listOf(
+                    LifeEvents.Participant("uid-ada", null, "bride"),
+                    LifeEvents.Participant("uid-byron", null, "father"),
+                    LifeEvents.Participant(null, "Alex", "witness"),
+                ),
+            ),
+            0,
+        )
+
+        val left = LifeEvents.participantsOf(Orphans.mend(mixed, setOf("uid-byron"))!!)
+
+        assertEquals(listOf("uid-byron" to "father", null to "witness"), left.map { it.contact to it.role })
+        assertEquals(listOf(null, "Alex"), left.map { it.name })
     }
 }
 
