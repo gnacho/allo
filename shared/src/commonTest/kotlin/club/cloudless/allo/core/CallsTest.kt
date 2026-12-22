@@ -37,15 +37,58 @@ class CallsTest {
         assertNull(Calls.match("", cards))
     }
 
+    /** A couple with one landline, written the two ways an address book does. */
+    private val shared = listOf(
+        Calls.Card("ana", listOf("911234567")),
+        Calls.Card("luis", listOf("+34 911 23 45 67")),
+    )
+
     @Test
-    fun `a number two people share is nobody, rather than a guess`() {
-        // A couple with one landline. Filing the call under whoever sorted
-        // first would be a quiet lie about somebody's family.
-        val shared = listOf(
-            Calls.Card("ana", listOf("911234567")),
-            Calls.Card("luis", listOf("+34 911 23 45 67")),
-        )
+    fun `a number two people share files nothing, rather than a guess`() {
+        // Filing the call under whoever sorted first would be a quiet lie
+        // about somebody's family.
         assertNull(Calls.match("911234567", shared))
+    }
+
+    @Test
+    fun `a number two people share still says who might be ringing`() {
+        // The rule above is about writing. Saying who is ringing writes
+        // nothing, and a shared landline is the one case where the number on
+        // its own answers nothing at all: measured on a device, two cards with
+        // one landline rang with no notification, where one card got the full
+        // briefing (#240).
+        assertEquals(listOf("ana", "luis"), Calls.candidates("911234567", shared))
+    }
+
+    @Test
+    fun `both answers come from the same question`() {
+        // Stated as a test because they used to be two reads of the same
+        // cards: one narrowed, one not, and a later change to either one is
+        // free to fix the briefing and leave the filing guessing.
+        for (n in listOf("911234567", "+34600123456", "600987654", "+34611000111", "")) {
+            assertEquals(Calls.candidates(n, cards + shared).singleOrNull(), Calls.match(n, cards + shared), n)
+        }
+    }
+
+    @Test
+    fun `a stranger is nobody to the briefing too`() {
+        assertEquals(emptyList(), Calls.candidates("+34611000111", cards))
+        assertEquals(emptyList(), Calls.candidates("", cards))
+    }
+
+    @Test
+    fun `one card is one name`() {
+        assertEquals(listOf("ana"), Calls.candidates("600 123 456", cards))
+    }
+
+    @Test
+    fun `a switchboard on every card names every card`() {
+        // The company line written on six colleagues' cards. Nothing is capped
+        // here: the notification is told how many there are, and cutting the
+        // list short in this function would hide people from a count that is
+        // meant to explain the names.
+        val office = (1..6).map { Calls.Card("c$it", listOf("+34 900 11 22 33")) }
+        assertEquals(6, Calls.candidates("900112233", office).size)
     }
 
     @Test
