@@ -197,14 +197,12 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                                 // merged list this is not.
                                 supportingContent = { Text(bookName(c.book)) },
                                 leadingContent = { Avatar(c.name, c.uid) },
-                                modifier = Modifier.clickable {
-                                    // Their book is opened on the way in, so
-                                    // the sheet shows their rows rather than an
-                                    // empty one, and so the list behind is the
-                                    // book they were found in when it is left.
-                                    ocrm.selectBook(c.book)
-                                    nav.go(Screen.Contact(c.href))
-                                },
+                                // Nothing but navigation: the sheet opens the
+                                // book of whoever it is showing, for every
+                                // screen that reaches it, and opening it here
+                                // too was a second copy of that decision held
+                                // in place by a gate rule (#194).
+                                modifier = Modifier.clickable { nav.go(Screen.Contact(c.href)) },
                             )
                         }
                     }
