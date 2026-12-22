@@ -277,7 +277,26 @@ object Import {
         val name = person.name.trim().ifBlank {
             person.phones.firstOrNull()?.value ?: person.emails.firstOrNull()?.value ?: ""
         }
-        return apply(VCard.create(uid, name), Plan(person, null, person.phones, person.emails, person.birthday, person.organization, person.note))
+        // Every field by name, not by position. Written positionally, this
+        // stopped at the seventh argument and the three added by #202 took
+        // their defaults, so somebody new arrived without the address, the
+        // website and the nickname the phone had for them - and the importer
+        // then offered to add all three to the card it had just made (#214).
+        return apply(
+            VCard.create(uid, name),
+            Plan(
+                person = person,
+                match = null,
+                phones = person.phones,
+                emails = person.emails,
+                birthday = person.birthday,
+                organization = person.organization,
+                note = person.note,
+                addresses = person.addresses,
+                websites = person.websites,
+                nickname = person.nickname,
+            ),
+        )
     }
 
     private fun typeParam(type: String?): List<Pair<String, String>> =
