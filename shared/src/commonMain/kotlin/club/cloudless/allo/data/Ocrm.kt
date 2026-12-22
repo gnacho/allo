@@ -781,11 +781,32 @@ class Ocrm(
         // actually be looked at (#130). Done before the plan rather than after
         // the write, so that somebody already here under their own name is
         // matched and kept instead of arriving a second time.
-        val rehomed = Backup.ontoThisPhone(content, books().toSet())
+        // Which books this phone has, asked of the database as well as of the
+        // pairing (#172). The third time this difference has cost something:
+        // #140 for the backup, #166 for the readable file, and here on the way
+        // back in. `books()` alone meant that somebody filed under a book the
+        // pairing stopped naming was invisible to the question "is she already
+        // here", so the card from the file arrived as a second person and took
+        // everything written about her into the phone's own book, leaving the
+        // card that syncs with an empty sheet. Measured: two cards for one uid,
+        // `sheet family = []`, `sheet phone = [the note]`, and the next backup
+        // carrying both.
+        //
+        // The pairing's list stays in the union because a paired book with
+        // nothing in it is still somewhere a restore may file people - it is in
+        // every picker - and leaving it out would send them to the phone's own
+        // book instead.
+        //
+        // This does not make her visible, and is not meant to: #140 and #166
+        // settled that a dropped book belongs in the files, not that it belongs
+        // on a screen. What it does is stop a restore from splitting her in
+        // two.
+        val here = (books() + q.booksWithRows().executeAsList()).distinct()
+        val rehomed = Backup.ontoThisPhone(content, here.toSet())
         val plan = Backup.plan(
             rehomed.content,
-            books().flatMap { store.contacts(it) },
-            books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
+            here.flatMap { store.contacts(it) },
+            here.flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
             store.pendingOps(),
         ).let { if (rehomed.people > 0) it.copy(movedHere = rehomed.people) else it }
         store.transaction {
