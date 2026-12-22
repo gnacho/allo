@@ -518,7 +518,23 @@ class Ocrm(
      * the Android versions this runs on.
      */
     fun itemsOf(uid: String): List<Item> {
-        val own = q.itemsOfContact(_book.value, uid).executeAsList().mapNotNull { it.toItem() }
+        // Filtered like every other read, not raw: a person's own rows cannot
+        // be left over by the old rule - they are filed under somebody who is
+        // right here, that is whose sheet this is - but a relationship can, by
+        // the end it points at (#146), and this is the sheet that was showing
+        // it as `Unnamed`.
+        //
+        // Which set the far end is judged against makes no difference here, and
+        // it is worth saying so because no test can tell: `elsewhere` below
+        // reads the same rows with the sets already right and puts back
+        // anything this dropped by mistake. The sets are passed correctly all
+        // the same, because a read that is right only because of what the next
+        // line does is a read waiting for that line to move.
+        val own = Orphans.owned(
+            q.itemsOfContact(_book.value, uid).executeAsList().mapNotNull { it.toItem() },
+            aliveUids(),
+            aliveUidsEverywhere(),
+        )
         // Relationships are read across every book this phone shows, not just
         // the open one: a relationship is about two people, and which book the
         // row happens to sit in is not something either of them chose. Filed
@@ -549,8 +565,11 @@ class Ocrm(
      * screen that would present it as a person's: the filter is in one place
      * rather than in each caller, the way the upcoming rule is.
      */
-    fun itemsOfKind(kind: Kind) =
-        Orphans.owned(q.itemsOfKind(_book.value, kind.wire).executeAsList().mapNotNull { it.toItem() }, aliveUids())
+    fun itemsOfKind(kind: Kind) = Orphans.owned(
+        q.itemsOfKind(_book.value, kind.wire).executeAsList().mapNotNull { it.toItem() },
+        aliveUids(),
+        aliveUidsEverywhere(),
+    )
 
     fun allItems() = Kind.entries.flatMap(::itemsOfKind)
 
@@ -568,10 +587,13 @@ class Ocrm(
      * The lists that stay one book's are the ones that are about an address
      * book rather than about the day: contacts, and the count that opens them.
      */
-    fun itemsOfKindEverywhere(kind: Kind): List<Item> = Orphans.owned(
-        books().flatMap { b -> q.itemsOfKind(b, kind.wire).executeAsList() }.mapNotNull { it.toItem() },
-        aliveUidsEverywhere(),
-    )
+    fun itemsOfKindEverywhere(kind: Kind): List<Item> = aliveUidsEverywhere().let { alive ->
+        Orphans.owned(
+            books().flatMap { b -> q.itemsOfKind(b, kind.wire).executeAsList() }.mapNotNull { it.toItem() },
+            alive,
+            alive,
+        )
+    }
 
     fun allItemsEverywhere(): List<Item> = Kind.entries.flatMap(::itemsOfKindEverywhere)
 
@@ -597,16 +619,22 @@ class Ocrm(
      * mistake in another client should not quietly take the notes written
      * against it too.
      */
-    fun orphans(): List<Item> =
-        Orphans.of(q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() }, aliveUids())
+    fun orphans(): List<Item> = Orphans.of(
+        q.itemsOfBook(_book.value).executeAsList().mapNotNull { it.toItem() },
+        aliveUids(),
+        aliveUidsEverywhere(),
+    )
 
     /** The same, across every book (#127), so the home screen's review offers
      *  the rows that are genuinely left over rather than the ones that belong
      *  to somebody in a book that is not open. */
-    fun orphansEverywhere(): List<Item> = Orphans.of(
-        books().flatMap { b -> q.itemsOfBook(b).executeAsList() }.mapNotNull { it.toItem() },
-        aliveUidsEverywhere(),
-    )
+    fun orphansEverywhere(): List<Item> = aliveUidsEverywhere().let { alive ->
+        Orphans.of(
+            books().flatMap { b -> q.itemsOfBook(b).executeAsList() }.mapNotNull { it.toItem() },
+            alive,
+            alive,
+        )
+    }
 
     /**
      * Everything the phone holds, for writing it out as a file.
@@ -787,12 +815,15 @@ class Ocrm(
      * an account also keeps its own book, so one book is never the answer.
      */
     fun dueToday(): List<Notify.Due> = Notify.due(
-        Orphans.owned(
-            books().flatMap { b ->
-                q.itemsOfKind3(b, Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire).executeAsList()
-            }.mapNotNull { it.toItem() },
-            aliveUidsEverywhere(),
-        ),
+        aliveUidsEverywhere().let { alive ->
+            Orphans.owned(
+                books().flatMap { b ->
+                    q.itemsOfKind3(b, Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire).executeAsList()
+                }.mapNotNull { it.toItem() },
+                alive,
+                alive,
+            )
+        },
         // Every book, like the rows above: whose birthday it is today has
         // nothing to do with which book happens to be open.
         peopleEverywhere(),
@@ -897,8 +928,13 @@ class Ocrm(
      * answers "what do I know about the person who is ringing", and a phone
      * that is ringing has no open book.
      */
-    fun itemsOfAnywhere(uid: String): List<Item> =
-        books().flatMap { b -> q.itemsOfContact(b, uid).executeAsList().mapNotNull { it.toItem() } }
+    fun itemsOfAnywhere(uid: String): List<Item> = aliveUidsEverywhere().let { alive ->
+        Orphans.owned(
+            books().flatMap { b -> q.itemsOfContact(b, uid).executeAsList().mapNotNull { it.toItem() } },
+            alive,
+            alive,
+        )
+    }
 
     /**
      * The civil day it is where the phone is, which is what every screen that
@@ -1097,8 +1133,23 @@ class Ocrm(
         // claim work that was already done and report a number nobody can see
         // on the screen.
         val row = q.contactByHref(href).executeAsOneOrNull()?.takeIf { it.deleted == 0L } ?: return false
-        q.itemsOfContact(row.book, row.uid).executeAsList().mapNotNull { it.toItem() }
-            .forEach { crm.delete(it.localId) }
+        val mine = q.itemsOfContact(row.book, row.uid).executeAsList().mapNotNull { it.toItem() }
+        // And the relationships filed under somebody else that point at them
+        // (#146). Every book, not this one: the row is about two people and
+        // sits in whichever book it sits in, which is the same reason it is
+        // read from both sheets. Left behind it would show as `Unnamed` on a
+        // sheet for ever - there is no name to fall back to, because the
+        // module refuses `other` and `other_name` together - and the orphan
+        // review would not offer it, because until now a row belonged to
+        // whoever it was filed under.
+        val theirs = books().flatMap { b -> q.itemsOfKind(b, Kind.RELATIONSHIP.wire).executeAsList() }
+            .mapNotNull { it.toItem() }
+            .filter { it.data.string("other") == row.uid }
+        // The two lists cannot hold the same row - a relationship filed under
+        // somebody and pointing at them is a relationship with itself, which
+        // the module refuses - and `crm.delete` is a no-op on a row already
+        // gone, so this needs no guard against saying it twice.
+        (mine + theirs).forEach { crm.delete(it.localId) }
         contacts.delete(href)
         return true
     }

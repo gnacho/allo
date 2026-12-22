@@ -540,24 +540,92 @@ class OrphansTest {
         val bookwide = item(null)
         val alive = setOf("uid-ada")
 
-        assertTrue(Orphans.isOrphan(orphan, alive))
-        assertFalse(Orphans.isOrphan(mine, alive))
+        assertTrue(Orphans.isOrphan(orphan, alive, alive))
+        assertFalse(Orphans.isOrphan(mine, alive, alive))
         // No contact at all is not an orphan: a task can be about the day.
-        assertFalse(Orphans.isOrphan(bookwide, alive))
+        assertFalse(Orphans.isOrphan(bookwide, alive, alive))
 
         val all = listOf(mine, orphan, bookwide)
-        assertEquals(listOf(mine, bookwide), Orphans.owned(all, alive))
-        assertEquals(listOf(orphan), Orphans.of(all, alive))
+        assertEquals(listOf(mine, bookwide), Orphans.owned(all, alive, alive))
+        assertEquals(listOf(orphan), Orphans.of(all, alive, alive))
     }
 
     @Test
     fun theTwoHalvesNeverOverlapOrLoseARow() {
         val alive = setOf("a", "b")
         val all = listOf(item("a"), item("gone"), item(null), item("b"), item(""), item("also-gone"))
-        val owned = Orphans.owned(all, alive)
-        val orphans = Orphans.of(all, alive)
+        val owned = Orphans.owned(all, alive, alive)
+        val orphans = Orphans.of(all, alive, alive)
         assertEquals(all.size, owned.size + orphans.size)
         assertTrue(owned.none { it in orphans })
+    }
+
+    /** A relationship filed under [owner] pointing at [other] (#146). */
+    private fun rel(owner: String, other: String?, name: String? = null) = Item(
+        "L${++n}", "$n", Kind.RELATIONSHIP, "/b/", owner,
+        jsonObj(
+            *buildList<Pair<String, Any?>> {
+                add("type" to "father")
+                if (other != null) add("other" to other)
+                if (name != null) add("other_name" to name)
+            }.toTypedArray(),
+        ),
+        0,
+    )
+
+    @Test
+    fun aRelationshipIsLeftOverWhenEitherEndGoes() {
+        val alive = setOf("uid-byron")
+        // Her card is gone; the row is still filed under him.
+        val gone = rel("uid-byron", "uid-ada")
+        assertTrue(Orphans.isOrphan(gone, alive, alive), "the end it points at counts too")
+
+        val both = rel("uid-byron", "uid-cole")
+        assertFalse(
+            Orphans.isOrphan(both, setOf("uid-byron", "uid-cole"), setOf("uid-byron", "uid-cole")),
+            "two people who are both here",
+        )
+    }
+
+    @Test
+    fun theFarEndIsJudgedAcrossBooksEvenWhenTheQuestionIsAboutOne() {
+        // #133's shape: him in the account, her in the phone's own book, the
+        // row filed under him. Asked about his book alone she is not in it,
+        // and calling that an orphan would offer to delete a relationship
+        // whose two people are both right here.
+        val crossed = rel("uid-byron", "uid-bea")
+        assertFalse(
+            Orphans.isOrphan(crossed, setOf("uid-byron"), setOf("uid-byron", "uid-bea")),
+            "the other book is still this phone's",
+        )
+        assertTrue(
+            Orphans.isOrphan(crossed, setOf("uid-byron"), setOf("uid-byron")),
+            "and when she is in no book at all, it is left over",
+        )
+    }
+
+    @Test
+    fun aRelationshipWithNothingToResolveIsNotLeftOver() {
+        val alive = setOf("uid-byron")
+        // Typed as a name rather than picked from the address book: there is
+        // no UID to stop resolving, and the row reads the same for ever.
+        assertFalse(Orphans.isOrphan(rel("uid-byron", null, "Ada Lovelace"), alive, alive), "name only")
+        assertFalse(Orphans.isOrphan(rel("uid-byron", ""), alive, alive), "an empty other is no other")
+        // The module refuses to store both, but a row that arrived with both
+        // still has something to show, and showing it is the point.
+        assertFalse(
+            Orphans.isOrphan(rel("uid-byron", "uid-ada", "Ada Lovelace"), alive, alive),
+            "a name to fall back to",
+        )
+    }
+
+    @Test
+    fun onlyARelationshipHasAFarEnd() {
+        // `other` means something else in another kind's data, or nothing at
+        // all; this rule is about the one row that is about two people.
+        val alive = setOf("uid-byron")
+        val note = Item("LX", "x", Kind.NOTE, "/b/", "uid-byron", jsonObj("other" to "uid-ada"), 0)
+        assertFalse(Orphans.isOrphan(note, alive, alive))
     }
 
     @Test
@@ -567,8 +635,15 @@ class OrphansTest {
         // empty. Same refusal the module makes: orphans/scan rejects an empty
         // list of contacts outright.
         val all = listOf(item("a"), item("b"), item(null))
-        assertEquals(emptyList(), Orphans.of(all, emptySet()))
-        assertEquals(all, Orphans.owned(all, emptySet()))
+        assertEquals(emptyList(), Orphans.of(all, emptySet(), emptySet()))
+        assertEquals(all, Orphans.owned(all, emptySet(), emptySet()))
+
+        // The same refusal for the far end, asked separately because it is
+        // asked against a different set: everywhere rather than one book. The
+        // two always arrive together today, the smaller inside the larger, and
+        // the refusal does not depend on that staying true.
+        val rel = listOf(rel("uid-byron", "uid-ada"))
+        assertEquals(emptyList(), Orphans.of(rel, setOf("uid-byron"), emptySet()))
     }
 }
 
