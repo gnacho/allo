@@ -125,15 +125,50 @@ class ReadsSeeEveryBookTest {
         assertEquals(1, known.items.size, "and her note comes with her")
     }
 
+    /**
+     * A row filed under the dropped book about somebody who is in no book.
+     *
+     * With somebody in the open book, because `Orphans.isOrphan` refuses to
+     * call anything an orphan while the list of living contacts is empty - a
+     * read of the address book that came back with nothing can never cascade
+     * into offering to delete everything stored against it. Measured: without
+     * her, every test here passes with the question broken on purpose, because
+     * the refusal answers first.
+     */
+    private fun aRowLeftBehindThere() {
+        o.newContact("Marta Offline")
+        store.upsertItem(
+            Item("note-gone", null, Kind.NOTE, dropped, "uid-nobody", jsonObj("text" to "about somebody deleted elsewhere"), 1_700_000_000),
+        )
+    }
+
+    @Test
+    fun `a row left behind in a dropped book is offered for deletion`() {
+        sheIsInABookThePairingStoppedNaming()
+        aRowLeftBehindThere()
+
+        // The notice on the home screen says these are rows left pointing at
+        // somebody this phone no longer has, and offers to tidy them. Filed
+        // under a book the pairing stopped naming, such a row was on no screen,
+        // untouched by the tap that claims to tidy everything, and copied into
+        // every backup for as long as the app lived.
+        assertEquals(listOf("note-gone"), o.orphansEverywhere().map { it.localId })
+    }
+
+    @Test
+    fun `tidying takes the row left behind with it`() {
+        sheIsInABookThePairingStoppedNaming()
+        aRowLeftBehindThere()
+
+        o.removeOrphans()
+
+        assertTrue(o.orphansEverywhere().isEmpty(), "the notice should not come straight back (#150)")
+        assertEquals(1, o.itemsOfAnywhere("uid-mary").size, "and hers is still here")
+    }
+
     @Test
     fun `her note is not offered for deletion`() {
         sheIsInABookThePairingStoppedNaming()
-        // Somebody in the open book, because `Orphans.isOrphan` refuses to call
-        // anything an orphan while the list of living contacts is empty - a read
-        // of the address book that came back with nothing can never cascade
-        // into offering to delete everything. Measured: without her, this test
-        // passes even with the question broken on purpose, because the refusal
-        // answers first.
         o.newContact("Marta Offline")
 
         // The dangerous half of the same question, and the reason

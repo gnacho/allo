@@ -38,6 +38,11 @@ MUST_BE_WIDE = {
     "peopleEverywhere": "every card, for the screens that count and remind (#219).",
     "personAnywhere": "a card by uid, and through it `knownAnywhere` (#219).",
     "itemsOfAnywhere": "everything filed about somebody (#219).",
+    "orphansEverywhere": (
+        "what is offered for deletion, and deleted by `removeOrphans`. Widened "
+        "last of the three and only after `aliveUidsEverywhere`, so that a row "
+        "filed beside the person it belongs to is never offered (#219)."
+    ),
     "aliveUidsEverywhere": (
         "whose cards are still here. Widened first of the three, because a "
         "narrow answer here does not hide a row - it declares its owner "
@@ -70,10 +75,6 @@ NARROW_FOR_NOW = {
     # The home screen is a door into the open book, so widening these changes
     # what that screen is for. A decision, not a fix.
     "recentsEverywhere", "favoritesEverywhere",
-    # Decides what is offered for deletion. Widening it turns rows that are
-    # merely invisible into rows somebody is invited to delete, so it waits for
-    # a device and a test of its own.
-    "orphansEverywhere",
 }
 TRACKED_BY = "#219"
 
