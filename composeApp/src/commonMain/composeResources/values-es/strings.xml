@@ -445,6 +445,7 @@
     <string name="call_brief_today">Hablasteis hoy</string>
     <string name="call_brief_coming">%1$s (%2$s)</string>
     <string name="call_brief_debt">%1$s %2$s</string>
+    <string name="call_brief_nothing_yet">Nada escrito todavía</string>
     <plurals name="call_brief_several">
         <item quantity="one">%1$d persona de aquí tiene este número</item>
         <item quantity="other">%1$d personas de aquí tienen este número</item>

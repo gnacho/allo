@@ -227,6 +227,13 @@ jobs:
       - name: The briefing says who is ringing
         run: python3 tools/check-the-briefing-says-who-is-ringing.py
 
+      # And says it for somebody with nothing written down yet. Giving up when
+      # the name was all there was assumed the dialer had the name, which it
+      # only has when the mirror put it there - and the mirror is off until it
+      # is asked for (#242).
+      - name: A name is worth saying
+        run: python3 tools/check-a-name-is-worth-saying.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The

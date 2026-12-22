@@ -164,9 +164,22 @@ class CallReceiver : BroadcastReceiver() {
         // its own book, while this very function could print their name. #123
         val known = ocrm.knownAnywhere(uid) ?: return
         val brief = Calls.brief(known.items, known.person, ocrm.today())
-        // Nothing to say is a reason to say nothing: a notification reading
-        // only the name is noise on top of a screen already showing the name.
-        if (brief.empty) return
+        // Nothing to say but the name. Whether that is noise depends on a
+        // screen this app does not own: the mirror writes these people into
+        // the phone's address book, and where it has, the dialer is already
+        // showing the name and this would be a second copy of it.
+        //
+        // Where it has not - and it is off until it is asked for, deliberately,
+        // because it is the one setting that changes what other apps see - the
+        // dialer has the number and nothing else, and so does the person
+        // holding the phone. Measured: a card with a number and no rows, mirror
+        // off, rang with no notification at all while the app could have said
+        // her name. The setting is called "Tell me who is ringing" (#242).
+        //
+        // Asked of the account rather than of the setting, because the account
+        // is what owns those rows: remove it and the system takes them with it,
+        // whatever the setting says.
+        if (!Calls.worthBriefing(brief, dialerShowsName = MirrorAccount.exists(context))) return
         // The language's own decimal mark and grouping, read from the system
         // rather than from a composition: there is none here, and `formats()`
         // needs one. Same answer, since `Locale.current` is this.
@@ -222,7 +235,11 @@ class CallReceiver : BroadcastReceiver() {
         Notifications.plain(
             context, CallWatch.BRIEF_ID, CallWatch.CHANNEL,
             title = ocrm.nameAnywhere(uid),
-            text = lines.joinToString(" · "),
+            // The name on its own still needs a second line, and saying there
+            // is nothing yet is both true and the invitation to write
+            // something - the same words the weekly digest uses for somebody
+            // who has never been written about.
+            text = lines.joinToString(" · ").ifEmpty { getString(Res.string.call_brief_nothing_yet) },
         )
     }
 
