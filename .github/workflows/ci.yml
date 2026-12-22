@@ -56,6 +56,15 @@ jobs:
       - name: Screens read the phone, not whichever book is open
         run: python3 tools/check-book-scoped-reads.py
 
+      # A screen taller than the phone that cannot scroll does not look
+      # broken, it looks like a screen that ends there - and what fell off the
+      # bottom of the sync screen was the only way to sign out of an account
+      # (#156). Nothing fails: a `Column` just stops drawing. How tall any of
+      # them gets depends on state nobody can read off the source, so the rule
+      # checked is the shape of the root container, not a height.
+      - name: Every screen can scroll
+        run: python3 tools/check-screens-scroll.py
+
       # The relationship catalogue is a copy of the server's, on purpose: the
       # phone writes offline and the module refuses a slug it does not know, so
       # it cannot ask first. The two drifting apart is the part that is not on
