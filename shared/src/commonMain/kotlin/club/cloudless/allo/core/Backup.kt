@@ -287,6 +287,9 @@ object Backup {
      * data is worse than no backup at all, because it is used in the moment
      * somebody is already panicking.
      */
+    /** The UID on a card, or null for one this build cannot read. */
+    private fun uidOf(c: StoredContact): String? = runCatching { VCard.parse(c.vcard).uid }.getOrNull()
+
     fun plan(content: Content, here: List<StoredContact>, items: List<Item>, queued: List<PendingOp> = emptyList()): Plan {
         val hrefs = here.map { it.href }.toSet()
         val mine = items.associateBy { it.localId }
@@ -307,7 +310,19 @@ object Backup {
         // Cards are matched on href, and one already here is left alone: the
         // address book is the live copy and syncs on its own, so the backup's
         // idea of somebody's phone number is older by definition.
-        val (newCards, keptCards) = restorable.partition { it.href !in hrefs }
+        //
+        // Already here means by UID too, which is how the rest of the app
+        // decides whether somebody is here, because the href is not stable:
+        // moving the phone's own book into an account changes every one of
+        // them. A backup taken before that move used to come back as a second
+        // card for each person under the old href: shown only when the book
+        // picker is switched to this phone, with none of their rows, while
+        // `localCounts` went back to offering to move a book whose one card is
+        // somebody already in the account - and deleting that person from the
+        // account left the second card behind, in the list, with nothing of
+        // theirs left (#160).
+        val hereUids = here.mapNotNull { uidOf(it) }.toSet()
+        val (newCards, keptCards) = restorable.partition { it.href !in hrefs && uidOf(it) !in hereUids }
 
         // Rows are matched on local_id, and the newer version wins, so
         // restoring the same file twice changes nothing the second time.
@@ -335,7 +350,7 @@ object Backup {
                 !(it is PendingOp.Create && it.localId in uploaded)
         }
 
-        val uids = (here + newCards).mapNotNull { runCatching { VCard.parse(it.vcard).uid }.getOrNull() }.toSet()
+        val uids = (here + newCards).mapNotNull(::uidOf).toSet()
         // Counted, not dropped: an entry whose person is on no card is what
         // the orphans screen is for, and a silent loss is how an export stops
         // being believed.
