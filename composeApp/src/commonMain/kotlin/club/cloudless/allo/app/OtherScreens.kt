@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
+import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
@@ -232,6 +234,47 @@ fun PetsScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     editing?.let { p ->
         ItemForm(Kind.PET, p, ocrm.today(), onDismiss = { editing = null }, onDelete = { ocrm.remove(p.localId); editing = null }) {
             ocrm.edit(p.localId, it); editing = null
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TasksScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
+    val book by ocrm.book.collectAsState()
+    // Across books, like the number on the home screen that opens this: a task
+    // is something to do, and which address book the person it hangs off
+    // happens to live in is not part of the question (#127, #186).
+    val data = load(ocrm, book, initial = null) {
+        Feed.openTasks(ocrm.itemsOfKindEverywhere(Kind.TASK)) to
+            ocrm.contactListEverywhere().associateBy { it.uid }
+    } ?: return
+    val (tasks, people) = data
+    val today = ocrm.today()
+    var editing by remember { mutableStateOf<Item?>(null) }
+    Column(modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(stringResource(Res.string.tasks_title)) },
+            navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } },
+        )
+        if (tasks.isEmpty()) EmptyState(stringResource(Res.string.tasks_empty), stringResource(Res.string.tasks_empty_hint))
+        LazyColumn {
+            items(tasks, key = { it.localId }) { t ->
+                val whose = t.contact?.let { people[it]?.name }
+                val due = t.data.long("due_at")?.let { countdown(CivilDate.ofEpochSecond(it).toEpochDay() - today.toEpochDay()) }
+                    ?: stringResource(Res.string.tasks_no_due)
+                ListItem(
+                    headlineContent = { Text(t.data.string("title")?.ifBlank { null } ?: stringResource(Res.string.kind_task)) },
+                    supportingContent = { Text(listOfNotNull(due, whose).joinToString(" · ")) },
+                    leadingContent = { Icon(Icons.Filled.Check, null) },
+                    modifier = Modifier.clickable { editing = t },
+                )
+            }
+        }
+    }
+    editing?.let { t ->
+        ItemForm(Kind.TASK, t, today, onDismiss = { editing = null }, onDelete = { ocrm.remove(t.localId); editing = null }) {
+            ocrm.edit(t.localId, it); editing = null
         }
     }
 }

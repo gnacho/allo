@@ -38,6 +38,7 @@ object ScreenState {
         Screen.Upcoming -> "upcoming"
         Screen.More -> "more"
         Screen.Pets -> "pets"
+        Screen.Tasks -> "tasks"
         Screen.Journal -> "journal"
         Screen.Sync -> "sync"
         Screen.Refused -> "refused"
@@ -73,6 +74,7 @@ object ScreenState {
                 "upcoming" -> Screen.Upcoming
                 "more" -> Screen.More
                 "pets" -> Screen.Pets
+                "tasks" -> Screen.Tasks
                 "journal" -> Screen.Journal
                 "sync" -> Screen.Sync
                 "refused" -> Screen.Refused

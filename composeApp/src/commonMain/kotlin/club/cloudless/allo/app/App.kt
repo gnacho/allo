@@ -40,6 +40,7 @@ sealed interface Screen {
     data object More : Screen
     data class Contact(val href: String) : Screen
     data object Pets : Screen
+    data object Tasks : Screen
     data object Journal : Screen
     data object Sync : Screen
 
@@ -158,6 +159,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 Screen.More -> MoreScreen(ocrm, nav, platform, accent, notify, m)
                 is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
+                Screen.Tasks -> TasksScreen(ocrm, nav, m)
                 Screen.Journal -> JournalScreen(ocrm, nav, notify, m)
                 Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
                 Screen.Refused -> RefusedScreen(ocrm, nav, notify, m)
