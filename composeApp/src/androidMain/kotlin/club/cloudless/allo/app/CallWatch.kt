@@ -125,7 +125,36 @@ class CallReceiver : BroadcastReceiver() {
     /** Who is this, and what do I already know about them. */
     private suspend fun brief(context: Context, number: String) {
         val ocrm = AndroidPlatform.ocrm(context, BuildConfig.ALLOW_HTTP)
-        val uid = Calls.match(number, ocrm.cardsForCalls()) ?: return
+        val uids = Calls.candidates(number, ocrm.cardsForCalls())
+        if (uids.isEmpty()) return
+        // A number two people share. Which of them is calling cannot be known
+        // from the number, and that is the reason to say something rather than
+        // the reason to stay quiet: a dialer shows one name or none, and this
+        // is the one case where the number itself answers nothing. Measured
+        // before this, with two cards carrying one landline: the phone rang
+        // with no notification at all, while the same call from the same
+        // number posted the full briefing when only one card had it (#240).
+        //
+        // Their rows are deliberately left out. A note or a debt belongs to one
+        // of them and this cannot say which, so the names are the whole of it;
+        // the count is there because a long title is cut off and two names cut
+        // short read as one.
+        if (uids.size > 1) {
+            Notifications.channel(
+                context,
+                getString(Res.string.calls_channel_name),
+                getString(Res.string.calls_channel_desc),
+                CallWatch.CHANNEL,
+                urgent = true,
+            )
+            Notifications.plain(
+                context, CallWatch.BRIEF_ID, CallWatch.CHANNEL,
+                title = uids.map { ocrm.nameAnywhere(it) }.sorted().joinToString(" · "),
+                text = getPluralString(Res.plurals.call_brief_several, uids.size, uids.size),
+            )
+            return
+        }
+        val uid = uids.single()
         // Their card as well as their rows: a birthday that only ever existed
         // on the card is still a thing due today while the phone is ringing.
         //

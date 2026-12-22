@@ -41,15 +41,35 @@ object Calls {
      * Whose card this number is, when that question has one answer.
      *
      * Several cards sharing a number is a real thing - a couple with a
-     * landline, a family on one mobile - and in that case the app says nothing
-     * rather than filing the call under whichever name sorted first. Guessing
-     * silently is worse than not offering: a wrong interaction has to be
-     * noticed before it can be deleted, and it is about somebody's family.
+     * landline, a family on one mobile - and in that case nothing is filed,
+     * rather than filed under whichever name sorted first. Guessing silently
+     * is worse than not offering: a wrong interaction has to be noticed before
+     * it can be deleted, and it is about somebody's family.
+     *
+     * That is a rule about writing, and for a while it was also the only
+     * answer the briefing could get, so a shared landline rang with nothing on
+     * the screen but the number - the one case where the number is no use.
+     * Telling somebody who is ringing is not a guess and files nothing, so it
+     * asks [candidates] instead (#240).
      */
-    fun match(number: String, cards: List<Card>): String? {
-        if (number.isBlank()) return null
-        val hits = cards.filter { card -> card.numbers.any { Import.sameNumber(number, it) } }
-        return hits.singleOrNull()?.uid
+    fun match(number: String, cards: List<Card>): String? = candidates(number, cards).singleOrNull()
+
+    /**
+     * Every card this number is on (#240).
+     *
+     * The same question [match] asks, before it is narrowed to one answer, and
+     * it is defined here so the two cannot drift: the briefing and the offer
+     * to record must be told the same thing about who is ringing and then
+     * differ on what to do about it.
+     *
+     * The difference is what each of them does with several names. Filing
+     * needs one person, so it stops. Saying who is ringing does not: two names
+     * on a ringing phone is the answer, and the number on its own - which is
+     * all a dialer can show for a shared landline - is not.
+     */
+    fun candidates(number: String, cards: List<Card>): List<String> {
+        if (number.isBlank()) return emptyList()
+        return cards.filter { card -> card.numbers.any { Import.sameNumber(number, it) } }.map { it.uid }
     }
 
     /**

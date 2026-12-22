@@ -445,6 +445,12 @@
     <string name="call_brief_today">Spoke today</string>
     <string name="call_brief_coming">%1$s (%2$s)</string>
     <string name="call_brief_debt">%1$s %2$s</string>
+    <!-- A number on more than one card: the names are the answer, and their rows
+         are not, because a row belongs to one of them (#240). -->
+    <plurals name="call_brief_several">
+        <item quantity="one">%1$d person here has this number</item>
+        <item quantity="other">%1$d people here have this number</item>
+    </plurals>
     <string name="call_record_title">Write this call down?</string>
     <string name="call_record_action">Record</string>
     <string name="call_summary_in">Incoming call</string>

@@ -220,6 +220,13 @@ jobs:
       - name: The readable file carries every card of a person
         run: python3 tools/check-the-readable-file-carries-every-card.py
 
+      # A number on two cards - a couple's landline - used to make the phone
+      # ring with nothing on the screen but the number, which is the one case
+      # the number cannot answer. The rule that caused it is right about
+      # filing and was never about saying who is ringing (#240).
+      - name: The briefing says who is ringing
+        run: python3 tools/check-the-briefing-says-who-is-ringing.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The
