@@ -70,7 +70,7 @@ class Crm(
         // row said and the row has just stopped saying it (#138).
         val item = current.copy(
             data = local(current.kind, merged), updatedAt = now(),
-            rejectedAt = null, rejectedStatus = null, rejectedReason = null,
+            rejectedAt = null, rejectedStatus = null, rejectedReason = null, rejectedInput = null,
         )
         store.transaction {
             store.upsertItem(item)
@@ -83,14 +83,20 @@ class Crm(
                 // cleared), so an update carries the whole row; the server
                 // ignores the read-only fields (id, timestamps) in it.
                 update != null -> store.replaceOp(update.copy(input = merged))
-                // A refused row has no op left and no remote id either, so
-                // there is nothing on the server to update - only something to
-                // offer again. This is the way back from a refusal: change
-                // what the server would not take, and it is a create once
-                // more (#138).
-                current.rejected -> store.enqueue(
+                // A refused row has no op left, so there is nothing to amend
+                // - only something to offer again. This is the way back from a
+                // refusal: change what the server would not take, and it goes
+                // once more (#138).
+                //
+                // Which op it goes as is the server's own answer, not a guess:
+                // a refused create never landed and has no remote id, so it is
+                // a create again, while a refused edit is a row the server
+                // does hold and offering it as a create would ask for a second
+                // copy of somebody who is already up there (#234).
+                current.rejected && current.remoteId == null -> store.enqueue(
                     PendingOp.Create(store.nextOpId(), localId, current.kind, current.book, current.contact, merged),
                 )
+                current.rejected -> store.enqueue(PendingOp.Update(store.nextOpId(), localId, current.kind, merged))
                 else -> store.enqueue(PendingOp.Update(store.nextOpId(), localId, current.kind, merged))
             }
         }

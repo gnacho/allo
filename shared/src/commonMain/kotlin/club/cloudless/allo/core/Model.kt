@@ -87,6 +87,15 @@ data class Item(
     val rejectedAt: Long? = null,
     val rejectedStatus: Int? = null,
     val rejectedReason: String? = null,
+    /**
+     * What was typed and the server would not take, for a refused edit (#234).
+     *
+     * Null for a refused create, where [data] is still what somebody wrote -
+     * nothing of it ever reached the server. An edit is the other case: the
+     * book is read again from the start, so [data] becomes the server's older
+     * version, and this is the only copy left of the words that were refused.
+     */
+    val rejectedInput: JsonValue.Obj? = null,
 ) {
     /** Whether the server has refused this row's content. */
     val rejected: Boolean get() = rejectedAt != null
@@ -109,6 +118,22 @@ data class Item(
      * is somebody to look at it (#138).
      */
     val waitingToSend: Boolean get() = remoteId == null && !LocalBook.isLocal(book) && !rejected
+
+    /**
+     * The row as somebody last wrote it, which is what a form has to open with.
+     *
+     * The same as [data] everywhere except an edit the server refused: there
+     * [data] is the server's older version, read back on purpose so the phone
+     * does not show an edit that will never land, and [rejectedInput] is the
+     * wording whose author is about to be asked to change it. Opening the form
+     * on the server's copy would ask somebody to fix words they did not write,
+     * having silently dropped the ones they did (#234).
+     *
+     * Merged rather than swapped: an edit carries the fields that changed, and
+     * the rest of the row is still the row.
+     */
+    val asWritten: JsonValue.Obj
+        get() = rejectedInput?.let { JsonValue.Obj(LinkedHashMap(data.fields).also { m -> m.putAll(it.fields) }) } ?: data
 }
 
 /** What the phone still has to tell the server. */

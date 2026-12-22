@@ -197,6 +197,15 @@ jobs:
       - name: The backup carries the phone's own switches
         run: python3 tools/check-the-backup-carries-the-switches.py
 
+      # Three bugs with one shape: a revoked token deleting a note that had
+      # never been sent (#92), a refused create dropping its row (#138), and a
+      # refused edit leaving the row unmarked while the book was read again, so
+      # the server's older words replaced the new ones and the run reported
+      # success (#234). The op may go; the words may not, because after the op
+      # is dropped the phone is the only place they exist.
+      - name: A refusal keeps what was written
+        run: python3 tools/check-a-refusal-keeps-what-was-written.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The

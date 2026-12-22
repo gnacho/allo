@@ -63,7 +63,7 @@ class DisconnectKeepsUnsentTest {
 
     /** What a 4xx leaves behind: the op goes, the row stays, marked (#138). */
     private fun refuse(localId: String) {
-        db.ocrmQueries.markItemRejected(1_700_000_000, 400, "el servidor dijo que no", localId)
+        db.ocrmQueries.markItemRejected(1_700_000_000, 400, "el servidor dijo que no", null, localId)
         store.pendingOps().filter { it.localId == localId }.forEach { store.removeOp(it.opId) }
     }
 
