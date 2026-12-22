@@ -92,6 +92,36 @@ class CallsTest {
     }
 
     @Test
+    fun `somebody with nothing written down yet is still worth naming`() {
+        // Measured before this: a card with a number and no rows rang with no
+        // notification at all, under a setting called "Tell me who is
+        // ringing". The dialer had the number, because these people are only
+        // in the phone's address book when the mirror has put them there, and
+        // it is off until it is asked for (#242).
+        val nothing = Calls.brief(emptyList(), null, CivilDate.ofEpochDay(20_000))
+        assertTrue(nothing.empty)
+
+        assertTrue(Calls.worthBriefing(nothing, dialerShowsName = false), "the name is the answer")
+        assertFalse(
+            Calls.worthBriefing(nothing, dialerShowsName = true),
+            "and a second copy of a name already on the screen is noise",
+        )
+    }
+
+    @Test
+    fun `something to say is worth saying whatever the dialer shows`() {
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(
+            listOf(item(Kind.ACTIVITY, "happened_at" to CivilDate.ofEpochDay(19_990).toEpochDay() * 86_400, "summary" to "Comida")),
+            null,
+            today,
+        )
+
+        assertTrue(Calls.worthBriefing(brief, dialerShowsName = true))
+        assertTrue(Calls.worthBriefing(brief, dialerShowsName = false))
+    }
+
+    @Test
     fun `a call that happened is worth writing down`() {
         assertTrue(Calls.worthRecording(Calls.Call("600123456", Calls.Direction.INCOMING, 95, 1_700_000_000)))
         assertTrue(Calls.worthRecording(Calls.Call("600123456", Calls.Direction.OUTGOING, 4, 1_700_000_000)))

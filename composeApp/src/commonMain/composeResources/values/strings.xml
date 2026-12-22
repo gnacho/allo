@@ -445,6 +445,7 @@
     <string name="call_brief_today">Spoke today</string>
     <string name="call_brief_coming">%1$s (%2$s)</string>
     <string name="call_brief_debt">%1$s %2$s</string>
+    <string name="call_brief_nothing_yet">Nothing written down yet</string>
     <!-- A number on more than one card: the names are the answer, and their rows
          are not, because a row belongs to one of them (#240). -->
     <plurals name="call_brief_several">

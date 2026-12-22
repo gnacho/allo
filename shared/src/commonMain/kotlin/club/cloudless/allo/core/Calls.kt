@@ -143,6 +143,28 @@ object Calls {
             daysSinceLast == null && due == 0 && note == null && coming.isEmpty() && debts.isEmpty()
     }
 
+    /**
+     * Whether a briefing is worth putting on the screen (#242).
+     *
+     * Not a question about this app alone, which is why it is a question and
+     * not a property of [Brief]. When there is something to say - a note, a
+     * debt, something due - it is worth saying, always: that is what the
+     * feature is.
+     *
+     * When the name is all there is, it depends on whether the phone is
+     * already showing it. These people are only in the phone's address book
+     * when the mirror has written them there, and it is off until it is asked
+     * for; without it the dialer has the number and nothing else. Measured
+     * before this: a card with a number and no rows rang with no notification
+     * at all, under a setting called "Tell me who is ringing".
+     *
+     * Repeating a name the dialer is already showing is noise, and noise is
+     * how a notification gets switched off for good - the same reason nothing
+     * is offered for a stranger's number.
+     */
+    fun worthBriefing(brief: Brief, dialerShowsName: Boolean): Boolean =
+        !brief.empty || !dialerShowsName
+
     /** An open task and how far off it is; `days` is null when it has no date. */
     data class Coming(val label: String, val days: Long?)
 
