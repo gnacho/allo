@@ -62,6 +62,80 @@ object Export {
     )
 
     /**
+     * The same person's cards from two books, as one person (#238).
+     *
+     * A card can be in two books at once - adopted into an account, shared
+     * into one, imported from the phone while the server holds its own copy -
+     * and the document lists that person once, which is right. What it used to
+     * do with the other card was drop it whole. Measured on a device:
+     *
+     * ```
+     * local:default/     9 fields, among them two numbers, two addresses,
+     *                    two sites and a nickname
+     * /carddav/u/work/   one email
+     * exported           ## Ada Lovelace
+     *                    - Email: ada@example.org
+     * ```
+     *
+     * Nothing in the file said so, because the counts under `Contents` add up
+     * either way. Since #164 this file is the archive, so it is the copy
+     * somebody keeps that was missing the fields.
+     *
+     * Merged with the same comparisons the importer uses, [Import.sameEmail]
+     * and the rest: both cards in the measurement above carry
+     * `ada@example.org`, and a file listing an address twice is wrong in the
+     * direction that gets an export mistrusted. The first spelling of a thing
+     * wins, because a card formats what it holds and this is not the place to
+     * decide that `+34 600 111 222` is tidier than `+34600111222`.
+     *
+     * The backup is not merged and must not be: it carries the cards as they
+     * are, or restoring would collapse two books into one.
+     */
+    fun merge(copies: List<Person>): Person {
+        copies.singleOrNull()?.let { return it }
+        require(copies.isNotEmpty()) { "merge of nobody" }
+        // The fullest name, not the first: the same person can be `Ada` on one
+        // card and `Ada Lovelace` on the other, and a heading has to be picked.
+        // Longest is a guess, but it is a guess that cannot lose anything -
+        // both cards are this person either way, since the UID says so.
+        val name = copies.map { it.name }.filter { it.isNotBlank() }.maxByOrNull { it.length }
+            ?: copies.first().name
+        return Person(
+            uid = copies.first().uid,
+            name = name,
+            phones = copies.flatMap { it.phones }.distinctOn(Import::sameNumber),
+            emails = copies.flatMap { it.emails }.distinctOn(Import::sameEmail),
+            organization = copies.firstNotNullOfOrNull { it.organization?.takeIf(String::isNotBlank) },
+            // Two different notes are two things somebody wrote, and the
+            // document gives a note its own paragraph, so both fit. Keeping one
+            // would be the same bug one field along.
+            note = copies.mapNotNull { it.note?.takeIf(String::isNotBlank) }.distinct()
+                .takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
+            addresses = copies.flatMap { it.addresses }.distinctOn(Import::sameAddress),
+            websites = copies.flatMap { it.websites }.distinctOn(Import::sameWebsite),
+            nickname = copies.firstNotNullOfOrNull { it.nickname?.takeIf(String::isNotBlank) },
+            birthday = copies.firstNotNullOfOrNull { it.birthday },
+            cadence = copies.firstNotNullOfOrNull { it.cadence },
+        )
+    }
+
+    /**
+     * The list without the entries that are the same thing written twice.
+     *
+     * `distinct()` would compare the text, which calls `ada@example.org` and
+     * `Ada@example.org` two addresses. [same] is the importer's answer to the
+     * same question, and the first spelling is the one kept.
+     */
+    private fun List<String>.distinctOn(same: (String, String) -> Boolean): List<String> {
+        val kept = mutableListOf<String>()
+        for (one in this) {
+            if (one.isBlank()) continue
+            if (kept.none { same(it, one) }) kept.add(one)
+        }
+        return kept
+    }
+
+    /**
      * Every piece of wording the document needs, resolved outside.
      *
      * @param kinds the heading for each group of rows.

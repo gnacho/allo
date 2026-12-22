@@ -213,6 +213,13 @@ jobs:
       - name: A refusal is read, not transcribed
         run: python3 tools/check-a-refusal-is-read-not-transcribed.py
 
+      # The readable file lists somebody once even when their card is in two
+      # books, and used to do it by keeping one card and dropping the other
+      # whole: nine fields on a device became one line (#238). Since #164 that
+      # file is the archive, so it was the copy somebody keeps that lost them.
+      - name: The readable file carries every card of a person
+        run: python3 tools/check-the-readable-file-carries-every-card.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The
