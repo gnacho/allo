@@ -168,7 +168,7 @@ class SearchWhatSomebodyWroteTest {
         db.ocrmQueries.upsertContact(
             href = href, book = book, etag = "\"e\"", vcard = old,
             uid = "uid-old", name = "Grace Hopper", sort_key = "grace hopper", search_text = "",
-            is_group = 0, dirty = 0, is_new = 0, deleted = 0, conflict = null,
+            is_group = 0, dirty = 0, is_new = 0, deleted = 0, conflict = null, favorite = 0,
         )
         assertTrue(ocrm.contactList("grace@example.com").isEmpty(), "not searchable yet")
 
@@ -188,7 +188,7 @@ class SearchWhatSomebodyWroteTest {
             href = href, book = book, etag = "\"e\"",
             vcard = card("uid-old", "Grace Hopper", "EMAIL:grace@example.com\r\n"),
             uid = "uid-old", name = "Grace Hopper", sort_key = "grace hopper", search_text = "",
-            is_group = 0, dirty = 0, is_new = 0, deleted = 0, conflict = null,
+            is_group = 0, dirty = 0, is_new = 0, deleted = 0, conflict = null, favorite = 0,
         )
         assertTrue(ocrm.contactList("grace@example.com").isEmpty(), "the running app knows nothing of it")
 

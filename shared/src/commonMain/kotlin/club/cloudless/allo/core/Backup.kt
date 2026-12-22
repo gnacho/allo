@@ -68,6 +68,16 @@ object Backup {
          *  into the phone's own book so that they can be seen at all (#130).
          *  Reported, because it changes where somebody has to go and look. */
         val movedHere: Int = 0,
+        /**
+         * Hrefs of people already here whom the file has marked and this phone
+         * has not (#212).
+         *
+         * Separate from [contacts] on purpose: marking somebody is adding a
+         * fact, while writing their card back would replace a live address
+         * with an older one, which is the thing a restore must never do. Their
+         * card is left exactly as it is; only the mark is added.
+         */
+        val markFavorite: List<String> = emptyList(),
     )
 
     // --- Writing -------------------------------------------------------------
@@ -97,6 +107,8 @@ object Backup {
         "new" to c.isNew,
         "deleted" to c.deleted,
         "conflict" to c.conflict,
+        // Somebody's own choice, and the only copy of it: see `StoredContact`.
+        "favorite" to c.favorite,
     )
 
     private fun item(i: Item) = jsonObj(
@@ -153,6 +165,9 @@ object Backup {
             isNew = o.bool("new") ?: false,
             deleted = o.bool("deleted") ?: false,
             conflict = o.string("conflict"),
+            // Absent in files written before this, which reads as not marked -
+            // the same as what those phones could say.
+            favorite = o.bool("favorite") ?: false,
         )
     }
 
@@ -350,6 +365,18 @@ object Backup {
                 !(it is PendingOp.Create && it.localId in uploaded)
         }
 
+        // Somebody already here whom the file has marked. Matched the same two
+        // ways cards are - href, then UID, because an href changes when a book
+        // is moved into an account - and never the other way round: a file
+        // that does not mark them leaves this phone's answer alone.
+        val fileFavorites = restorable.filter { it.favorite }
+        val favoriteHrefs = fileFavorites.map { it.href }.toSet()
+        val favoriteUids = fileFavorites.mapNotNull(::uidOf).toSet()
+        val markFavorite = here
+            .filterNot { it.favorite }
+            .filter { it.href in favoriteHrefs || uidOf(it) in favoriteUids }
+            .map { it.href }
+
         val uids = (here + newCards).mapNotNull(::uidOf).toSet()
         // Counted, not dropped: an entry whose person is on no card is what
         // the orphans screen is for, and a silent loss is how an export stops
@@ -363,6 +390,7 @@ object Backup {
             contactsKept = keptCards.size,
             itemsKept = keep.size,
             orphans = orphans,
+            markFavorite = markFavorite,
         )
     }
 }

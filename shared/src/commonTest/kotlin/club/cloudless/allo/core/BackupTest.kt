@@ -1,5 +1,7 @@
 package club.cloudless.allo.core
 
+import kotlin.test.assertContains
+import kotlin.test.assertFalse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -15,8 +17,8 @@ class BackupTest {
     private fun card(uid: String, name: String = "Ana Ruiz") =
         "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:$uid\r\nFN:$name\r\nTEL:+34600123456\r\nEND:VCARD\r\n"
 
-    private fun stored(href: String, uid: String, dirty: Boolean = false) =
-        StoredContact(href = href, book = "local:default/", etag = "\"e1\"", vcard = card(uid), dirty = dirty)
+    private fun stored(href: String, uid: String, dirty: Boolean = false, favorite: Boolean = false) =
+        StoredContact(href = href, book = "local:default/", etag = "\"e1\"", vcard = card(uid), dirty = dirty, favorite = favorite)
 
     private fun row(id: String, uid: String?, at: Long, summary: String = "Una charla") =
         Item(id, "7", Kind.ACTIVITY, "local:default/", uid, jsonObj("summary" to summary, "happened_at" to at), at)
@@ -26,6 +28,72 @@ class BackupTest {
         items: List<Item> = emptyList(),
         pending: List<PendingOp> = emptyList(),
     ) = Backup.Content(1_700_000_000, contacts, items, pending)
+
+    @Test
+    fun `a favourite survives the file`() {
+        // It is a column on the phone and nothing else: not in the vCard, never
+        // sent, so the backup is the only way it reaches another phone - and it
+        // used not to be in the file at all (#212).
+        val text = Backup.write(content(contacts = listOf(stored("/b/ana.vcf", "ana-1", favorite = true))))
+        assertContains(text, "favorite")
+        assertEquals(true, Backup.read(text)?.contacts?.single()?.favorite)
+    }
+
+    @Test
+    fun `a file written before this reads as not marked`() {
+        // Files already on people's drives have no such key, and absent has to
+        // read as not marked rather than as nothing at all.
+        val text = Backup.write(content(contacts = listOf(stored("/b/ana.vcf", "ana-1", favorite = true))))
+        val withoutKey = Regex(",?\\s*\"favorite\"\\s*:\\s*(true|false)").replace(text, "")
+        assertFalse(withoutKey.contains("favorite"), withoutKey)
+        assertEquals(false, Backup.read(withoutKey)?.contacts?.single()?.favorite)
+    }
+
+    @Test
+    fun `somebody already here gets the mark the file has`() {
+        // Their card is not rewritten - that would put an older address back -
+        // so the plan carries the mark on its own.
+        val file = content(contacts = listOf(stored("/b/ana.vcf", "ana-1", favorite = true)))
+        val here = listOf(stored("/b/ana.vcf", "ana-1"))
+        val plan = Backup.plan(file, here, emptyList())
+        assertEquals(listOf("/b/ana.vcf"), plan.markFavorite)
+        // And not as a card to write: the live one stays.
+        assertTrue(plan.contacts.isEmpty())
+        assertEquals(1, plan.contactsKept)
+    }
+
+    @Test
+    fun `the mark is matched by uid when the href has changed`() {
+        // Moving the phone's own book into an account changes every href, and a
+        // backup from before that move is exactly when this is needed.
+        val file = content(contacts = listOf(stored("/local/ana.vcf", "ana-1", favorite = true)))
+        val here = listOf(StoredContact("/carddav/u/work/ana.vcf", "/carddav/u/work/", "\"e9\"", card("ana-1")))
+        assertEquals(listOf("/carddav/u/work/ana.vcf"), Backup.plan(file, here, emptyList()).markFavorite)
+    }
+
+    @Test
+    fun `a file that does not mark somebody never unmarks them`() {
+        // The restore's one rule: it adds and it does not take away. A backup
+        // from last month must not undo a star added since.
+        val file = content(contacts = listOf(stored("/b/ana.vcf", "ana-1")))
+        val here = listOf(stored("/b/ana.vcf", "ana-1", favorite = true))
+        val plan = Backup.plan(file, here, emptyList())
+        assertTrue(plan.markFavorite.isEmpty())
+        assertTrue(plan.contacts.isEmpty())
+    }
+
+    @Test
+    fun `a tombstone's mark is not resurrected either`() {
+        // A deleted card is not put back at all, so there is nobody to mark.
+        val file = content(
+            contacts = listOf(
+                StoredContact("/b/ana.vcf", "local:default/", "\"e1\"", card("ana-1"), deleted = true, favorite = true),
+            ),
+        )
+        val plan = Backup.plan(file, emptyList(), emptyList())
+        assertTrue(plan.contacts.isEmpty())
+        assertTrue(plan.markFavorite.isEmpty())
+    }
 
     @Test
     fun `a whole file goes out and comes back the same`() {

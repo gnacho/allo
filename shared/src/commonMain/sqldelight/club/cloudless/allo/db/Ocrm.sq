@@ -210,7 +210,11 @@ INSERT OR REPLACE INTO contact(
   favorite, last_viewed_at)
 VALUES (
   :href, :book, :etag, :vcard, :uid, :name, :sort_key, :search_text, :is_group, :dirty, :is_new, :deleted, :conflict,
-  coalesce((SELECT favorite FROM contact WHERE href = :href), 0),
+  -- The larger of what is here and what is arriving, which is the restore's
+  -- one rule written in SQL: it can add a mark and never take one away
+  -- (#212). Sync passes 0, so for a card coming off the server this is still
+  -- "keep whatever the phone had".
+  max(coalesce((SELECT favorite FROM contact WHERE href = :href), 0), :favorite),
   (SELECT last_viewed_at FROM contact WHERE href = :href));
 
 -- The rows written before `search_text` existed, for the one-off backfill.

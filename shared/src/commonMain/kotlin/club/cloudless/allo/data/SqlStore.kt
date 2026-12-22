@@ -183,6 +183,9 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
             c.href, c.book, c.etag, c.vcard, card.uid ?: c.href.substringAfterLast('/').removeSuffix(".vcf"),
             name, sortKey(name), card.searchable, if (card.isGroup) 1 else 0,
             c.dirty.toLong(), c.isNew.toLong(), c.deleted.toLong(), c.conflict,
+            // Only ever upwards: see the query. A card arriving from the
+            // server carries `false` and must not clear what somebody marked.
+            c.favorite.toLong(),
         )
     }
 
@@ -210,7 +213,7 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     override fun removeContact(href: String) { q.removeContact(href) }
 
     private fun Contact.toStored() =
-        StoredContact(href, book, etag, vcard, dirty == 1L, is_new == 1L, deleted == 1L, conflict)
+        StoredContact(href, book, etag, vcard, dirty == 1L, is_new == 1L, deleted == 1L, conflict, favorite == 1L)
 
     fun wipe() { db.transaction {
         // Before the deletes, because what the server never had is kept rather

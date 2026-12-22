@@ -132,6 +132,12 @@ jobs:
       - name: The archive says what is over
         run: python3 tools/check-the-archive-says-what-is-over.py
 
+      # A favourite is marked by hand, is in no vCard and is never sent, so the
+      # backup is the only way it reaches another phone - and it was not in the
+      # file at all.
+      - name: The backup carries what only lives here
+        run: python3 tools/check-the-backup-carries-what-only-lives-here.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a
