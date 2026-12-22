@@ -22,6 +22,19 @@ object Mirror {
     data class Row(val value: String, val type: String?)
 
     /**
+     * A postal address in the seven fields `ADR` keeps it in, with the kind of
+     * address it is.
+     *
+     * In parts rather than as one line, because the address book has the same
+     * seven fields and the Contacts app shows them apart - a whole address in
+     * the street field reads as a street in every other app on the phone.
+     * [readable] is the one line, which the provider wants as well.
+     */
+    data class Postal(val parts: List<String>, val type: String?) {
+        val readable: String get() = parts.map { it.trim() }.filter { it.isNotBlank() }.joinToString(", ")
+    }
+
+    /**
      * One person as the address book wants them.
      *
      * [fingerprint] is what decides whether anything is written at all. Not an
@@ -41,6 +54,13 @@ object Mirror {
         val birthday: String?,
         val organization: String?,
         val note: String?,
+        // Mirrored since #204. The phone's own address book holds all three,
+        // the importer reads them out of it, and until this the app kept them
+        // and wrote back a person without them - so the Contacts app showed
+        // Allo's copy of somebody missing the street Allo had taken from it.
+        val addresses: List<Postal>,
+        val websites: List<String>,
+        val nickname: String?,
     ) {
         val fingerprint: String
             get() = buildString {
@@ -52,7 +72,16 @@ object Mirror {
                 append('\u0001')
                 append(birthday.orEmpty()).append('\u0001')
                 append(organization.orEmpty()).append('\u0001')
-                append(note.orEmpty())
+                append(note.orEmpty()).append('\u0001')
+                // In here as well as written, which is the quiet half: a field
+                // left out of the fingerprint is a field that reaches the
+                // phone on the day a card happens to change for another
+                // reason, and never otherwise.
+                addresses.forEach { a -> a.parts.forEach { append(it).append('\u0002') }; append(a.type.orEmpty()).append('\u0003') }
+                append('\u0001')
+                websites.forEach { append(it).append('\u0003') }
+                append('\u0001')
+                append(nickname.orEmpty())
             }
     }
 
@@ -93,6 +122,10 @@ object Mirror {
             birthday = v.first("BDAY")?.value?.takeIf { it.isNotBlank() },
             organization = v.organization,
             note = v.note?.takeIf { it.isNotBlank() },
+            addresses = v.all("ADR").map { Postal(VCard.splitStructured(it.value).map(::clean), pick(it.types, POSTAL_TYPES)) }
+                .filter { it.readable.isNotBlank() },
+            websites = v.websites.map(::clean).filter { it.isNotBlank() },
+            nickname = v.nickname?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -131,6 +164,7 @@ object Mirror {
 
     private val PHONE_TYPES = listOf("cell", "mobile", "home", "work", "fax", "pager")
     private val MAIL_TYPES = listOf("home", "work")
+    private val POSTAL_TYPES = listOf("home", "work")
 
     /**
      * The first kind the address book understands, or none.

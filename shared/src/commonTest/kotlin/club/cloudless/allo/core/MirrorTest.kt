@@ -147,6 +147,67 @@ class MirrorTest {
     }
 
     @Test
+    fun `the street, the site and the name they go by are rows too`() {
+        // All three were kept here and left out of the phone, including a
+        // street this app had read out of the phone's own address book (#204).
+        val c = Mirror.card(
+            vcard(
+                "UID:ana-1", "FN:Ana Ruiz",
+                "ADR;TYPE=HOME:;;Calle Mayor 3;Teruel;;44001;España",
+                "ADR;TYPE=WORK:;;Calle del Trabajo 1;Madrid;;;",
+                "URL:https://ana.example", "NICKNAME:Anita",
+            ),
+        )!!
+        assertEquals(2, c.addresses.size)
+        // In parts, because the address book has the same seven fields and the
+        // Contacts app lays them out: a whole address in the street field
+        // reads as a street everywhere else on the phone.
+        assertEquals(listOf("", "", "Calle Mayor 3", "Teruel", "", "44001", "España"), c.addresses[0].parts)
+        assertEquals("home", c.addresses[0].type)
+        assertEquals("Calle Mayor 3, Teruel, 44001, España", c.addresses[0].readable)
+        assertEquals("work", c.addresses[1].type)
+        assertEquals(listOf("https://ana.example"), c.websites)
+        assertEquals("Anita", c.nickname)
+    }
+
+    @Test
+    fun `an address written as one line arrives as one line`() {
+        // What the importer writes when the phone gave it nothing but a
+        // formatted address, comma and all. The comma is escaped in the card
+        // and must not come out as a field separator or as a backslash.
+        val c = Mirror.card(vcard("UID:a", "FN:A", "ADR:;;Plaza del Torico 7\\, Teruel;;;;"))!!
+        assertEquals("Plaza del Torico 7, Teruel", c.addresses.single().readable)
+    }
+
+    @Test
+    fun `an empty address is not a row`() {
+        // `ADR:;;;;;;` is what a client writes when somebody deleted theirs,
+        // and a blank row in the Contacts app is worse than none.
+        assertTrue(Mirror.card(vcard("UID:a", "FN:A", "TEL:+34600", "ADR:;;;;;;"))!!.addresses.isEmpty())
+    }
+
+    @Test
+    fun `the fingerprint notices these three as well`() {
+        // The quiet half of #204: written but left out of the fingerprint, an
+        // address would reach the phone only on the day the card changed for
+        // some other reason, and never otherwise.
+        val base = Mirror.card(vcard("UID:a", "FN:Ana", "TEL:+34600"))!!
+        val others = listOf(
+            vcard("UID:a", "FN:Ana", "TEL:+34600", "ADR;TYPE=HOME:;;Calle Mayor 3;Teruel;;;"),
+            vcard("UID:a", "FN:Ana", "TEL:+34600", "URL:https://ana.example"),
+            vcard("UID:a", "FN:Ana", "TEL:+34600", "NICKNAME:Anita"),
+        )
+        for (o in others) assertNotEquals(base.fingerprint, Mirror.card(o)!!.fingerprint, o)
+
+        // And a change within one of them, not only its presence.
+        val home = Mirror.card(vcard("UID:a", "FN:Ana", "TEL:+34600", "ADR;TYPE=HOME:;;Calle Mayor 3;Teruel;;;"))!!
+        val work = Mirror.card(vcard("UID:a", "FN:Ana", "TEL:+34600", "ADR;TYPE=WORK:;;Calle Mayor 3;Teruel;;;"))!!
+        val moved = Mirror.card(vcard("UID:a", "FN:Ana", "TEL:+34600", "ADR;TYPE=HOME:;;Calle Mayor 4;Teruel;;;"))!!
+        assertNotEquals(home.fingerprint, work.fingerprint)
+        assertNotEquals(home.fingerprint, moved.fingerprint)
+    }
+
+    @Test
     fun `what the address book does not show is not worth a rewrite`() {
         // A note, a reminder or a cadence changes the card's etag and nothing
         // the dialer can see, so syncing must not rewrite the row for it.

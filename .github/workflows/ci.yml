@@ -114,6 +114,12 @@ jobs:
       - name: The importer reads what the phone knows
         run: python3 tools/check-import-reads-what-the-phone-knows.py
 
+      # The mirror wrote a name, two numbers and two addresses for somebody
+      # whose street, site and nickname it was holding - one of them read out
+      # of the phone's own address book in the first place.
+      - name: The mirror writes the whole card
+        run: python3 tools/check-mirror-writes-the-whole-card.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a
