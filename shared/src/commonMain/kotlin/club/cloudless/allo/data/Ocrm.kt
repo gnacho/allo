@@ -198,6 +198,21 @@ class Ocrm(
     fun books(): List<String> = listOf(LocalBook.ID) + (_connection.value?.books ?: emptyList())
 
     /**
+     * The books to ask "is this person already here" of: every one the pairing
+     * names and every one there is anything filed under, the open one first.
+     *
+     * The open book first so that somebody who is in two books is completed
+     * where the app already is, rather than in a book nobody is looking at.
+     *
+     * Not [books], which is what the database and the pairing agree on. A book
+     * this phone has rows in and the pairing no longer names is still a book
+     * somebody's card is in, and treating it as absent means copying them in
+     * again under a second uid (#218).
+     */
+    internal fun booksForMatching(): List<String> =
+        (books() + q.booksWithRows().executeAsList()).distinct().sortedByDescending { it == _book.value }
+
+    /**
      * The books a screen should offer a choice between, which is [books]
      * without the phone's own when nobody would gain anything by reading it.
      */
@@ -1169,7 +1184,15 @@ class Ocrm(
      * looking at a book they chose, and that part is not a scoping mistake.
      */
     fun knownForImport(): List<Import.Known> =
-        books().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
+        // Every book there is anything filed under, not the ones the pairing
+        // still names. The fourth time this difference has cost something:
+        // #140 for the backup, #166 for the readable file, #172 for the way
+        // back in, and here on the way in from the phone's address book.
+        // Measured: a card filed under a book the pairing stopped naming was
+        // invisible to the question "is she already here", so the person came
+        // in a second time with a second uid, and whatever was written against
+        // one of them was not on the other (#218).
+        booksForMatching().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
             val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
             Import.Known(row.uid, card)
         }
@@ -1192,7 +1215,7 @@ class Ocrm(
         //
         // The open book first, so somebody who is in two books is completed
         // where the app already is.
-        val hrefByUid = books().sortedByDescending { it == _book.value }
+        val hrefByUid = booksForMatching()
             .flatMap { b -> q.visibleContacts(b).executeAsList() }
             .distinctBy { it.uid }
             .associate { it.uid to it.href }

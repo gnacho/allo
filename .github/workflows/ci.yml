@@ -143,6 +143,11 @@ jobs:
       - name: The import keeps what the phone knows
         run: python3 tools/check-the-import-keeps-what-the-phone-knows.py
 
+      # Four times a book with rows and no pairing naming it has cost something:
+      # the backup, the archive, the restore, and the importer.
+      - name: The questions about every book
+        run: python3 tools/check-the-questions-about-every-book.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a

@@ -110,6 +110,44 @@ class ImportAcrossBooksTest {
         assertEquals(listOf("ada@example.org"), hers.card.all("EMAIL").map { it.value })
     }
 
+    /** A book this phone has rows in and the pairing does not name (#218). */
+    private val dropped = "/carddav/u/family/"
+
+    @Test
+    fun `somebody in a book the pairing stopped naming is not a new person`() {
+        // The fourth door into the same room: #140 the backup, #166 the
+        // archive, #172 the way back in, and this one. Measured on a device
+        // first - her card under a book not in `book_state`, her number in the
+        // phone, and the importer offering her under "Not here yet".
+        o.useWithoutAccount()
+        card(dropped, "uid-ada", "Ada Lovelace", tel = "+34600111222", email = "ada@example.org")
+        o.selectBook(LocalBook.ID)
+
+        val plan = Import.plan(fromPhone, o.knownForImport())
+
+        assertFalse(plan.isNew, "she is in the database, under a book nobody is listing")
+        assertEquals("uid-ada", plan.match)
+    }
+
+    @Test
+    fun `importing her from a dropped book writes no second card`() {
+        o.useWithoutAccount()
+        card(dropped, "uid-ada", "Ada Lovelace", tel = "+34600111222", email = null)
+        o.selectBook(LocalBook.ID)
+
+        val plan = Import.plan(fromPhone, o.knownForImport())
+        assertTrue(plan.additions > 0, "the phone has an email her card has not")
+        assertEquals(1, o.importPeople(listOf(plan)), "the other half: no href, no write, no word said")
+
+        // One of her, completed where she is. Two cards for one person is the
+        // damage: what is written against one is not on the other, and the one
+        // that syncs is not necessarily the one being looked at.
+        val hers = (store.contacts(dropped) + store.contacts(LocalBook.ID))
+            .filter { VCard.parse(it.vcard).formattedName == "Ada Lovelace" }
+        assertEquals(1, hers.size, "two cards for one person: ${hers.map { it.book }}")
+        assertEquals(dropped, hers.single().book, "completed where she is")
+    }
+
     @Test
     fun `a genuinely new person goes in the open book`() {
         // Not the question #121 and #123 had to answer: importing happens with
