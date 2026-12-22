@@ -108,6 +108,12 @@ jobs:
       - name: Nothing is held about somebody without a screen showing it
         run: python3 tools/check-nothing-is-held-unseen.py
 
+      # The import screen said "already has everything the phone knows" under
+      # somebody whose street, site and nickname were in the phone unread. That
+      # sentence is a chain: known, asked for, counted, written.
+      - name: The importer reads what the phone knows
+        run: python3 tools/check-import-reads-what-the-phone-knows.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a

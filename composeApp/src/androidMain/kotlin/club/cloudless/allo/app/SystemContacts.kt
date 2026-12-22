@@ -26,6 +26,13 @@ object SystemContacts {
         CommonDataKinds.Event.CONTENT_ITEM_TYPE to "event",
         CommonDataKinds.Organization.CONTENT_ITEM_TYPE to "org",
         CommonDataKinds.Note.CONTENT_ITEM_TYPE to "note",
+        // Asked for since #202: the app shows these on a person's sheet, puts
+        // them in the archive and finds people by them, so a row saying
+        // "already has everything the phone knows" while a street sat here
+        // unread was simply false.
+        CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE to "postal",
+        CommonDataKinds.Website.CONTENT_ITEM_TYPE to "website",
+        CommonDataKinds.Nickname.CONTENT_ITEM_TYPE to "nickname",
     )
 
     private class Draft(val id: String) {
@@ -35,6 +42,9 @@ object SystemContacts {
         var birthday: Triple<Int?, Int, Int>? = null
         var organization: String? = null
         var note: String? = null
+        val addresses = mutableListOf<Import.Address>()
+        val websites = mutableListOf<Import.Entry>()
+        var nickname: String? = null
     }
 
     fun read(context: Context): List<Import.Person> {
@@ -45,6 +55,17 @@ object SystemContacts {
             ContactsContract.Data.DATA1,
             ContactsContract.Data.DATA2,
             ContactsContract.Data.DATA3,
+            // An address in parts, which is how `ADR` keeps it and how every
+            // other client reads it. `DATA1` holds the same address as one
+            // line, and importing that into the street field would make a card
+            // that looks right here and wrong everywhere else (#202).
+            ContactsContract.Data.DATA4,
+            ContactsContract.Data.DATA5,
+            ContactsContract.Data.DATA6,
+            ContactsContract.Data.DATA7,
+            ContactsContract.Data.DATA8,
+            ContactsContract.Data.DATA9,
+            ContactsContract.Data.DATA10,
         )
         val where = MIME.keys.joinToString(",") { "?" }.let { "${ContactsContract.Data.MIMETYPE} IN ($it)" }
         val drafts = LinkedHashMap<String, Draft>()
@@ -60,6 +81,16 @@ object SystemContacts {
             val nameAt = c.getColumnIndexOrThrow(ContactsContract.Data.DISPLAY_NAME_PRIMARY)
             val d1At = c.getColumnIndexOrThrow(ContactsContract.Data.DATA1)
             val d2At = c.getColumnIndexOrThrow(ContactsContract.Data.DATA2)
+            fun col(name: String): Int = c.getColumnIndexOrThrow(name)
+            val postal = listOf(
+                CommonDataKinds.StructuredPostal.POBOX,
+                CommonDataKinds.StructuredPostal.NEIGHBORHOOD,
+                CommonDataKinds.StructuredPostal.STREET,
+                CommonDataKinds.StructuredPostal.CITY,
+                CommonDataKinds.StructuredPostal.REGION,
+                CommonDataKinds.StructuredPostal.POSTCODE,
+                CommonDataKinds.StructuredPostal.COUNTRY,
+            ).map(::col)
             while (c.moveToNext()) {
                 val id = c.getString(idAt) ?: continue
                 val draft = drafts.getOrPut(id) { Draft(id) }
@@ -82,6 +113,23 @@ object SystemContacts {
                     }
                     "org" -> if (value.isNotBlank() && draft.organization == null) draft.organization = value
                     "note" -> if (value.isNotBlank() && draft.note == null) draft.note = value
+                    // The seven `ADR` fields in the order the format writes
+                    // them. A row with nothing but a formatted line - which
+                    // happens, some accounts fill only that - keeps the line as
+                    // the street rather than being dropped: a legible address
+                    // in the wrong field beats no address at all.
+                    "postal" -> {
+                        val parts = postal.map { c.getString(it)?.trim().orEmpty() }
+                        val filled = if (parts.any { it.isNotBlank() }) parts else listOf("", "", value, "", "", "", "")
+                        val address = Import.Address(filled, postalType(type))
+                        if (address.readable.isNotBlank() && draft.addresses.none { Import.sameAddress(it.readable, address.readable) }) {
+                            draft.addresses += address
+                        }
+                    }
+                    "website" -> if (value.isNotBlank() && draft.websites.none { Import.sameWebsite(it.value, value) }) {
+                        draft.websites += Import.Entry(value)
+                    }
+                    "nickname" -> if (value.isNotBlank() && draft.nickname == null) draft.nickname = value
                     else -> {}
                 }
             }
@@ -99,6 +147,9 @@ object SystemContacts {
                     birthday = it.birthday,
                     organization = it.organization,
                     note = it.note,
+                    addresses = it.addresses.toList(),
+                    websites = it.websites.toList(),
+                    nickname = it.nickname,
                 )
             }
     }
@@ -110,6 +161,12 @@ object SystemContacts {
         CommonDataKinds.Phone.TYPE_HOME -> "home"
         CommonDataKinds.Phone.TYPE_WORK -> "work"
         CommonDataKinds.Phone.TYPE_FAX_HOME, CommonDataKinds.Phone.TYPE_FAX_WORK -> "fax"
+        else -> null
+    }
+
+    private fun postalType(type: Int?): String? = when (type) {
+        CommonDataKinds.StructuredPostal.TYPE_HOME -> "home"
+        CommonDataKinds.StructuredPostal.TYPE_WORK -> "work"
         else -> null
     }
 

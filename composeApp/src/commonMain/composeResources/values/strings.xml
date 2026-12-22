@@ -591,6 +591,7 @@
     <string name="import_field_birthday">birthday</string>
     <string name="import_field_org">organisation</string>
     <string name="import_field_note">note</string>
+    <string name="import_field_nickname">nickname</string>
     <string name="import_action">Import</string>
     <string name="import_refused">Without permission there is nothing to show</string>
     <string name="import_refused_hint">This app can only copy people out of the phone's address book if it is allowed to read it. It never writes anything back, and the permission is used nowhere else.</string>

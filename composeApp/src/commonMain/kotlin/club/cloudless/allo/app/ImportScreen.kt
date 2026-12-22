@@ -241,6 +241,11 @@ private fun additionsText(plan: Import.Plan): String = buildList {
     if (plan.birthday != null) add(stringResource(Res.string.import_field_birthday))
     if (plan.organization != null) add(stringResource(Res.string.import_field_org))
     if (plan.note != null) add(stringResource(Res.string.import_field_note))
+    // Named as themselves where they fit on a line - an address is worth
+    // reading before agreeing to it - and as the field otherwise (#202).
+    addAll(plan.addresses.map { it.readable })
+    addAll(plan.websites.map { it.value })
+    if (plan.nickname != null) add(stringResource(Res.string.import_field_nickname))
 }.joinToString(" · ")
 
 private fun Set<String>.toggle(id: String): Set<String> =

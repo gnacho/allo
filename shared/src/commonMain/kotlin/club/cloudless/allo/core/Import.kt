@@ -22,6 +22,20 @@ object Import {
     /** A value with the kind of value it is (`cell`, `home`, `work`…). */
     data class Entry(val value: String, val type: String? = null)
 
+    /**
+     * A postal address as `ADR` holds it: seven fields, most of them usually
+     * empty, plus the kind of address it is.
+     *
+     * Kept in parts rather than as the one line the phone also offers, because
+     * every other client reading the card reads the parts - a street in the
+     * locality field is a card that looks right here and wrong everywhere
+     * else. [readable] is for comparing against what a card already has, which
+     * is all this app ever does with the one-line form.
+     */
+    data class Address(val parts: List<String>, val type: String? = null) {
+        val readable: String get() = parts.map { it.trim() }.filter { it.isNotBlank() }.joinToString(", ")
+    }
+
     /** A person as the phone's address book has them. */
     data class Person(
         /** The provider's own key, so a pick on screen survives a redraw. */
@@ -32,6 +46,13 @@ object Import {
         val birthday: Triple<Int?, Int, Int>? = null,
         val organization: String? = null,
         val note: String? = null,
+        // Read since #202. The app shows all three on a person's sheet, writes
+        // them into the archive and finds people by them, and the importer was
+        // the one place that did not look - while telling somebody, by name,
+        // that their card already had everything the phone knew.
+        val addresses: List<Address> = emptyList(),
+        val websites: List<Entry> = emptyList(),
+        val nickname: String? = null,
     )
 
     /** A card this app already has, to compare against. */
@@ -51,6 +72,9 @@ object Import {
         val birthday: Triple<Int?, Int, Int>? = null,
         val organization: String? = null,
         val note: String? = null,
+        val addresses: List<Address> = emptyList(),
+        val websites: List<Entry> = emptyList(),
+        val nickname: String? = null,
         /**
          * The match is a guess from the name alone, to be shown and not acted
          * on. See [plan] for when this happens and why it is not a merge.
@@ -61,10 +85,11 @@ object Import {
 
         /** How many things this would add to an existing card. */
         val additions: Int
-            get() = phones.size + emails.size +
+            get() = phones.size + emails.size + addresses.size + websites.size +
                 (if (birthday != null) 1 else 0) +
                 (if (organization != null) 1 else 0) +
-                (if (note != null) 1 else 0)
+                (if (note != null) 1 else 0) +
+                (if (nickname != null) 1 else 0)
 
         /** Already here with nothing to add: importing would do nothing at all. */
         val isNoop: Boolean get() = !isNew && additions == 0
@@ -101,6 +126,32 @@ object Import {
         return if (only.startsWith("00") && only.length > 2) only.drop(2) else only
     }
 
+    /**
+     * Two postal addresses as the same address.
+     *
+     * Compared on the letters and digits alone: the phone writes one line and
+     * a card writes fields, so the same place arrives as `Plaza del Torico 7,
+     * Teruel` and `Plaza del Torico 7, Teruel, 44001`. Neither punctuation nor
+     * case nor spacing says anything about whether it is the same door, and
+     * one of the two containing the other is as close as this can get without
+     * guessing.
+     */
+    fun sameAddress(a: String, b: String): Boolean {
+        val x = letters(a)
+        val y = letters(b)
+        if (x.isEmpty() || y.isEmpty()) return false
+        return x.contains(y) || y.contains(x)
+    }
+
+    /** A website compared without what nobody typed on purpose: the scheme and
+     *  a trailing slash are not a different site. */
+    fun sameWebsite(a: String, b: String): Boolean {
+        fun bare(u: String) = u.trim().lowercase().removePrefix("https://").removePrefix("http://").trimEnd('/')
+        return bare(a) == bare(b) && a.isNotBlank()
+    }
+
+    private fun letters(raw: String): String = raw.lowercase().filter { it.isLetterOrDigit() }
+
     /** An address compared the way a mail server compares it: case does not count. */
     fun sameEmail(a: String, b: String): Boolean =
         a.trim().lowercase() == b.trim().lowercase() && a.isNotBlank()
@@ -130,6 +181,9 @@ object Import {
             birthday = person.birthday,
             organization = person.organization,
             note = person.note,
+            addresses = person.addresses,
+            websites = person.websites,
+            nickname = person.nickname,
         )
         return fill(person, card, uncertain = false)
     }
@@ -172,6 +226,14 @@ object Import {
             birthday = person.birthday?.takeIf { card.card.birthday == null },
             organization = person.organization?.takeIf { card.card.organization == null },
             note = person.note?.takeIf { card.card.note == null },
+            // An address the card already holds is compared as a line rather
+            // than field by field: the same address is written `Calle Mayor 3`
+            // on the phone and with the city in its own field here, and
+            // offering it again would add a second copy of where somebody
+            // lives.
+            addresses = person.addresses.filter { a -> card.card.addresses.none { sameAddress(it, a.readable) } },
+            websites = person.websites.filter { w -> card.card.websites.none { sameWebsite(it, w.value) } },
+            nickname = person.nickname?.takeIf { card.card.nickname == null },
             uncertain = uncertain,
         )
     }
@@ -196,6 +258,11 @@ object Import {
         plan.birthday?.let { (y, m, d) -> if (card.birthday == null) card.set("BDAY", bday(y, m, d)) }
         plan.organization?.let { if (card.organization == null) card.set("ORG", it) }
         plan.note?.let { if (card.note == null) card.set("NOTE", it) }
+        for (a in plan.addresses) if (card.addresses.none { sameAddress(it, a.readable) }) {
+            card.addStructured("ADR", a.parts, typeParam(a.type))
+        }
+        for (w in plan.websites) if (card.websites.none { sameWebsite(it, w.value) }) card.add("URL", w.value)
+        plan.nickname?.let { if (card.nickname == null) card.set("NICKNAME", it) }
         return card
     }
 
