@@ -154,6 +154,7 @@
     <string name="home_title">Inicio</string>
     <string name="home_offline_changes">Sin conexión · %1$s</string>
     <string name="home_synced">Sincronizado %1$s</string>
+    <string name="home_sync_problem">La sincronización no funciona. Toca para ver por qué.</string>
     <string name="home_people">Personas</string>
     <string name="home_upcoming_30d">Qué viene · 30 días</string>
     <string name="home_open_tasks">Tareas pendientes</string>

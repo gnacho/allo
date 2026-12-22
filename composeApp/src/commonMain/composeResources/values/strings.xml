@@ -154,6 +154,7 @@
     <string name="home_title">Home</string>
     <string name="home_offline_changes">Offline · %1$s</string>
     <string name="home_synced">Synced %1$s</string>
+    <string name="home_sync_problem">Sync is not working. Tap to see why.</string>
     <string name="home_people">People</string>
     <string name="home_upcoming_30d">Coming up · 30 days</string>
     <string name="home_open_tasks">Open tasks</string>
