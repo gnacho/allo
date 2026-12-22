@@ -323,9 +323,16 @@ class MainActivity : FragmentActivity() {
 
     private fun prefs() = getSharedPreferences("allo.settings", Context.MODE_PRIVATE)
 
-    private fun open(i: Intent) {
-        runCatching { startActivity(i) } // no app for it: nothing to do
-    }
+    /**
+     * Starts [i], and says whether anything was there to start (#196).
+     *
+     * Measured with the mail app disabled: `startActivity` throws
+     * `ActivityNotFoundException`, the system logs `result code=-91`, and
+     * before this the catch was the end of it - the button did nothing and
+     * said nothing. The answer goes back to the screen, which is where
+     * somebody can be told.
+     */
+    private fun open(i: Intent): Boolean = runCatching { startActivity(i) }.isSuccess
 
     /**
      * Keeps the back stack across a configuration change.

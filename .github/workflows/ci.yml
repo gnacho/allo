@@ -95,6 +95,13 @@ jobs:
       - name: A search that finds nobody here says who is one book over
         run: python3 tools/check-people-search-points-somewhere.py
 
+      # Call, Message and Email pressed on a phone with no app for them did
+      # nothing and said nothing, which is how somebody decides the app is
+      # broken. Both halves are needed: the platform reporting it and the
+      # sheet saying it.
+      - name: Quick actions say when nothing opened
+        run: python3 tools/check-quick-actions-say-when-nothing-opened.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a

@@ -226,6 +226,9 @@
     <string name="contact_favorite">Marcar como favorito</string>
     <string name="action_edit">Editar</string>
     <string name="action_delete">Eliminar</string>
+    <string name="contact_no_dialer">Este teléfono no tiene ninguna app para llamar</string>
+    <string name="contact_no_messages">Este teléfono no tiene ninguna app para enviar mensajes</string>
+    <string name="contact_no_mail">Este teléfono no tiene ninguna app para enviar correo</string>
     <string name="contact_call">Llamar</string>
     <string name="contact_message">Mensaje</string>
     <string name="contact_email">Correo</string>
