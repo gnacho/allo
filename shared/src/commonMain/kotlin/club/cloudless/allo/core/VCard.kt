@@ -31,6 +31,33 @@ class VCard private constructor(private val props: MutableList<Property>) {
     /** BDAY as month/day and, when known, year. `--MMDD` has no year. */
     val birthday: Triple<Int?, Int, Int>? get() = first("BDAY")?.value?.let(::parseDate)
 
+    /**
+     * Every `ADR` as one readable line, the empty components dropped.
+     *
+     * `ADR` is seven fields - post office box, extended address, street,
+     * locality, region, postal code, country - and most cards fill three of
+     * them. Written out with the blanks in, an address reads `;;Calle Mayor
+     * 1;Madrid;;28001;ES`, which is a format and not an address, so the parts
+     * that are there are joined and the rest are left out. No screen in this
+     * app shows these, but the export is an archive and a postal address is
+     * exactly what somebody would want in it (#164).
+     */
+    val addresses: List<String> get() = all("ADR").map { p ->
+        splitStructured(p.value).map { it.trim() }.filter { it.isNotBlank() }.joinToString(", ")
+    }.filter { it.isNotBlank() }
+
+    /** Every `URL`, as written. */
+    val websites: List<String> get() = all("URL").map { unescape(it.value) }.filter { it.isNotBlank() }
+
+    /**
+     * `NICKNAME`, which is a comma-separated list in the standard and one name
+     * on nearly every card. Several are joined, rather than the first winning:
+     * a nickname somebody is known by is not a detail to pick between.
+     */
+    val nickname: String? get() = first("NICKNAME")?.let { unescape(it.value) }
+        ?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() }
+        ?.joinToString(", ")?.takeIf { it.isNotBlank() }
+
     private fun nameFromN(): String? {
         val parts = first("N")?.value?.let(::splitStructured) ?: return null
         // N: family;given;additional;prefix;suffix

@@ -311,6 +311,9 @@
     <string name="export_phone">Teléfono</string>
     <string name="export_email">Correo</string>
     <string name="export_organization">Organización</string>
+    <string name="export_address">Dirección</string>
+    <string name="export_website">Web</string>
+    <string name="export_nickname">Apodo</string>
     <string name="export_note">Nota</string>
     <string name="export_amount">Cantidad</string>
     <string name="export_born">Nacimiento</string>

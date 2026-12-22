@@ -40,6 +40,12 @@ object Export {
         val emails: List<String> = emptyList(),
         val organization: String? = null,
         val note: String? = null,
+        /** Each `ADR` as one readable line, and `URL` and `NICKNAME` as they
+         *  are. No screen in this app shows them; the file is an archive, and
+         *  a card's postal address belongs in an archive (#164). */
+        val addresses: List<String> = emptyList(),
+        val websites: List<String> = emptyList(),
+        val nickname: String? = null,
         /** `BDAY` as `(year?, month, day)`, year-less when the card has no
          *  year. Written down because the app itself reads it - a birthday on
          *  a card and in no row is still put on Upcoming - so a file without it
@@ -68,6 +74,9 @@ object Export {
         val phone: String,
         val email: String,
         val organization: String,
+        val address: String,
+        val website: String,
+        val nickname: String,
         val note: String,
         val type: String,
         val due: String,
@@ -154,9 +163,14 @@ object Export {
     private fun StringBuilder.person(p: Person, items: List<Item>, w: Words, nameOf: (String) -> String?) {
         append("## ").append(oneLine(p.name.ifBlank { w.nobody })).append("\n\n")
         val facts = buildList {
+            // The nickname goes first because it is part of what somebody is
+            // called, not a detail about them.
+            p.nickname?.takeIf { it.isNotBlank() }?.let { add(w.nickname to it) }
             p.phones.filter { it.isNotBlank() }.forEach { add(w.phone to it) }
             p.emails.filter { it.isNotBlank() }.forEach { add(w.email to it) }
             p.organization?.takeIf { it.isNotBlank() }?.let { add(w.organization to it) }
+            p.addresses.filter { it.isNotBlank() }.forEach { add(w.address to it) }
+            p.websites.filter { it.isNotBlank() }.forEach { add(w.website to it) }
             p.birthday?.let { (year, month, day) -> add(w.born to date(year, month, day)) }
             p.cadence?.let { add(w.howOften to (w.cadences[it] ?: it.wire)) }
         }
