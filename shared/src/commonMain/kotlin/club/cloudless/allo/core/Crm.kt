@@ -46,7 +46,12 @@ class Crm(
     fun update(localId: String, input: JsonValue.Obj): Item {
         val current = store.item(localId) ?: throw NoSuchElementException(localId)
         val merged = toInput(current.kind, JsonValue.Obj(LinkedHashMap(current.data.fields).also { it.putAll(input.fields) }))
-        val item = current.copy(data = local(current.kind, merged), updatedAt = now())
+        // Editing clears the refusal, because the refusal was about what the
+        // row said and the row has just stopped saying it (#138).
+        val item = current.copy(
+            data = local(current.kind, merged), updatedAt = now(),
+            rejectedAt = null, rejectedStatus = null, rejectedReason = null,
+        )
         store.transaction {
             store.upsertItem(item)
             val pending = store.pendingOps().filter { it.localId == localId }
@@ -58,6 +63,14 @@ class Crm(
                 // cleared), so an update carries the whole row; the server
                 // ignores the read-only fields (id, timestamps) in it.
                 update != null -> store.replaceOp(update.copy(input = merged))
+                // A refused row has no op left and no remote id either, so
+                // there is nothing on the server to update - only something to
+                // offer again. This is the way back from a refusal: change
+                // what the server would not take, and it is a create once
+                // more (#138).
+                current.rejected -> store.enqueue(
+                    PendingOp.Create(store.nextOpId(), localId, current.kind, current.book, current.contact, merged),
+                )
                 else -> store.enqueue(PendingOp.Update(store.nextOpId(), localId, current.kind, merged))
             }
         }

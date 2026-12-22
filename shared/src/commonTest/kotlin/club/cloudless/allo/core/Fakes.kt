@@ -27,6 +27,12 @@ class MemoryStore : LocalStore {
     override fun deleteItem(localId: String) { items.remove(localId) }
     override fun items(book: String) = items.values.filter { it.book == book }
 
+    override fun markItemRejected(localId: String, at: Long, status: Int, reason: String) {
+        items[localId] = items[localId]?.copy(rejectedAt = at, rejectedStatus = status, rejectedReason = reason) ?: return
+    }
+
+    override fun rejectedItems() = items.values.filter { it.rejected }.sortedByDescending { it.rejectedAt }
+
     override fun dirEtag(book: String, path: String) = dirs[book to path]
     override fun setDirEtag(book: String, path: String, etag: String?) { dirs[book to path] = etag }
     override fun forgetDir(book: String, path: String) { dirs.remove(book to path) }

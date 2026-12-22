@@ -62,6 +62,7 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         q.upsertItem(
             item.localId, item.remoteId, item.kind.wire, item.book, item.contact,
             Json.write(item.data), item.updatedAt, item.data.long("next_at"), item.etag,
+            item.rejectedAt, item.rejectedStatus?.toLong(), item.rejectedReason,
         )
     }
 
@@ -82,8 +83,23 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
 
     private fun club.cloudless.allo.db.Item.toItem(): Item? {
         val k = Kind.fromWire(kind) ?: return null
-        return Item(local_id, remote_id, k, book, contact, Json.parseObject(data_), updated_at, etag)
+        return Item(
+            local_id, remote_id, k, book, contact, Json.parseObject(data_), updated_at, etag,
+            rejected_at, rejected_status?.toInt(), rejected_reason,
+        )
     }
+
+    override fun markItemRejected(localId: String, at: Long, status: Int, reason: String) {
+        q.markItemRejected(at, status.toLong(), reason, localId)
+    }
+
+    // Mapped back through the table's own row type rather than converted a
+    // second time: a query with an ORDER BY gets a generated type of its own,
+    // and two copies of "how a row becomes an Item" is two things that can
+    // drift.
+    override fun rejectedItems(): List<Item> = q.rejectedItems { localId, remoteId, kind, book, contact, data, updatedAt, nextAt, etag, at, status, reason ->
+        club.cloudless.allo.db.Item(localId, remoteId, kind, book, contact, data, updatedAt, nextAt, etag, at, status, reason)
+    }.executeAsList().mapNotNull { it.toItem() }
 
     // --- Outbox --------------------------------------------------------------
 

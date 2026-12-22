@@ -55,7 +55,7 @@ class FileSync(
     private val base: String,
     private val now: () -> Long,
 ) {
-    private val outbox = Outbox(store) { book ->
+    private val outbox = Outbox(store, { book ->
         // Both halves, and the second one is the one that matters. Forgetting
         // the directories only makes the next pass *look*; the rows' own etags
         // are what it compares against, and a refused edit never changed
@@ -65,7 +65,7 @@ class FileSync(
         // line of code.
         store.forgetBookDirs(book)
         for (row in store.items(book)) store.upsertItem(row.copy(etag = null))
-    }
+    }, now)
 
     suspend fun sync(book: String): PrmSync.Report {
         var report = PrmSync.Report()

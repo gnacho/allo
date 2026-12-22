@@ -78,7 +78,6 @@ data class SyncState(
      */
     val transport: Transport? = null,
     val conflicts: Int = 0,
-    val rejected: Int = 0,
     val error: String? = null,
 )
 
@@ -295,7 +294,6 @@ class Ocrm(
         val prmSync = PrmSync(prm, store, ::newId, ::now)
         var offline = false
         var conflicts = 0
-        var rejected = 0
         var transport: Transport? = null
         var error: String? = null
         for (b in c.books) {
@@ -324,7 +322,12 @@ class Ocrm(
                 }.also { transport = transport ?: Transport.of(store.transport(b)) }
                 if (pr != null) {
                     offline = offline || pr.offline
-                    rejected += pr.rejected.size
+                    // What was refused is not counted here any more. The count
+                    // was in memory and the next run started it at zero, about
+                    // rows that had been deleted - so a refusal that happened
+                    // while nobody was looking left nothing behind. The rows
+                    // stay marked instead, and the screen reads them from the
+                    // database (#138).
                     if (pr.offline) break
                 }
                 store.setLastSync(b, now())
@@ -348,7 +351,7 @@ class Ocrm(
         _sync.update {
             it.copy(
                 running = false, offline = offline, transport = transport, conflicts = conflicts,
-                rejected = rejected, error = error, pending = store.pendingCount(),
+                error = error, pending = store.pendingCount(),
                 lastSyncAt = if (!offline && error == null) now() else it.lastSyncAt,
             )
         }
@@ -922,6 +925,20 @@ class Ocrm(
         if (openTheirBook && who.book != _book.value) openAndRemember(who.book)
         return crm.create(kind, who.book, who.uid, input).also { changed() }
     }
+
+    /**
+     * The rows the server refused, newest first, from every book (#138).
+     *
+     * Read from the database rather than from the last sync's report, which
+     * was the whole bug: the report lives in memory and the next run starts it
+     * at zero, so a sync that ran in the background could refuse a row and
+     * leave nothing behind by the time anybody looked.
+     *
+     * No orphan filter here, deliberately. This list is about rows that need
+     * somebody to decide something, and a refused row whose person has since
+     * gone still needs deciding - hiding it would be deleting it slowly.
+     */
+    fun rejectedRows(): List<Item> = store.rejectedItems()
 
     fun edit(localId: String, input: JsonValue.Obj): Item = crm.update(localId, input).also { changed() }
     fun remove(localId: String) { crm.delete(localId); changed() }

@@ -130,15 +130,18 @@ class OutboxErrorsTest {
     fun aRefusalOfTheContentItselfIsStillDropped() {
         // The behaviour that must not regress while fixing the rest: a 400 is
         // the server saying this row is not acceptable, and it will say so
-        // every time. Keeping it queued would be a sync that never finishes
-        // and a row that never exists anywhere.
+        // every time. Keeping it queued would be a sync that never finishes.
+        //
+        // The op goes; the row does not, since #138. It used to go too, which
+        // meant a background sync could throw away what somebody had typed and
+        // leave a counter behind - see RejectedRowsStayTest.
         val row = note("something the server will not take")
         server.reject = { _, _ -> 400 }
 
         val report = runSync { sync.sync(BOOK) }
 
-        assertEquals(null, store.item(row.localId), "the row only existed to be created")
-        assertEquals(0, store.ops.size)
+        assertEquals(0, store.ops.size, "not queued to be refused again")
+        assertNotNull(store.item(row.localId), "but the row somebody wrote is still here")
         assertEquals(1, report.rejected.size, "and it is reported, not silent")
         assertEquals(400, report.rejected.single().status)
     }

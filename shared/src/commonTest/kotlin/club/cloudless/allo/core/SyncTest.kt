@@ -192,8 +192,10 @@ class PrmSyncTest {
         val r = runSync { sync.sync(BOOK) }
         assertEquals(1, r.rejected.size)
         assertEquals(400, r.rejected.single().status)
-        assertNull(store.item(bad.localId))
-        assertEquals(listOf("good"), store.items.values.map { it.data.string("title") })
+        // Both rows are still here: the good one on the server, the refused
+        // one marked and waiting for somebody to change it (#138).
+        assertTrue(store.item(bad.localId)!!.rejected)
+        assertEquals(listOf("bad", "good"), store.items.values.mapNotNull { it.data.string("title") }.sorted())
     }
 
     @Test

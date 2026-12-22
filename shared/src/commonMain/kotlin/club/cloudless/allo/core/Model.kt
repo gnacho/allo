@@ -77,7 +77,20 @@ data class Item(
      * it this stays null and nothing reads it.
      */
     val etag: String? = null,
+    /**
+     * When the server refused what this row carried, and what it said (#138).
+     *
+     * A refusal of the content will be refused again for ever, so the op is
+     * dropped and never retried. The row is not: it is what somebody wrote,
+     * and the phone is the only place it exists.
+     */
+    val rejectedAt: Long? = null,
+    val rejectedStatus: Int? = null,
+    val rejectedReason: String? = null,
 ) {
+    /** Whether the server has refused this row's content. */
+    val rejected: Boolean get() = rejectedAt != null
+
     /**
      * Whether this row is still waiting to reach a server.
      *
@@ -89,8 +102,13 @@ data class Item(
      *
      * `pendingCount` draws the same line in SQL, and did so first; this is
      * that rule where a row is drawn, which is what #112 was.
+     *
+     * A refused row is not waiting either, and for the same reason: nothing is
+     * going to carry it anywhere. Saying "not synced" about a row the server
+     * has already turned down reads as "give it a minute", when what it needs
+     * is somebody to look at it (#138).
      */
-    val waitingToSend: Boolean get() = remoteId == null && !LocalBook.isLocal(book)
+    val waitingToSend: Boolean get() = remoteId == null && !LocalBook.isLocal(book) && !rejected
 }
 
 /** What the phone still has to tell the server. */
