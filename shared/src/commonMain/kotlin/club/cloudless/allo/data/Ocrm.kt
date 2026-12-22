@@ -821,7 +821,7 @@ class Ocrm(
      * not yet deleted on the server is part of what this phone was, and
      * dropping it would make the restore bring the person back.
      */
-    fun backup(): Backup.Content {
+    fun backup(settings: Backup.Settings = Backup.Settings.NONE): Backup.Content {
         // Asked of the database, not of the pairing (#140). `books()` is the
         // books this pairing names, and a row can outlive that list: re-pairing
         // with a code whose books differ, an address book renamed or removed,
@@ -844,6 +844,10 @@ class Ocrm(
             contacts = every.flatMap { store.contacts(it) },
             items = every.flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } },
             pending = store.pendingOps(),
+            // Handed in rather than read here: the switches belong to the
+            // phone, not to the database, and this layer has no platform to
+            // ask (#232).
+            settings = settings,
         )
     }
 

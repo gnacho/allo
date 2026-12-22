@@ -75,9 +75,12 @@ BUILDERS = {
 
 # What each file-building call in the screens has to be fed by. A screen that
 # assembles one of these out of its own reads is the same bug one layer up.
+# The open bracket and no more: `backup()` grew an argument when the file
+# started carrying the phone's own switches (#232), and what this rule is about
+# is which call gathers the rows, not how many parameters it takes.
 FED_BY = {
     "Export.markdown(": "ocrm.everything()",
-    "Backup.write(": "ocrm.backup()",
+    "Backup.write(": "ocrm.backup(",
     "Backup.read(": "ocrm.restore(",
 }
 
