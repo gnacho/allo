@@ -1,6 +1,7 @@
 package club.cloudless.allo.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import club.cloudless.allo.core.Calls
 import club.cloudless.allo.core.Connection
 import club.cloudless.allo.core.ConnectionCode
 import club.cloudless.allo.core.Item
@@ -152,6 +153,20 @@ class ReadsSeeEveryBookTest {
         store.upsertItem(
             Item("rel-1", null, Kind.RELATIONSHIP, dropped, "uid-mary", jsonObj("type" to "colleague", "other" to "uid-mary"), 1_700_000_000),
         )
+    }
+
+    @Test
+    fun `her number is recognised when the phone rings`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        // What `CallWatch` does with it: the number, then the uid, then
+        // everything known about them. The second half has looked everywhere
+        // since #123, so a narrow answer here is the whole failure: the uid
+        // never arrives (#226).
+        val uid = Calls.match("+34600999888", o.cardsForCalls())
+
+        assertEquals("uid-mary", uid, "her name and her number are in the same file")
+        assertNotNull(o.knownAnywhere("uid-mary"), "and the rest of the call path can see her")
     }
 
     @Test

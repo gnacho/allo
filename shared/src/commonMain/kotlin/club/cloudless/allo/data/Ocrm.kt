@@ -1181,21 +1181,22 @@ class Ocrm(
     fun newContact(name: String): StoredContact = contacts.create(_book.value, name).also { changed() }
 
     /**
-     * The cards of the open book, parsed, for the importer to compare against.
-     *
-     * Read once per import rather than per person: matching is by number and
-     * address, which means every card has to be looked at anyway, and parsing
-     * the same book once per contact turned a hundred cards into ten thousand
-     * parses.
-     */
-    /**
      * Every card reduced to its phone numbers, for deciding whose call this
      * is. Read in one go for the same reason as [knownForImport]: matching is
      * by number, so every card has to be parsed anyway, and a call lasts about
      * as long as it takes to get this wrong.
+     *
+     * Every book there is anything filed under, not the ones this pairing
+     * names (#226). #123 widened the rest of this path for exactly this shape
+     * of defect - the uid is handed straight to [knownAnywhere], which does
+     * look everywhere - so a narrow answer here means the uid never arrives
+     * and the wide half is never reached. Measured before this, one card with
+     * a number under a book with rows and no pairing naming it:
+     * `cardsForCalls = []`, so the phone rang and the screen said nothing
+     * about somebody whose name and number are in the same file.
      */
     fun cardsForCalls(): List<Calls.Card> =
-        books().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
+        everyBookHere().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
             val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
             val numbers = card.all("TEL").map { it.value }.filter { it.isNotBlank() }
             if (numbers.isEmpty()) null else Calls.Card(row.uid, numbers)

@@ -88,6 +88,12 @@ ABOUT_A_PERSON = {
         "nothing, because the orphan review refuses while the open book has "
         "nobody in it (#226)."
     ),
+    "cardsForCalls": (
+        "who is ringing. #123 widened the rest of that path for this shape of "
+        "defect and `books()` was the right answer then; the uid goes straight "
+        "to `knownAnywhere`, which is wide, so a narrow answer here means the "
+        "uid never arrives and the wide half is never reached (#226)."
+    ),
     "mendRefs": (
         "the other half of that delete: a relationship whose other end has "
         "gone reads as `Unnamed` for ever, and the module counts it as state "
@@ -100,12 +106,6 @@ ABOUT_A_PERSON = {
 # lose data go first, then the ringing phone, then the two notifications, which
 # want a test for "seen today" and not only for "nothing on record".
 STILL_THE_PAIRINGS_LIST = {
-    "cardsForCalls": (
-        "who is ringing. #123 widened the call path for this shape of bug and "
-        "`books()` was the right answer then; the rest of that path is wide "
-        "already, so the uid never arrives and the wide half is never reached "
-        "(#226)."
-    ),
     "dueToday": "what is due today, for the daily notification (#226).",
     "overduePeople": (
         "who has not been heard from. Reads people wide and their activities "
