@@ -211,6 +211,15 @@ interface PlatformActions {
     val mirrorAllowed: Boolean get() = false
 
     /**
+     * Ask for the address-book permission again.
+     *
+     * Separate from switching the mirror on, which is what asks the first
+     * time: by the time this is called the mirror is already on and it is the
+     * system that is refusing, so there is nothing to switch (#176).
+     */
+    fun askMirror() {}
+
+    /**
      * Whether this platform can hand a file to somebody, which is the only
      * part of exporting that is not already written.
      */

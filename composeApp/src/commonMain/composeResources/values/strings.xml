@@ -459,6 +459,10 @@
     </plurals>
     <string name="notify_blocked">Notifications are switched off for this app in the system settings.</string>
     <string name="notify_allow">Allow notifications</string>
+    <string name="calls_blocked">This app cannot see who is ringing: the permission was switched off in the system settings.</string>
+    <string name="calls_allow">Allow call information</string>
+    <string name="mirror_blocked">Nobody is being written into the phone's contacts: the address book permission was switched off in the system settings.</string>
+    <string name="mirror_allow">Allow the address book</string>
 
     <!-- The relationship catalogue. The wording answers "what is the other
          person to this contact": a row on Ada's sheet reading Parent means
