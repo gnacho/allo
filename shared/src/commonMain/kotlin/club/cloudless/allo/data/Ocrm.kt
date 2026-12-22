@@ -274,6 +274,15 @@ class Ocrm(
         store.wipe()
         store.openBook(LocalBook.ID)
         _connection.value = null
+        // The names those rows hold, for people whose cards have just gone with
+        // the account (#154). The same decision as after a whole sync and for
+        // the same reason - the cards that are left are all of them - except
+        // that here it is also the last chance anybody will get: no card was
+        // deleted, so nothing else triggers this, and there is no account left
+        // to sync with. Left alone, the references ride into the account on the
+        // next pairing, if the phone's own book is ever moved into one, and the
+        // book is then reported as holding state for somebody who is not there.
+        mendRefs()
         openAndRemember(LocalBook.ID)
         _standalone.value = true
         _sync.value = SyncState()
