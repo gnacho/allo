@@ -16,7 +16,17 @@ CREATE TABLE contact (
     deleted INTEGER NOT NULL DEFAULT 0,
     conflict TEXT,
     favorite INTEGER NOT NULL DEFAULT 0,
-    last_viewed_at INTEGER
+    last_viewed_at INTEGER,
+    -- What somebody wrote, without the lines the format needs: the search box
+    -- used to match the whole card, so `3.0` returned everybody (VERSION:3.0)
+    -- and four characters of a generated UUID returned the person holding it
+    -- (#190). Empty on rows written before that, which is what the backfill
+    -- looks for.
+    --
+    -- Last rather than beside the other derived columns, which is where it
+    -- belongs by meaning: `ALTER TABLE ADD COLUMN` can only append, and the
+    -- migration check compares column order.
+    search_text TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX contact_book ON contact(book, sort_key);
 CREATE INDEX contact_uid ON contact(uid);
@@ -160,9 +170,13 @@ SELECT * FROM contact
         -- ASCII and nothing else. The column exists for sorting and is
         -- indexed, and the caller folds the query to match it.
         OR sort_key LIKE '%' || :folded || '%' ESCAPE '\'
-        -- Raw on purpose: this is what makes an email or an address find
-        -- somebody, and neither has accents to fold.
-        OR vcard LIKE '%' || :q || '%' ESCAPE '\'
+        -- An email or an address finding somebody, which is what the raw
+        -- card used to be read for - except that the card also holds what the
+        -- format needs, so `3.0` matched VERSION:3.0 in every card ever
+        -- written and four characters of a UUID matched whoever held it
+        -- (#190). This column is the same text with those lines left out.
+        -- Still raw: neither an email nor an address has accents to fold.
+        OR search_text LIKE '%' || :q || '%' ESCAPE '\'
         -- And the same number with the separators taken out of both sides, so
         -- that 600111222 finds "+34 600 111 222" and 600 333 444 finds
         -- "+34600333444" (#184). The caller hands over the digits typed, or ''
@@ -171,8 +185,10 @@ SELECT * FROM contact
         -- No replace() for the leading +: a country code sits in front of the
         -- digits being searched for, so `34600111222` is already inside
         -- `+34600111222`, and taking it out would be a line that does nothing.
+        -- Over the same text and not the card, or a UUID with six digits in
+        -- it answers a phone search (#190).
         OR (:digits <> '' AND replace(replace(replace(replace(replace(
-             vcard, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')
+             search_text, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')
              LIKE '%' || :digits || '%'))
  ORDER BY sort_key;
 
@@ -190,12 +206,21 @@ SELECT * FROM contact WHERE book = ? AND deleted = 0 AND favorite = 1 ORDER BY s
 -- two phone-only columns are carried over by hand so a sync never wipes them.
 upsertContact:
 INSERT OR REPLACE INTO contact(
-  href, book, etag, vcard, uid, name, sort_key, is_group, dirty, is_new, deleted, conflict,
+  href, book, etag, vcard, uid, name, sort_key, search_text, is_group, dirty, is_new, deleted, conflict,
   favorite, last_viewed_at)
 VALUES (
-  :href, :book, :etag, :vcard, :uid, :name, :sort_key, :is_group, :dirty, :is_new, :deleted, :conflict,
+  :href, :book, :etag, :vcard, :uid, :name, :sort_key, :search_text, :is_group, :dirty, :is_new, :deleted, :conflict,
   coalesce((SELECT favorite FROM contact WHERE href = :href), 0),
   (SELECT last_viewed_at FROM contact WHERE href = :href));
+
+-- The rows written before `search_text` existed, for the one-off backfill.
+-- A card is never empty - it has at least BEGIN and END - so '' means "not
+-- worked out yet" rather than "nothing to search".
+contactsWithoutSearchText:
+SELECT href, vcard FROM contact WHERE search_text = '';
+
+setSearchText:
+UPDATE contact SET search_text = :search_text WHERE href = :href;
 
 removeContact:
 DELETE FROM contact WHERE href = ?;

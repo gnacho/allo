@@ -65,10 +65,17 @@ class MigrationTest {
             JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").use { old ->
                 // The frozen file carries no stamp; a phone on that version did.
                 old.execute(null, "PRAGMA user_version = ${first.nameWithoutExtension}", 0)
-                OcrmDatabase(old).ocrmQueries.upsertContact(
-                    href = "local:default/ada.vcf", book = "local:default/", etag = null,
-                    vcard = "BEGIN:VCARD\nEND:VCARD", uid = "ada", name = "Ada", sort_key = "ada",
-                    is_group = 0, dirty = 1, is_new = 1, deleted = 0, conflict = null,
+                // Written as that version wrote it - plain SQL over the
+                // columns it had - rather than through today's generated
+                // query, which names columns added since and would fail
+                // against this file for the wrong reason.
+                old.execute(
+                    null,
+                    """
+                    INSERT INTO contact (href, book, etag, vcard, uid, name, sort_key, is_group, dirty, is_new, deleted, conflict)
+                    VALUES ('local:default/ada.vcf', 'local:default/', NULL, 'BEGIN:VCARD' || char(10) || 'END:VCARD', 'ada', 'Ada', 'ada', 0, 1, 1, 0, NULL)
+                    """.trimIndent(),
+                    0,
                 )
             }
             JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").use { reopened ->
