@@ -674,7 +674,19 @@ class Ocrm(
      * because [Export.markdown] groups by UID as well.
      */
     fun everything(): Pair<List<Export.Person>, List<Item>> {
-        val people = books().flatMap { b -> q.visibleContacts(b).executeAsList() }
+        // Asked of the database, not of the pairing, for the reason `backup`
+        // is (#140, #166): `books()` is the books this pairing names, and a row
+        // outlives that list - a share pulled, a book removed on the server, a
+        // code pasted by hand with one book fewer. Measured before the fix: a
+        // contact and a note under a dropped book stayed in SQLite, came out of
+        // a JSON backup, and were in no readable file at all. Since #164 that
+        // file is the archive, so it cannot be the one list that forgets them.
+        //
+        // The queries still filter: `visibleContacts` leaves out tombstones and
+        // groups, which a readable document should not carry even though a
+        // backup must.
+        val every = q.booksWithRows().executeAsList()
+        val people = every.flatMap { b -> q.visibleContacts(b).executeAsList() }
             .distinctBy { it.uid }
             .map { row ->
                 val card = runCatching { VCard.parse(row.vcard) }.getOrNull()
@@ -692,7 +704,7 @@ class Ocrm(
                     nickname = card?.nickname,
                 )
             }
-        val items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
+        val items = every.flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
         return people to items
     }
 
