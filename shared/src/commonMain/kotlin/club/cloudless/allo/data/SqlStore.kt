@@ -5,6 +5,8 @@ import club.cloudless.allo.core.Unknown
 import club.cloudless.allo.core.ContactStore
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.LocalBook
+import club.cloudless.allo.core.Inputs
+import club.cloudless.allo.core.without
 import club.cloudless.allo.core.Json
 import club.cloudless.allo.core.JsonValue
 import club.cloudless.allo.core.Kind
@@ -234,11 +236,40 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     fun adoptLocalInto(from: String, into: String): Adoption = db.transactionWithResult {
         val contacts = q.localContactCount(from).executeAsOne()
         val items = q.localItemCount(from).executeAsOne()
+        val moving = q.itemsOfBook(from).executeAsList().map { it.local_id }.toSet()
         q.moveLocalContacts(into, from)
         // Order matters: the rows read "whose person is still here", and the
         // people still here are the ones the UPDATE above refused to move.
         q.moveLocalItems(into, from)
         q.moveLocalOps(into, from)
+        // What makes a card new to the server is the mark `moveLocalContacts`
+        // just put on it. A row has no such mark: what makes a row new to a
+        // server is an entry in the outbox, so a row that arrives here without
+        // one would sit in the account's book for ever, with no remote id and
+        // nothing to send it (#170). Two ways to arrive like that, both real:
+        // the server refused it and the outbox dropped the op while keeping the
+        // row (#138), or it was kept when an account was disconnected and the
+        // queue went with the account it belonged to (#168).
+        //
+        // Only the rows this move brought in. A row already in the account's
+        // book whose create was refused was refused by *this* server, and
+        // sending it again unasked would be arguing with an answer.
+        for (row in q.itemsOfBook(into).executeAsList().mapNotNull { it.toItem() }) {
+            if (row.localId !in moving || row.remoteId != null) continue
+            if (pendingOps().any { it.localId == row.localId }) continue
+            // A refusal is about a row and the server that refused it. This row
+            // is now queued for a different one, which has not said anything
+            // yet, so the sheet would be quoting an answer nobody gave about
+            // where it is going. Cleared by writing the row, which is how this
+            // table asks for it to be cleared (#138).
+            if (row.rejected) upsertItem(row.copy(rejectedAt = null, rejectedStatus = null, rejectedReason = null))
+            enqueue(
+                PendingOp.Create(
+                    nextOpId(), row.localId, row.kind, row.book, row.contact,
+                    Inputs.of(row.kind, row.data.without("id")),
+                ),
+            )
+        }
         // Whatever a uid collision left behind, counted after the fact rather
         // than predicted: the UPDATE decides, not a query run before it. The
         // same for the rows, which is why they are counted and not assumed -
