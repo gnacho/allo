@@ -138,6 +138,12 @@ class CallReceiver : BroadcastReceiver() {
         // only the name is noise on top of a screen already showing the name.
         if (brief.empty) return
         val lines = listOfNotNull(
+            // The note first, which is a change of order and deliberate (#206).
+            // On a line this long most of it is cut off, and the note is the
+            // one thing here that exists nowhere else on the phone: when you
+            // last spoke and how many things are due are both summaries, and
+            // the dialer is already showing the name.
+            brief.note,
             brief.daysSinceLast?.let { days ->
                 if (days <= 0) {
                     getString(Res.string.call_brief_today)
@@ -147,7 +153,22 @@ class CallReceiver : BroadcastReceiver() {
             },
             brief.lastSummary,
             brief.due.takeIf { it > 0 }?.let { getPluralString(Res.plurals.notify_summary, it, it) },
-        )
+        ) + brief.coming.map { c ->
+            // An open task is named rather than counted: a number would say
+            // the same as the one above it and mean something else.
+            when (val days = c.days) {
+                null -> c.label
+                else -> getString(
+                    Res.string.call_brief_coming,
+                    c.label,
+                    when (days) {
+                        0L -> getString(Res.string.date_today)
+                        1L -> getString(Res.string.date_tomorrow)
+                        else -> getPluralString(Res.plurals.date_in_days, days.toInt(), days.toInt())
+                    },
+                )
+            }
+        }
         Notifications.channel(
             context,
             getString(Res.string.calls_channel_name),

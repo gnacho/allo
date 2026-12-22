@@ -91,9 +91,57 @@ object Calls {
         /** Reminders, tasks and dates due today or overdue - including, which
          *  is the point of using the same rule as the notification, a birthday. */
         val due: Int,
+        /**
+         * The most recent thing written down about them, which is what this
+         * app is for and was looked at by nobody while the phone rang (#206).
+         *
+         * Lent him the drill; owes me for June; do not mention the dog. Found
+         * later in the app is found after the call, which is the moment
+         * somebody stops bothering.
+         */
+        val note: String?,
+        /**
+         * Tasks that are open and not due yet, soonest first.
+         *
+         * Separate from [due] because they are not late and must not be
+         * counted as if they were, and bounded because a task six months out
+         * is noise on a ringing phone.
+         */
+        val coming: List<Coming>,
     ) {
         /** Whether there is anything to say at all. */
-        val empty: Boolean get() = daysSinceLast == null && due == 0
+        val empty: Boolean get() = daysSinceLast == null && due == 0 && note == null && coming.isEmpty()
+    }
+
+    /** An open task and how far off it is; `days` is null when it has no date. */
+    data class Coming(val label: String, val days: Long?)
+
+    /** How many of those fit on one line of a notification somebody glances at. */
+    const val COMING = 2
+
+    /**
+     * How much of a note fits there as well. Long enough for a sentence
+     * somebody wrote in a hurry, short enough not to push the rest off.
+     */
+    const val NOTE_CHARS = 60
+
+    /**
+     * A note in one line: its title, or its first line when somebody wrote the
+     * title into the body instead, cut to [NOTE_CHARS] on a word where it can
+     * be. The same reading `Titles` does, without reaching for a translation -
+     * nothing here needs one.
+     */
+    private fun noteOf(i: Item): String? {
+        val raw = i.data.string("title")?.ifBlank { null }
+            ?: i.data.string("body").orEmpty().lineSequence().firstOrNull { it.isNotBlank() }
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        if (text.length <= NOTE_CHARS) return text
+        val cut = text.take(NOTE_CHARS)
+        // On the last space rather than mid-word, unless the cut leaves almost
+        // nothing - one very long word is better shown broken than hidden.
+        val space = cut.lastIndexOf(' ')
+        return (if (space > NOTE_CHARS / 2) cut.take(space) else cut).trimEnd() + "…"
     }
 
     /** [person] is whose card this is, so that a birthday written on the card
@@ -104,12 +152,31 @@ object Calls {
             .filter { it.kind == Kind.ACTIVITY }
             .mapNotNull { i -> i.data.long("happened_at")?.let { it to i } }
             .maxByOrNull { it.first }
+        // The same rule the daily notification uses, so the two cannot
+        // disagree about whether something is due.
+        val dueNow = Notify.due(items, listOfNotNull(person), today)
+        val late = dueNow.map { it.localId }.toSet()
         return Brief(
             daysSinceLast = last?.let { today.toEpochDay() - CivilDate.ofEpochSecond(it.first).toEpochDay() },
             lastSummary = last?.second?.data?.string("summary")?.ifBlank { null },
-            // The same rule the daily notification uses, so the two cannot
-            // disagree about whether something is due.
-            due = Notify.due(items, listOfNotNull(person), today).size,
+            due = dueNow.size,
+            note = items
+                .filter { it.kind == Kind.NOTE }
+                .maxByOrNull { it.data.long("created_at") ?: 0L }
+                ?.let { noteOf(it) },
+            // Minus whatever is already late, which is counted above: a task
+            // due this morning would otherwise be announced twice, once as a
+            // number and once by name.
+            coming = Feed.openTasks(items)
+                .filter { it.localId !in late }
+                .take(COMING)
+                .map { t ->
+                    Coming(
+                        label = t.data.string("title").orEmpty().trim(),
+                        days = t.data.long("due_at")?.let { CivilDate.ofEpochSecond(it).toEpochDay() - today.toEpochDay() },
+                    )
+                }
+                .filter { it.label.isNotBlank() },
         )
     }
 }

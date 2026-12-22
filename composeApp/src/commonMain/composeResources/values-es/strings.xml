@@ -439,6 +439,7 @@
     <string name="calls_channel_name">Llamadas</string>
     <string name="calls_channel_desc">Quién llama, y anotar la llamada después</string>
     <string name="call_brief_today">Hablasteis hoy</string>
+    <string name="call_brief_coming">%1$s (%2$s)</string>
     <string name="call_record_title">¿Anotar esta llamada?</string>
     <string name="call_record_action">Anotar</string>
     <string name="call_summary_in">Llamada recibida</string>

@@ -120,6 +120,12 @@ jobs:
       - name: The mirror writes the whole card
         run: python3 tools/check-mirror-writes-the-whole-card.py
 
+      # Nothing was said while the phone rang unless a conversation had been
+      # recorded before or something fell due that morning - a note about
+      # somebody was read by nobody at the moment it is worth most.
+      - name: The briefing says what is known
+        run: python3 tools/check-the-briefing-says-what-is-known.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a

@@ -3,6 +3,7 @@ package club.cloudless.allo.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -123,6 +124,114 @@ class CallsTest {
         // And without her card the rows are all it can count, which is what
         // the caller gets for not passing one.
         assertEquals(2, Calls.brief(rows, null, today).due)
+    }
+
+    @Test
+    fun `the briefing says what was written down about them`() {
+        // Measured on a device: a card with a note and an open task produced
+        // no notification at all while the phone rang, because the briefing
+        // looked at neither (#206).
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(
+            listOf(
+                item(Kind.NOTE, "title" to "Le presté el taladro", "created_at" to 100L),
+                item(Kind.TASK, "title" to "Renovar el pasaporte", "due_at" to CivilDate.ofEpochDay(20_021).toEpochDay() * 86_400),
+            ),
+            null,
+            today,
+        )
+        assertEquals("Le presté el taladro", brief.note)
+        assertEquals(listOf("Renovar el pasaporte" to 21L), brief.coming.map { it.label to it.days })
+        // Not late, so not counted as if it were.
+        assertEquals(0, brief.due)
+        assertFalse(brief.empty)
+    }
+
+    @Test
+    fun `the newest note is the one worth saying`() {
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(
+            listOf(
+                item(Kind.NOTE, "title" to "Vieja", "created_at" to 100L),
+                item(Kind.NOTE, "title" to "Reciente", "created_at" to 900L),
+            ),
+            null,
+            today,
+        )
+        assertEquals("Reciente", brief.note)
+    }
+
+    @Test
+    fun `a note written into the body still reads as one`() {
+        // Somebody who typed what they meant into the box below the title.
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(listOf(item(Kind.NOTE, "title" to "", "body" to "\nSe muda a Teruel\nY algo más")), null, today)
+        assertEquals("Se muda a Teruel", brief.note)
+    }
+
+    @Test
+    fun `a long note is cut on a word`() {
+        val today = CivilDate.ofEpochDay(20_000)
+        val long = "Le presté el taladro y la escalera en junio y dijo que las devolvía en agosto"
+        val brief = Calls.brief(listOf(item(Kind.NOTE, "title" to long)), null, today)
+        val note = brief.note!!
+        assertTrue(note.length <= Calls.NOTE_CHARS + 1, note)
+        assertTrue(note.endsWith("…"), note)
+        // On a space, not mid-word.
+        assertTrue(long.startsWith(note.dropLast(1)), note)
+        assertFalse(note.dropLast(1).endsWith(" "), note)
+    }
+
+    @Test
+    fun `what is already late is not also named as coming`() {
+        // It is counted above as something due; saying it twice, once as a
+        // number and once by name, reads as two different things.
+        val today = CivilDate.ofEpochDay(20_000)
+        val rows = listOf(
+            item(Kind.TASK, "title" to "Devolver el libro", "due_at" to CivilDate.ofEpochDay(19_998).toEpochDay() * 86_400),
+            item(Kind.TASK, "title" to "Renovar el pasaporte", "due_at" to CivilDate.ofEpochDay(20_030).toEpochDay() * 86_400),
+        )
+        val brief = Calls.brief(rows, null, today)
+        assertEquals(1, brief.due)
+        assertEquals(listOf("Renovar el pasaporte"), brief.coming.map { it.label })
+    }
+
+    @Test
+    fun `a done task is not coming and a bounded number of them is`() {
+        val today = CivilDate.ofEpochDay(20_000)
+        fun task(n: Int, day: Long) =
+            item(Kind.TASK, "title" to "T$n", "due_at" to CivilDate.ofEpochDay(day).toEpochDay() * 86_400)
+        val rows = listOf(
+            item(Kind.TASK, "title" to "Hecha", "due_at" to CivilDate.ofEpochDay(20_005).toEpochDay() * 86_400, "completed_at" to 10L),
+        ) + (1..5).map { task(it, 20_000L + it) }
+        val brief = Calls.brief(rows, null, today)
+        assertEquals(Calls.COMING, brief.coming.size)
+        // Soonest first, and the finished one is nobody's business now.
+        assertEquals(listOf("T1", "T2"), brief.coming.map { it.label })
+    }
+
+    @Test
+    fun `an open task with no date is still something to mention`() {
+        val today = CivilDate.ofEpochDay(20_000)
+        val brief = Calls.brief(listOf(item(Kind.TASK, "title" to "Preguntarle por la obra")), null, today)
+        assertEquals(listOf("Preguntarle por la obra" to null), brief.coming.map { it.label to it.days })
+        assertFalse(brief.empty)
+    }
+
+    @Test
+    fun `the summary never arrives without its day`() {
+        // Why `lastSummary` is allowed to stay out of `empty`: both are read
+        // off the same recorded conversation, so a card cannot hold the words
+        // of one without holding when it happened. The gate for #206 takes
+        // that as given and this is what makes it true.
+        val today = CivilDate.ofEpochDay(20_000)
+        val briefs = listOf(
+            Calls.brief(emptyList(), null, today),
+            Calls.brief(listOf(item(Kind.ACTIVITY, "summary" to "Sin fecha")), null, today),
+            Calls.brief(listOf(item(Kind.ACTIVITY, "happened_at" to 100L)), null, today),
+            Calls.brief(listOf(item(Kind.ACTIVITY, "happened_at" to 100L, "summary" to "Comida")), null, today),
+        )
+        for (b in briefs) if (b.lastSummary != null) assertNotNull(b.daysSinceLast, b.toString())
     }
 
     @Test
