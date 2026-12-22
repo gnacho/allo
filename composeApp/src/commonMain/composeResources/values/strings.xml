@@ -599,7 +599,9 @@
     <string name="import_field_nickname">nickname</string>
     <string name="import_action">Import</string>
     <string name="import_refused">Without permission there is nothing to show</string>
-    <string name="import_refused_hint">This app can only copy people out of the phone's address book if it is allowed to read it. It never writes anything back, and the permission is used nowhere else.</string>
+    <string name="import_refused_hint">This app can only copy people out of the phone's address book if it is allowed to read it. Importing only reads: nothing written in the Contacts app is changed by it.</string>
+    <string name="import_refused_only_read">Nothing else in this app touches the address book.</string>
+    <string name="import_refused_also_writing">One thing does, and it is switched on: the setting that shows these people in the phone's contacts writes them into the address book, and needs this same permission to know what it wrote last time. What it has already written is still in there, and cannot be taken back until the address book is allowed again.</string>
     <string name="import_ask_again">Ask again</string>
     <string name="import_nobody">Nobody in the phone's address book</string>
     <string name="import_nobody_hint">There is nothing to copy from. Add people with the + button instead.</string>

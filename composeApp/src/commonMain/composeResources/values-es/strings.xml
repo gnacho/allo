@@ -600,7 +600,9 @@
     <string name="import_field_nickname">apodo</string>
     <string name="import_action">Importar</string>
     <string name="import_refused">Sin permiso no hay nada que enseñar</string>
-    <string name="import_refused_hint">Esta app solo puede copiar personas de la agenda del móvil si se le deja leerla. Nunca escribe nada en ella, y el permiso no se usa en ningún otro sitio.</string>
+    <string name="import_refused_hint">Esta app solo puede copiar personas de la agenda del móvil si se le deja leerla. Importar solo lee: no cambia nada de lo que haya escrito en la app de Contactos.</string>
+    <string name="import_refused_only_read">Nada más de esta app toca la agenda.</string>
+    <string name="import_refused_also_writing">Hay algo que sí, y está activado: el ajuste que hace que esta gente salga en los contactos del móvil las escribe en la agenda, y necesita este mismo permiso para saber qué escribió la última vez. Lo que ya escribió sigue ahí, y no se puede retirar hasta que se vuelva a permitir la agenda.</string>
     <string name="import_ask_again">Pedirlo otra vez</string>
     <string name="import_nobody">No hay nadie en la agenda del móvil</string>
     <string name="import_nobody_hint">No hay nada que copiar. Añade personas con el botón +.</string>

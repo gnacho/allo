@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.Res
@@ -46,6 +47,34 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+
+/**
+ * What a screen asking for the address book owes somebody beyond "importing
+ * reads it".
+ *
+ * The refusal screen used to say, always, that this app never writes anything
+ * back and that the permission is used nowhere else. Measured with the mirror
+ * on and the permission then revoked: eight rows written by this app were
+ * sitting in the phone's address book, unable to be taken back, while that
+ * sentence was on screen (#224). It is a reassurance offered at the moment
+ * somebody is deciding whether to grant a permission, so it has to be true on
+ * the phone it is being read on.
+ */
+enum class AddressBookUse {
+    /** Importing is the only thing here that touches it: true on a fresh
+     *  install, where the mirror is off, and anywhere there is no mirror. */
+    ONLY_READ,
+
+    /** The mirror is on, so this app writes people into the address book, and
+     *  reads it back to know what it wrote last time. */
+    ALSO_WRITING,
+}
+
+/** [AddressBookUse] for a phone that can mirror or cannot, and has it on or
+ *  off. Pure, because the sentence it chooses is the whole point of #224 and a
+ *  screen cannot be asked in a test. */
+fun addressBookUse(canMirror: Boolean, mirrorOn: Boolean): AddressBookUse =
+    if (canMirror && mirrorOn) AddressBookUse.ALSO_WRITING else AddressBookUse.ONLY_READ
 
 /**
  * Copying people out of the phone's own address book.
@@ -122,6 +151,20 @@ fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
         }
         if (refused) {
             EmptyState(stringResource(Res.string.import_refused), stringResource(Res.string.import_refused_hint))
+            // And whether anything else here is touching the address book,
+            // which on this phone, right now, it may well be (#224).
+            Text(
+                stringResource(
+                    when (addressBookUse(platform.canMirrorContacts, platform.mirrorContacts)) {
+                        AddressBookUse.ONLY_READ -> Res.string.import_refused_only_read
+                        AddressBookUse.ALSO_WRITING -> Res.string.import_refused_also_writing
+                    }
+                ),
+                Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
             Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                 Button(onClick = { attempt++ }) { Text(stringResource(Res.string.import_ask_again)) }
             }
