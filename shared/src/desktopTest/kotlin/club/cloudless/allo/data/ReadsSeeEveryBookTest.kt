@@ -142,6 +142,48 @@ class ReadsSeeEveryBookTest {
         )
     }
 
+    /** Her card, and a task, a relationship and an activity against her, all
+     *  under the book nobody is listing. */
+    private fun everythingAboutHerIsThere() {
+        sheIsInABookThePairingStoppedNaming()
+        store.upsertItem(
+            Item("task-1", null, Kind.TASK, dropped, "uid-mary", jsonObj("title" to "Call her", "due_at" to 1_000L), 1_700_000_000),
+        )
+        store.upsertItem(
+            Item("rel-1", null, Kind.RELATIONSHIP, dropped, "uid-mary", jsonObj("type" to "colleague", "other" to "uid-mary"), 1_700_000_000),
+        )
+    }
+
+    @Test
+    fun `deleting her takes the rows filed against her in that book too`() {
+        everythingAboutHerIsThere()
+
+        o.deleteContact("${dropped}mary.vcf")
+
+        // The confirmation says everything stored against her goes too, and
+        // measured before this it did not: her card went and the rows stayed,
+        // with the orphan review offering none of them (#226).
+        assertTrue(o.allItemsEverywhere().isEmpty(), "nothing of hers is left behind")
+    }
+
+    @Test
+    fun `a relationship somebody else filed about her goes with her`() {
+        sheIsInABookThePairingStoppedNaming()
+        // Filed under the dropped book, about her, by somebody else. Left
+        // behind it reads as `Unnamed` on a sheet for ever: there is no name to
+        // fall back to (#146).
+        store.upsertItem(
+            Item("rel-theirs", null, Kind.RELATIONSHIP, dropped, "uid-someone", jsonObj("type" to "colleague", "other" to "uid-mary"), 1_700_000_000),
+        )
+
+        o.deleteContact("${dropped}mary.vcf")
+
+        assertTrue(
+            o.allItemsEverywhere().none { it.localId == "rel-theirs" },
+            "a relationship pointing at somebody who has gone is not left to resolve to nobody",
+        )
+    }
+
     @Test
     fun `somebody starred in a dropped book is still a favourite`() {
         sheIsInABookThePairingStoppedNaming()

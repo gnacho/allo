@@ -76,6 +76,53 @@ DELEGATES_TO = {
     "knownAnywhere": "personAnywhere",
 }
 
+# About a person, whatever their name says. #219 widened the reads whose names
+# promise everywhere; these promise nothing in their name and do the same job,
+# so the name was never the test - what they are asked for is. Each hangs off a
+# sentence the app shows, which is written down with it.
+ABOUT_A_PERSON = {
+    "deleteOne": (
+        "what goes when somebody is deleted, under a confirmation that says "
+        "*everything stored against them goes too*. Measured before #226: her "
+        "card went and `int-1`, `task-1` and `rel-1` stayed, offered by "
+        "nothing, because the orphan review refuses while the open book has "
+        "nobody in it (#226)."
+    ),
+    "mendRefs": (
+        "the other half of that delete: a relationship whose other end has "
+        "gone reads as `Unnamed` for ever, and the module counts it as state "
+        "held for somebody who is not there (#226)."
+    ),
+}
+
+# About a person and still asking the pairing's list, each with what it costs.
+# Tracked by #226, which also says why they are not one change: the two that
+# lose data go first, then the ringing phone, then the two notifications, which
+# want a test for "seen today" and not only for "nothing on record".
+STILL_THE_PAIRINGS_LIST = {
+    "cardsForCalls": (
+        "who is ringing. #123 widened the call path for this shape of bug and "
+        "`books()` was the right answer then; the rest of that path is wide "
+        "already, so the uid never arrives and the wide half is never reached "
+        "(#226)."
+    ),
+    "dueToday": "what is due today, for the daily notification (#226).",
+    "overduePeople": (
+        "who has not been heard from. Reads people wide and their activities "
+        "narrow, so somebody is chased as never heard from on the day she was "
+        "called: `Feed.overdue` reads \"no activity on record\" as \"no "
+        "activity\" (#226)."
+    ),
+}
+
+# Asking the pairing's list is the right question here, and these are all of
+# them: both are about which books this account has, not about what is filed.
+ASKS_THE_PAIRING_ON_PURPOSE = {
+    "changed": "the last opened book is only worth reopening while the pairing still names it.",
+    "books": "the pairing's list is what this function is.",
+    "visibleBooks": "the books to offer on screen, which is the account's list plus the phone's own.",
+}
+
 # Empty, and the point of the gate is that it can only be filled on purpose:
 # every one of the twelve named in #219 has been widened, so a read that
 # promises everywhere and asks the pairing's list has to be written down here
@@ -91,6 +138,17 @@ bodies = {}
 for i, (pos, name) in enumerate(starts):
     end = starts[i + 1][0] if i + 1 < len(starts) else len(src)
     bodies.setdefault(name, src[pos:end])
+
+
+def strip_comments(body: str) -> str:
+    """Without the comments, because they talk about `books()` constantly.
+
+    Every one of these functions explains in its own comment which question it
+    asks and which one it used to ask, so a check that reads the comments would
+    read `books()` in the very sentences saying it is not asked any more.
+    """
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+    return re.sub(r"(?m)^\s*//.*$|//.*$", "", body)
 
 
 def inside(name: str, body: str) -> str:
@@ -110,6 +168,24 @@ def asks_wide(name: str, body: str) -> bool:
     return "booksWithRows" in body or "everyBookHere" in body
 
 
+def still_asks_the_pairing(name: str, body: str) -> bool:
+    """Whether a narrow question is left in a function that has a wide one.
+
+    Measured while breaking this gate: `deleteOne` asks three questions - whose
+    cards are still here, her rows, the relationships about her - and narrowing
+    only the first left the other two wide, so `asks_wide` was satisfied and
+    the gate passed on the exact defect #226 is about. One wide question does
+    not make a function wide.
+
+    The sum is not a narrow question: `restore` and `everyBookHere` write
+    `books() + booksWithRows()` out, which is the wide answer spelled rather
+    than called.
+    """
+    body = strip_comments(inside(name, body))
+    body = re.sub(r"books\(\)\s*\+\s*q\.booksWithRows\(\)[^\n]*", "", body)
+    return re.search(r"\bbooks\(\)", body) is not None
+
+
 def asks_about_books(name: str, body: str) -> bool:
     return asks_wide(name, body) or re.search(r"\bbooks\(\)", inside(name, body)) is not None
 
@@ -122,6 +198,9 @@ LISTS = {
     "ASKS_NO_BOOKS": set(ASKS_NO_BOOKS),
     "DELEGATES_TO": set(DELEGATES_TO),
     "NARROW_FOR_NOW": set(NARROW_FOR_NOW),
+    "ABOUT_A_PERSON": set(ABOUT_A_PERSON),
+    "STILL_THE_PAIRINGS_LIST": set(STILL_THE_PAIRINGS_LIST),
+    "ASKS_THE_PAIRING_ON_PURPOSE": set(ASKS_THE_PAIRING_ON_PURPOSE),
 }
 for a in LISTS:
     for b in LISTS:
@@ -146,6 +225,12 @@ for name, why in MUST_BE_WIDE.items():
             f"in and the pairing does not name would be invisible to it, which is the defect "
             f"found in #140, #166, #172 and #218 (#218)"
         )
+    elif still_asks_the_pairing(name, body):
+        problems.append(
+            f"`{name}` asks the wide question and the pairing's list as well - {why} A function that "
+            f"asks more than one question is only as wide as its narrowest, and narrowing one of "
+            f"them while another stays wide is what this gate was measured to miss (#226)"
+        )
 
 for name, to in DELEGATES_TO.items():
     body = bodies.get(name)
@@ -159,6 +244,64 @@ for name, to in DELEGATES_TO.items():
             f"`{name}` promises everywhere and no longer goes through `{to}`, which is where the "
             f"question about every book was being asked for it: ask it here instead (#219)"
         )
+
+for name, why in ABOUT_A_PERSON.items():
+    body = bodies.get(name)
+    if body is None:
+        problems.append(f"`{name}` cannot be found, and it is one of the reads that are about a person (#226)")
+        continue
+    if not why.strip():
+        problems.append(f"`{name}` is required to ask the wide question, with no reason given (#226)")
+    if not asks_wide(name, body):
+        problems.append(
+            f"`{name}` is about a person, not about a book, and no longer asks the wide question - {why} "
+            f"The pairing's list is not every book, and a row filed under a book it does not name is "
+            f"a row this cannot see (#226)"
+        )
+    elif still_asks_the_pairing(name, body):
+        problems.append(
+            f"`{name}` asks the wide question and the pairing's list as well - {why} It asks more "
+            f"than one question, and it is only as wide as its narrowest: measured, narrowing one "
+            f"of the three in `deleteOne` left the other two wide and this gate passed (#226)"
+        )
+
+for name, why in STILL_THE_PAIRINGS_LIST.items():
+    body = bodies.get(name)
+    if body is None:
+        problems.append(f"`{name}` cannot be found, and it is written down as still asking the pairing's list (#226)")
+        continue
+    if not why.strip():
+        problems.append(f"`{name}` is written down as a known hole, with nothing said about what it costs (#226)")
+    if asks_wide(name, body):
+        problems.append(
+            f"`{name}` asks the wide question now and is still listed as a known hole: take it out of "
+            f"`STILL_THE_PAIRINGS_LIST` and into `ABOUT_A_PERSON`, so that what has been widened "
+            f"cannot quietly narrow again (#226)"
+        )
+
+# The net that does not depend on any of the lists above, which is the whole
+# reason it is here: every list of names can be emptied by whoever wants to
+# empty it, and #218 and #219 were both found after a list said everything was
+# fine. So every function that asks `books()` at all has to be written down
+# somewhere, with what it is asking and why. A read added tomorrow that asks
+# the pairing's list fails until somebody says which of these it is.
+for name, body in bodies.items():
+    if re.search(r"\bbooks\(\)", strip_comments(inside(name, body))) is None:
+        continue
+    if name in ASKS_THE_PAIRING_ON_PURPOSE or name in STILL_THE_PAIRINGS_LIST:
+        continue
+    if name in MUST_BE_WIDE or name in ABOUT_A_PERSON:
+        # Allowed to hold both, because the wide answer is the two lists added
+        # together and `restore` writes that sum out rather than calling it.
+        continue
+    problems.append(
+        f"`{name}` asks `books()`, which is the books this pairing names and not every book there "
+        f"is anything filed under. Either it asks `everyBookHere()`, or it goes in "
+        f"`ASKS_THE_PAIRING_ON_PURPOSE` with why the pairing's list is the right question, or in "
+        f"`STILL_THE_PAIRINGS_LIST` with the issue that tracks it. Four defects have come out of "
+        f"this difference - #140, #166, #172, #218 - and five more out of the same difference "
+        f"asked about a person (#226)"
+    )
 
 # A read that asks nothing is only right while its query stays book-blind.
 for name, why in ASKS_NO_BOOKS.items():
@@ -218,5 +361,7 @@ print(
     f"check-the-questions-about-every-book: OK ({len(MUST_BE_WIDE)} asked of every book, "
     f"{len(ASKS_NO_BOOKS)} asking the whole table, {len(DELEGATES_TO)} handing the question on, "
     f"{len(NARROW_FOR_NOW)} still narrow and "
-    f"tracked by {TRACKED_BY})"
+    f"tracked by {TRACKED_BY}; {len(ABOUT_A_PERSON)} about a person and wide, "
+    f"{len(STILL_THE_PAIRINGS_LIST)} about a person and tracked by #226, "
+    f"{len(ASKS_THE_PAIRING_ON_PURPOSE)} asking the pairing on purpose)"
 )

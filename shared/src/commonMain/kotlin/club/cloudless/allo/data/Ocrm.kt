@@ -1319,8 +1319,17 @@ class Ocrm(
         // is still here after one of them goes, and their rows in the other one
         // still have their person: taking those would be deleting the history
         // of somebody the app would go on showing.
+        //
+        // Every book there is anything filed under, not the ones this pairing
+        // names (#226). #148 widened this from her own book to the pairing's
+        // list, which was the whole of the difference then. Measured since, one
+        // card and three rows under a book with rows and no pairing naming it:
+        // the card went and `int-1`, `task-1` and `rel-1` stayed, with the
+        // orphan review offering none of them, because it refuses while the
+        // open book has nobody in it (#222). The confirmation had already said
+        // everything stored against her goes too.
         val lastCard = row.uid !in aliveUidsEverywhere()
-        val mine = (if (lastCard) books() else listOf(row.book))
+        val mine = (if (lastCard) everyBookHere() else listOf(row.book))
             .flatMap { b -> q.itemsOfContact(b, row.uid).executeAsList() }
             .mapNotNull { it.toItem() }
         // And the relationships filed under somebody else that point at them
@@ -1331,7 +1340,7 @@ class Ocrm(
         // module refuses `other` and `other_name` together - and the orphan
         // review would not offer it, because until now a row belonged to
         // whoever it was filed under.
-        val theirs = books().flatMap { b -> q.itemsOfKind(b, Kind.RELATIONSHIP.wire).executeAsList() }
+        val theirs = everyBookHere().flatMap { b -> q.itemsOfKind(b, Kind.RELATIONSHIP.wire).executeAsList() }
             .mapNotNull { it.toItem() }
             .filter { it.data.string("other") == row.uid }
         // The two lists cannot hold the same row - a relationship filed under
@@ -1379,9 +1388,11 @@ class Ocrm(
      * version without this carries the references already, and the sync is the
      * only moment it is known that the address book has really been read.
      *
-     * Every book, because the mend is judged across books and a row in one can
-     * name somebody in another. Returns how many rows were rewritten, which is
-     * what the tests read.
+     * Every book there is anything filed under, because the mend is judged
+     * across books and a row in one can name somebody in another - and because
+     * the pairing's list is not every book, which is what it was asking until
+     * #226. Returns how many rows were rewritten, which is what the tests
+     * read.
      */
     fun mendRefs(): Int {
         val alive = aliveUidsEverywhere()
@@ -1390,7 +1401,7 @@ class Ocrm(
         // anybody.
         if (alive.isEmpty()) return 0
         var mended = 0
-        for (b in books()) {
+        for (b in everyBookHere()) {
             for (kind in listOf(Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY)) {
                 for (row in q.itemsOfKind(b, kind.wire).executeAsList().mapNotNull { it.toItem() }) {
                     val patch = Orphans.mend(row, alive) ?: continue
