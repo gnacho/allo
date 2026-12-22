@@ -1,0 +1,33 @@
+-- v6 -> v7: a change no version could read is remembered, not just skipped (#144).
+--
+-- The pull skips a change whose kind this build does not know - that part is
+-- the contract, the server declares the names as stable strings precisely so
+-- an older client can skip what it does not recognise - and moves the cursor
+-- past it, which it has to: `GET changes` answers `seq > since`, so standing
+-- still would make every sync ask for the same page for ever. The server says
+-- the same thing about its own version of the skip.
+--
+-- What was missing is the other half. Measured, with one unknown kind in a
+-- page of three: `cursor = 3`, the row absent, and the next sync asking from 3
+-- - so nothing can ever ask for that sequence number again. The row comes back
+-- only if somebody edits it on the server, and a note written once and left
+-- alone never is. The phone would be updated, know the kind, and still be
+-- missing the rows written in the window.
+--
+-- So the sequence number is kept, and the names with it, because the question
+-- asked later is "do I know this one now?" and a number cannot answer it. The
+-- oldest is the one that matters: rewinding to it reads everything after it
+-- again, which is bounded by when the skip happened rather than by the whole
+-- history of the book.
+--
+-- The file transport has the same hole by another road and is covered by the
+-- same two columns: there is no log there, a file whose name this build cannot
+-- place is read as somebody else's, and the etag of the directory it sits in
+-- is then stored - so the next sync does not even descend. It writes zero as
+-- the place to go back to, meaning the book itself.
+--
+-- Nobody's rows are touched. NULL in both is exactly what every existing book
+-- is: nothing has ever been skipped, because this build and the server
+-- declare the same eleven names.
+ALTER TABLE book_state ADD COLUMN unknown_from INTEGER;
+ALTER TABLE book_state ADD COLUMN unknown_kinds TEXT;

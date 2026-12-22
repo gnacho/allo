@@ -72,10 +72,47 @@ data class FileRef(val href: String, val etag: String?, val collection: Boolean)
  */
 data class Listing(val refs: List<FileRef>, val refused: Int = 0)
 
+/**
+ * Changes a build met and could not read, kept so a build that can read them
+ * knows where to go back to (#144).
+ *
+ * @param from the oldest sequence number skipped, which is where a rewind goes
+ *   back to - one before it, so that entry is read again - or [WHOLE_BOOK]
+ *   when the transport counts in etags rather than sequence numbers.
+ * @param kinds the wire names that were skipped, since "do I know this one
+ *   now?" is the question asked later and a sequence number cannot answer it.
+ */
+data class Unknown(val from: Long, val kinds: List<String>) {
+    companion object {
+        /**
+         * What [from] says when the transport has no log to rewind: read the
+         * book again, all of it. The file transport is kept out of reading a
+         * directory by the etag of the directory, and a file it never read
+         * does not change that etag, so there is no smaller place to go back
+         * to than the book itself.
+         */
+        const val WHOLE_BOOK = 0L
+    }
+}
+
 /** Local storage of the relationship rows and of what is still to be sent. */
 interface LocalStore {
     fun cursor(book: String): Long
     fun setCursor(book: String, seq: Long)
+
+    /**
+     * The oldest change of this book that no version so far could read, and
+     * the wire names it could not read, or null when nothing was skipped -
+     * which is every book until a server starts writing a kind this build has
+     * never heard of (#144).
+     */
+    fun unknown(book: String): Unknown?
+
+    /** Remembers one skipped change. The oldest sequence number wins. */
+    fun noteUnknown(book: String, seq: Long, kind: String)
+
+    /** Forgets them, because they have been read. */
+    fun clearUnknown(book: String)
 
     /**
      * The etag last seen for one directory of files, or null when the phone

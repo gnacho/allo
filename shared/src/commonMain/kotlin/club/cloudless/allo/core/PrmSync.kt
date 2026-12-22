@@ -154,8 +154,32 @@ class PrmSync(
         }
     }
 
+    /**
+     * Goes back to the oldest change an earlier run could not read, now that
+     * this build knows what it was (#144).
+     *
+     * One before it, because `GET changes` answers `seq > since` and the entry
+     * itself has to come back. Only ever downwards: a rewind to the start for
+     * another reason has already asked for more than this.
+     *
+     * Both are cleared even when only some of the names are known now. The
+     * re-read meets whatever is still unreadable on the way back up and writes
+     * it down again, so the record rebuilds itself and there is no second
+     * place keeping a partial list.
+     */
+    private fun rewindToUnknown(book: String) {
+        val unknown = store.unknown(book) ?: return
+        if (unknown.kinds.none { Kind.fromWire(it) != null }) return
+        store.transaction {
+            val back = maxOf(0, unknown.from - 1)
+            if (store.cursor(book) > back) store.setCursor(book, back)
+            store.clearUnknown(book)
+        }
+    }
+
     private suspend fun pull(book: String, start: Report): Report {
         var report = start
+        rewindToUnknown(book)
         while (true) {
             val since = store.cursor(book)
             val page = remote.changes(book, since)
@@ -163,7 +187,15 @@ class PrmSync(
             store.transaction {
                 val pending = store.pendingOps()
                 for (change in page.changes) {
-                    val kind = Kind.fromWire(change.kind) ?: continue // newer server: skip, keep going
+                    val kind = Kind.fromWire(change.kind) ?: run {
+                        // A newer server. Skipping is the contract - the names
+                        // are stable strings so an older client can do exactly
+                        // this - and the cursor has to move past it, or every
+                        // sync would ask for the same page for ever. So where
+                        // to come back to is written down instead (#144).
+                        store.noteUnknown(book, change.seq, change.kind)
+                        continue
+                    }
                     val existing = store.itemByRemoteId(kind, change.id)
                     when (change.op) {
                         Op.UPSERT -> {

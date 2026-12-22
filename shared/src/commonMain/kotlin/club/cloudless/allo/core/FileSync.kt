@@ -179,6 +179,7 @@ class FileSync(
     private suspend fun pull(book: String, start: PrmSync.Report): PrmSync.Report {
         var report = start
         val root = root(book)
+        rewindToUnknown(book)
 
         // Nothing has ever been written for this book: no folder, nothing to
         // read. Not an error - it is what a first sync of an empty book looks
@@ -264,6 +265,25 @@ class FileSync(
         return report
     }
 
+    /**
+     * Forgets this book's directory etags, so the next listing descends
+     * everywhere, now that this build knows a name an earlier run met and
+     * could not place (#144).
+     *
+     * There is no cursor here to rewind: what keeps a sync from reading a
+     * directory is the etag of the directory, and an unread file does not
+     * change it. So the whole book is read again, which is why the number
+     * written down is [Unknown.WHOLE_BOOK] rather than a position in a log.
+     */
+    private fun rewindToUnknown(book: String) {
+        val unknown = store.unknown(book) ?: return
+        if (unknown.kinds.none { Kind.fromWire(it) != null }) return
+        store.transaction {
+            store.forgetBookDirs(book)
+            store.clearUnknown(book)
+        }
+    }
+
     private suspend fun descend(
         book: String,
         root: String,
@@ -276,6 +296,16 @@ class FileSync(
         val listing = remote.list(root + name + "/", children = true)
         val present = listing.refs
         val plan = FileLayout.plan(present, rows)
+
+        // Written down before anything is read, because the etag of this
+        // directory is about to be stored and that is what stops the next sync
+        // from coming back in here at all (#144).
+        for (ref in present) {
+            if (ref.collection) continue
+            FileLayout.unknownKind(ref.href.substringAfterLast('/'))?.let {
+                store.noteUnknown(book, Unknown.WHOLE_BOOK, it)
+            }
+        }
 
         for (file in plan.fetch) {
             val ref = FileLayout.parse(file) ?: continue

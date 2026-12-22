@@ -116,7 +116,21 @@ CREATE TABLE book_state (
     -- NULL means never explicitly chosen, which is what every install from
     -- before this column is, and what a book brought in by a pairing code is
     -- until somebody looks at it.
-    opened_seq INTEGER
+    opened_seq INTEGER,
+    -- The oldest change this book has that no version so far could read, and
+    -- the wire names it could not read, comma separated. Written when the pull
+    -- meets a kind this build has never heard of - a newer server, an older
+    -- phone - which it has to skip and has to move the cursor past, because
+    -- `GET changes` answers `seq > since` and standing still would make every
+    -- sync ask for the same page for ever. Keeping the number here is what
+    -- lets a later build that knows the name rewind to it instead of never
+    -- reading those rows at all (#144). Zero means the same thing without a
+    -- number to go back to: the file transport is kept out of a directory by
+    -- the etag of the directory, which a file it never read does not change,
+    -- so the only way back is the whole book. NULL in both means nothing was
+    -- ever skipped, which is every book today.
+    unknown_from INTEGER,
+    unknown_kinds TEXT
 );
 
 -- Contacts ------------------------------------------------------------------
@@ -316,6 +330,9 @@ INSERT OR IGNORE INTO book_state(book) VALUES (?);
 
 setCursor:
 UPDATE book_state SET prm_cursor = ? WHERE book = ?;
+
+setUnknown:
+UPDATE book_state SET unknown_from = ?, unknown_kinds = ? WHERE book = ?;
 
 setDavToken:
 UPDATE book_state SET dav_token = ? WHERE book = ?;

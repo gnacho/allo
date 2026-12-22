@@ -17,10 +17,20 @@ class MemoryStore : LocalStore {
     val ops = mutableListOf<PendingOp>()
     val cursors = mutableMapOf<String, Long>()
     val dirs = mutableMapOf<Pair<String, String>, String?>()
+    val unknowns = mutableMapOf<String, Unknown>()
     private var opSeq = 0L
 
     override fun cursor(book: String) = cursors[book] ?: 0
     override fun setCursor(book: String, seq: Long) { cursors[book] = seq }
+
+    override fun unknown(book: String) = unknowns[book]
+
+    override fun noteUnknown(book: String, seq: Long, kind: String) {
+        val had = unknowns[book]
+        unknowns[book] = Unknown(minOf(had?.from ?: seq, seq), (had?.kinds.orEmpty() + kind).distinct())
+    }
+
+    override fun clearUnknown(book: String) { unknowns.remove(book) }
     override fun item(localId: String) = items[localId]
     override fun itemByRemoteId(kind: Kind, remoteId: String) = items.values.firstOrNull { it.kind == kind && it.remoteId == remoteId }
     override fun upsertItem(item: Item) { items[item.localId] = item }
@@ -46,11 +56,12 @@ class MemoryStore : LocalStore {
     /** Rolls back on failure, like the SQL implementation. */
     override fun <T> transaction(block: () -> T): T {
         val i = LinkedHashMap(items); val o = ops.toList(); val c = HashMap(cursors); val d = HashMap(dirs)
+        val u = HashMap(unknowns)
         try {
             return block()
         } catch (e: Throwable) {
             items.clear(); items.putAll(i); ops.clear(); ops.addAll(o); cursors.clear(); cursors.putAll(c)
-            dirs.clear(); dirs.putAll(d)
+            dirs.clear(); dirs.putAll(d); unknowns.clear(); unknowns.putAll(u)
             throw e
         }
     }
