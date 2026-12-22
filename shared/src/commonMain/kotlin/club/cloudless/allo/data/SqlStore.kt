@@ -1,6 +1,7 @@
 package club.cloudless.allo.data
 
 import club.cloudless.allo.core.Names
+import club.cloudless.allo.core.Unknown
 import club.cloudless.allo.core.ContactStore
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.Json
@@ -26,6 +27,28 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
 
     override fun cursor(book: String): Long = q.bookState(book).executeAsOneOrNull()?.prm_cursor ?: 0
     override fun setCursor(book: String, seq: Long) { ensure(book); q.setCursor(seq, book) }
+
+    override fun unknown(book: String): Unknown? {
+        val state = q.bookState(book).executeAsOneOrNull() ?: return null
+        val from = state.unknown_from ?: return null
+        // Names are not read back as a set to be intersected with anything
+        // here: the caller asks whether it knows them, and an empty string
+        // would otherwise split into one blank name.
+        val kinds = state.unknown_kinds.orEmpty().split(',').filter { it.isNotBlank() }
+        return Unknown(from, kinds)
+    }
+
+    override fun noteUnknown(book: String, seq: Long, kind: String) {
+        ensure(book)
+        val had = unknown(book)
+        q.setUnknown(
+            minOf(had?.from ?: seq, seq),
+            ((had?.kinds.orEmpty() + kind).distinct()).joinToString(","),
+            book,
+        )
+    }
+
+    override fun clearUnknown(book: String) { ensure(book); q.setUnknown(null, null, book) }
     override fun syncToken(book: String): String? = q.bookState(book).executeAsOneOrNull()?.dav_token
     override fun setSyncToken(book: String, token: String?) { ensure(book); q.setDavToken(token, book) }
     fun setLastSync(book: String, at: Long) { ensure(book); q.setLastSync(at, book) }

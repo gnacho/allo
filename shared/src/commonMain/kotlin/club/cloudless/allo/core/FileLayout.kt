@@ -115,6 +115,24 @@ object FileLayout {
     }
 
     /**
+     * The kind-looking part of a name this build cannot place, or null when
+     * the name is not shaped like one of ours at all (#144).
+     *
+     * Needed because "not one of ours" covers two different things that look
+     * the same from here: somebody else's file in the same folder, which is
+     * none of this app's business, and a row written by a newer build of this
+     * app, which is. They cannot be told apart for certain - so the shape is
+     * the test, and what it answers is only ever written down, never acted on
+     * until the name turns out to be a kind.
+     */
+    fun unknownKind(fileName: String): String? {
+        if (!fileName.endsWith(SUFFIX) || parse(fileName) != null) return null
+        val stem = fileName.removeSuffix(SUFFIX)
+        val dash = stem.indexOf('-')
+        return if (dash <= 0 || dash == stem.length - 1) null else stem.substring(0, dash)
+    }
+
+    /**
      * A UID as a directory name.
      *
      * Percent-encoding, keeping the characters that are safe everywhere and
