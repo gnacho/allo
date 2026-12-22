@@ -4,6 +4,7 @@ import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.Unknown
 import club.cloudless.allo.core.ContactStore
 import club.cloudless.allo.core.Item
+import club.cloudless.allo.core.LocalBook
 import club.cloudless.allo.core.Json
 import club.cloudless.allo.core.JsonValue
 import club.cloudless.allo.core.Kind
@@ -179,8 +180,16 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         StoredContact(href, book, etag, vcard, dirty == 1L, is_new == 1L, deleted == 1L, conflict)
 
     fun wipe() { db.transaction {
+        // Before the deletes, because what the server never had is kept rather
+        // than deleted and the deletes are written as "everything not in the
+        // phone's own book" (#168).
+        q.keepUnsentContacts(LocalBook.ID)
+        q.keepUnsentItems(LocalBook.ID)
         q.wipeContacts(); q.wipeItems(); q.wipeOps(); q.wipeBooks()
     } }
+
+    /** What disconnecting will lose even now: changes to rows the server has. */
+    fun unsentLostOnDisconnect(): Long = q.unsentLostOnDisconnect().executeAsOne()
 
     /** What moving a local book into an account's book did. */
     data class Adoption(val contacts: Long, val items: Long, val skipped: Long)

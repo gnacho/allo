@@ -365,6 +365,46 @@ SELECT book FROM book_state WHERE opened_seq IS NOT NULL ORDER BY opened_seq DES
 -- of something else. The pattern is matched here rather than in Kotlin so that
 -- no caller can forget it; `pending_op.book` is nullable, hence the IS NULL arm
 -- (an operation with no book is an account operation, which goes).
+-- What the server never had, kept rather than deleted (#168).
+--
+-- Run *before* the three statements below, and the reason they do not then
+-- delete it is that it is no longer in an account's book: a card the server
+-- never accepted and a row it never gave an id to are not "this phone's copy
+-- of the account", they are what somebody wrote while it could not be reached.
+-- Measured before this existed: a person created on the phone, a row refused
+-- with a 400 and a row still queued all went, and the dialog offered to lose
+-- one of them.
+--
+-- Cards are re-keyed the way `moveLocalContacts` re-keys them in the other
+-- direction, but cleared of `is_new`/`dirty` instead of marked with them:
+-- nothing in the phone's own book is waiting to be sent anywhere. `OR IGNORE`
+-- for the same reason as there - somebody already in the phone's book under
+-- that uid is already there - and tombstones stay out: a card created and
+-- deleted here is nothing to keep.
+keepUnsentContacts:
+UPDATE OR IGNORE contact
+SET href = :book || uid || '.vcf', book = :book, etag = NULL, is_new = 0, dirty = 0
+WHERE book NOT LIKE 'local:%' AND is_new = 1 AND deleted = 0;
+-- A row with no remote id has never been accepted: still queued, or refused
+-- and dropped by the outbox, which keeps the row precisely because the phone
+-- is then the only place it exists.
+keepUnsentItems:
+UPDATE item SET book = :book
+WHERE book NOT LIKE 'local:%' AND remote_id IS NULL;
+-- What is still lost after the two above, for the dialog that promises to say
+-- so: operations against rows the server already has. The row itself is a copy
+-- of something on the server and goes with the account, so what is lost is the
+-- change, not the row - and an operation whose row is gone altogether is a
+-- delete that will never be sent, which the next pairing undoes by bringing
+-- the row back.
+unsentLostOnDisconnect:
+SELECT count(*) FROM pending_op
+LEFT JOIN item ON item.local_id = pending_op.local_id
+WHERE
+  ((pending_op.book IS NULL AND item.book IS NOT NULL AND item.book NOT LIKE 'local:%')
+   OR (pending_op.book IS NOT NULL AND pending_op.book NOT LIKE 'local:%'))
+  AND (item.remote_id IS NOT NULL OR item.local_id IS NULL);
+
 wipeContacts:
 DELETE FROM contact WHERE book NOT LIKE 'local:%';
 wipeItems:
