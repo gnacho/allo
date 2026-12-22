@@ -551,14 +551,30 @@ class Ocrm(
 
     /** Recently viewed people from every book, for the share screen (#121) and
      *  the home screen (#127): who somebody looked at last is about the person,
-     *  not about which address book they are filed in. */
+     *  not about which address book they are filed in.
+     *
+     *  Every book there is anything filed under, which is what "every book" had
+     *  been claiming while asking the pairing's list (#219). The last two of
+     *  the twelve, and the two that needed deciding rather than fixing: the
+     *  home screen is a door into the open book, so widening these changes what
+     *  it is for. Decided to widen, because the sentence above is the argument -
+     *  looking somebody up is about the person - and because by then the sheet,
+     *  the search and the reminders could all reach a book the pairing stopped
+     *  naming, so the only thing left hiding somebody was their own front
+     *  page. */
     fun recentsEverywhere(): List<ContactRow> =
-        books().flatMap { b -> q.recentContacts(b).executeAsList() }.map { it.row() }.onePerPerson()
+        everyBookHere().flatMap { b -> q.recentContacts(b).executeAsList() }.map { it.row() }.onePerPerson()
 
     /** Starred people from every book (#127), for the same reason: starring is
-     *  something done to a person. */
+     *  something done to a person.
+     *
+     *  And the stronger half of #219's last decision: a favourite is somebody
+     *  saying "this one matters", the one piece of this that is a choice rather
+     *  than a record. Losing it because a server stopped listing the book the
+     *  person is filed in loses the choice, not the filing - which is the
+     *  argument #212 made about a favourite surviving a new phone. */
     fun favoritesEverywhere(): List<ContactRow> =
-        books().flatMap { b -> q.favoriteContacts(b).executeAsList() }.map { it.row() }.onePerPerson()
+        everyBookHere().flatMap { b -> q.favoriteContacts(b).executeAsList() }.map { it.row() }.onePerPerson()
 
     /**
      * Opens the book the person being shown is in (#127).
