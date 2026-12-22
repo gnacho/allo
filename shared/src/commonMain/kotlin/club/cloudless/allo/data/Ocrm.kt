@@ -490,6 +490,28 @@ class Ocrm(
             .sortedWith(compareBy({ it.name.lowercase() }, { it.uid }))
     }
 
+    /**
+     * Somebody matching [query] who is in one of the other books (#192).
+     *
+     * For the moment the open book has no answer and the screen is about to
+     * say "try another part of the name" about a person the phone is holding -
+     * which is the same thing #121 fixed for the screen that files shared
+     * text, in the same words.
+     *
+     * Only the other books, and only when something was typed: with an empty
+     * query this is the whole address book twice over, and the list with
+     * nothing typed in it is the open book on purpose - that is what choosing
+     * a book means.
+     *
+     * Whoever is in the open book too is already gone from this, because
+     * [contactListEverywhere] keeps the open book's copy of a person and that
+     * copy is filtered out here. Somebody in two books is found by the search
+     * that just came back empty, so they cannot reach this at all.
+     */
+    fun contactsInOtherBooks(query: String): List<ContactRow> =
+        if (query.isBlank()) emptyList()
+        else contactListEverywhere(query).filter { it.book != _book.value }
+
     fun favorites() = q.favoriteContacts(_book.value).executeAsList().map { it.row() }
     fun recents() = q.recentContacts(_book.value).executeAsList().map { it.row() }
 

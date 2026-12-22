@@ -1,6 +1,7 @@
 package club.cloudless.allo.app
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,11 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
     var query by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     val rows = load(ocrm, query, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactList(query) }
+    // Who is in the other books, for the moment this screen would otherwise
+    // say "try another part of the name" about somebody the phone is holding
+    // (#192). Asked while typing rather than after the fact, so the answer is
+    // there with the empty state instead of a beat later.
+    val elsewhere = load(ocrm, query, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactsInOtherBooks(query) }
     val book by ocrm.book.collectAsState()
     val connection by ocrm.connection.collectAsState()
     val version by ocrm.version.collectAsState()
@@ -97,9 +103,17 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
             }
             if (rows.isEmpty()) {
                 EmptyState(
-                    if (query.isBlank()) stringResource(Res.string.people_empty) else stringResource(Res.string.people_no_match, query),
+                    if (query.isBlank()) stringResource(Res.string.people_empty)
+                    // "No one matches Nina" over "she is in another book" is
+                    // the screen contradicting itself in two lines. The book
+                    // is what has nobody, and the title is where that is said.
+                    else if (elsewhere.isNotEmpty()) stringResource(Res.string.people_no_match_here, query)
+                    else stringResource(Res.string.people_no_match, query),
                     if (query.isBlank())
                         stringResource(if (connection != null) Res.string.people_empty_hint else Res.string.people_empty_hint_no_account)
+                    // Telling somebody to try another part of the name is
+                    // wrong when the name was right and the book was not.
+                    else if (elsewhere.isNotEmpty()) stringResource(Res.string.people_no_match_hint_elsewhere)
                     else stringResource(Res.string.people_no_match_hint),
                 )
                 // An empty list is when somebody needs this most: they have
@@ -158,6 +172,41 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                                 },
                             ),
                         )
+                    }
+                }
+                // Only when the open book had nothing: a merged list would
+                // make the book picker decorative, and two people called the
+                // same thing, one per book, is the normal case rather than the
+                // corner one. Not offered while selecting either - these rows
+                // are not in the book the selection is about.
+                if (rows.isEmpty() && elsewhere.isNotEmpty() && !selecting) {
+                    item(key = "elsewhere") {
+                        Text(
+                            stringResource(Res.string.people_elsewhere),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 20.dp, top = 12.dp),
+                        )
+                    }
+                    for (c in elsewhere) {
+                        item(key = "e${c.href}") {
+                            ListItem(
+                                headlineContent = { Text(c.name.ifBlank { stringResource(Res.string.contact_no_name) }) },
+                                // Which book, because that is the whole point
+                                // of this list: a name on its own would be the
+                                // merged list this is not.
+                                supportingContent = { Text(bookName(c.book)) },
+                                leadingContent = { Avatar(c.name, c.uid) },
+                                modifier = Modifier.clickable {
+                                    // Their book is opened on the way in, so
+                                    // the sheet shows their rows rather than an
+                                    // empty one, and so the list behind is the
+                                    // book they were found in when it is left.
+                                    ocrm.selectBook(c.book)
+                                    nav.go(Screen.Contact(c.href))
+                                },
+                            )
+                        }
                     }
                 }
             }
