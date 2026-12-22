@@ -841,6 +841,10 @@ class Ocrm(
         ).let { if (rehomed.people > 0) it.copy(movedHere = rehomed.people) else it }
         store.transaction {
             plan.contacts.forEach { store.upsertContact(it) }
+            // Somebody already here whom the file has marked. Their card is
+            // not rewritten - that would put an older address back - so the
+            // mark is set on its own (#212).
+            plan.markFavorite.forEach { q.setFavorite(1L, it) }
             plan.items.forEach { store.upsertItem(it) }
             var id = store.nextOpId()
             plan.pending.forEach { op ->

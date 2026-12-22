@@ -203,6 +203,14 @@ data class StoredContact(
     /** The phone's edit that lost to a newer version on the server. It is kept
      *  so the person can choose it again; [vcard] is the server's version. */
     val conflict: String? = null,
+    /**
+     * Marked by hand on this phone.
+     *
+     * Carried here because it lives nowhere else: it is not in the vCard and
+     * it is never sent, so a backup is the only way it survives moving to
+     * another phone, and it used not to (#212).
+     */
+    val favorite: Boolean = false,
 )
 
 interface ContactStore {
