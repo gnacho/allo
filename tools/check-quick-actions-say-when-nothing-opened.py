@@ -73,6 +73,34 @@ for action, key in ACTIONS.items():
                 f"`{key}`: the wrong sentence sends somebody looking for the wrong app (#196)"
             )
 
+# 4. And every number and address, not only the first of each. Measured: a
+#    card with a mobile and a work landline printed both and not one row in
+#    the tab was clickable, so the landline was legible and unringable - the
+#    one job an address book has, stopping at the first row (#198).
+#    One line each, deliberately: with `re.S` and a greedy `.*` the pattern
+#    walked past this row and matched the `platform.dial` of the button at the
+#    top of the sheet, so deleting the action here passed the check. Found by
+#    breaking it on purpose and getting a green.
+for action, label in (("dial", "phones"), ("email", "emails")):
+    if not re.search(rf"c\.card\.{label}\.forEach[^\n]*platform\.{action}\(", sheet):
+        problems.append(
+            f"the rows for {label} are not built with an action on them: the buttons at the top "
+            f"take the first of each, so the second number is printed and cannot be used (#198)"
+        )
+if not re.search(r"row\.onTap\?\.let \{ Modifier\.clickable", sheet):
+    problems.append(
+        "the detail rows are printed without wiring their action to a tap: with the action "
+        "built and never attached, the tab looks right and does nothing (#198)"
+    )
+# And the two that have nothing to open stay inert, because a row that reacts
+# by doing nothing is the thing this gate exists to stop.
+for label in ("birthdayLabel", "noteLabel"):
+    if re.search(rf"Detail\({label}, [^)]*\) " + "[{]", sheet):
+        problems.append(
+            f"the {label} row was given a tap action: there is nothing for it to open, and a "
+            f"row that answers a tap with nothing is the bug this guards against (#196, #198)"
+        )
+
 # 4. Both languages, because a missing string is a crash at the moment the app
 #    has something to explain.
 for lang, path in STRINGS.items():
@@ -89,5 +117,5 @@ if problems:
 
 print(
     "check-quick-actions-say-when-nothing-opened: OK (the platform reports it, Android does not "
-    "swallow it, and all three buttons say so)"
+    "swallow it, the three buttons say so, and every number and address can be reached)"
 )
