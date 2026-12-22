@@ -138,6 +138,11 @@ jobs:
       - name: The backup carries what only lives here
         run: python3 tools/check-the-backup-carries-what-only-lives-here.py
 
+      # Reading a field off the phone and not writing it to the new card is how
+      # somebody who was only ever in the address book loses it for good.
+      - name: The import keeps what the phone knows
+        run: python3 tools/check-the-import-keeps-what-the-phone-knows.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a

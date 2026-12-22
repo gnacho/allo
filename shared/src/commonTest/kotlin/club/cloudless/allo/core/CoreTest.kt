@@ -595,6 +595,10 @@ class ImportTest {
                 emails = listOf(Import.Entry("mary@example.org", "work")),
                 birthday = Triple(1780, 12, 26),
                 organization = "Royal Astronomical Society",
+                note = "Translated Laplace",
+                addresses = listOf(home("Burntisland 1", "Fife", "KY3", "Scotland")),
+                websites = listOf(Import.Entry("https://mary.example.org")),
+                nickname = "The Queen of Science",
             ),
         ).write()
         val back = VCard.parse(out)
@@ -603,9 +607,35 @@ class ImportTest {
         assertEquals(listOf("mary@example.org"), back.emails)
         assertEquals(Triple(1780, 12, 26), back.birthday)
         assertEquals("Royal Astronomical Society", back.organization)
+        assertEquals("Translated Laplace", back.note)
+        // The three this test was named after and did not check (#214): they
+        // took their defaults because the plan was built positionally, so
+        // somebody new arrived without them.
+        assertEquals(listOf("Burntisland 1, Fife, KY3, Scotland"), back.addresses)
+        assertEquals(listOf("https://mary.example.org"), back.websites)
+        assertEquals("The Queen of Science", back.nickname)
         // The structured name too, or the web app would show the card as half
         // named - the same defect fixed for renames.
         assertEquals("Somerville;Mary;;;", back.first("N")?.value)
+    }
+
+    @Test
+    fun importingSomebodyLeavesNothingLeftToImport() {
+        // How the hole showed itself on screen: the person was copied, and the
+        // importer put her straight back under "Already here, missing
+        // something", offering the three fields the import had just dropped.
+        // Importing twice was how you got a complete card (#214).
+        val her = person(
+            phones = listOf(Import.Entry("600111222", "cell")),
+            addresses = listOf(home("Calle Mayor 1", "Madrid")),
+            websites = listOf(Import.Entry("https://ada.example.com")),
+            nickname = "La Condesa",
+        )
+        val made = Import.card("uid-1", her)
+        val again = Import.plan(her, listOf(Import.Known("uid-1", made)))
+        assertEquals("uid-1", again.match, "she is recognised as herself")
+        assertEquals(0, again.additions, "and there is nothing left to add: ${again.addresses.map { it.readable }}")
+        assertTrue(again.isNoop)
     }
 
     @Test
