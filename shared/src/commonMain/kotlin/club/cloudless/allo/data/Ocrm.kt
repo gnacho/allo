@@ -973,11 +973,17 @@ class Ocrm(
      * Not `itemsOfKind`, which answers for the book on screen: what is due
      * does not depend on what somebody was last looking at, and a phone with
      * an account also keeps its own book, so one book is never the answer.
+     *
+     * And every book there is anything filed under, which is not the pairing's
+     * list either - it said "across every book" while asking for one of the
+     * two (#226). Measured before this, a task filed against somebody under a
+     * book with rows and no pairing naming it: `dueToday = 0`, so a task with
+     * a date on it went by without the notification it exists for.
      */
     fun dueToday(): List<Notify.Due> = Notify.due(
         aliveUidsEverywhere().let { alive ->
             Orphans.owned(
-                books().flatMap { b ->
+                everyBookHere().flatMap { b ->
                     q.itemsOfKind3(b, Kind.REMINDER.wire, Kind.TASK.wire, Kind.DATE.wire).executeAsList()
                 }.mapNotNull { it.toItem() },
                 alive,
@@ -1036,9 +1042,28 @@ class Ocrm(
      * same reason: which book happens to be open is a thing about the screen,
      * not about whether somebody has been quiet for four months.
      */
+    /**
+     * Who has not been heard from for longer than the rhythm they were given.
+     *
+     * Both halves of the same width, which they were not until #226: the
+     * people came from `peopleEverywhere` and the activities from the books
+     * the pairing names, and [Feed.overdue] reads "no activity on record" as
+     * "no activity at all" -
+     *
+     *     val at = last[p.uid] ?: return@mapNotNull Attention.Stale(p, null)
+     *
+     * so somebody was chased as never heard from **on the day she was
+     * called**. Measured: her card and an activity from today, both under a
+     * book with rows and no pairing naming it, `overduePeople = 1`.
+     *
+     * Wrong in the direction that costs something: not a row missing from a
+     * list, but the app telling somebody they have neglected a person they
+     * have just spoken to. A notification nobody can trust is worse than one
+     * that is not sent (#188).
+     */
     fun overduePeople(): List<Feed.Attention.Stale> {
         val people = peopleEverywhere()
-        val items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
+        val items = everyBookHere().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }
         return Feed.overdue(items, people, nowSeconds())
     }
 
