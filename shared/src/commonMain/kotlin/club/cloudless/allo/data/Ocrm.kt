@@ -759,7 +759,10 @@ class Ocrm(
 
     /** Removes the rows in [orphans], each the way deleting it by hand would. */
     fun removeOrphans() {
-        orphans().forEach { crm.delete(it.localId) }
+        // Everywhere, like the notice that offers this: read one book, the tap
+        // tidied part of what it had just listed and the notice came straight
+        // back about a row the person had been told was gone (#150).
+        orphansEverywhere().forEach { crm.delete(it.localId) }
         changed()
     }
 
