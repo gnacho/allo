@@ -346,7 +346,13 @@ class ImportTest {
         birthday: Triple<Int?, Int, Int>? = null,
         organization: String? = null,
         note: String? = null,
-    ) = Import.Person("1", name, phones, emails, birthday, organization, note)
+        addresses: List<Import.Address> = emptyList(),
+        websites: List<Import.Entry> = emptyList(),
+        nickname: String? = null,
+    ) = Import.Person("1", name, phones, emails, birthday, organization, note, addresses, websites, nickname)
+
+    private fun home(street: String, city: String = "", postcode: String = "", country: String = "") =
+        Import.Address(listOf("", "", street, city, "", postcode, country), "home")
 
     @Test
     fun theSameNumberWrittenTwoWaysIsOneNumber() {
@@ -408,6 +414,86 @@ class ImportTest {
         assertEquals("Analytical Engines", plan.organization)
         assertEquals(3, plan.additions)
         assertFalse(plan.isNoop)
+    }
+
+    @Test
+    fun whatThePhoneKnowsIncludesTheStreetTheWebsiteAndTheNickname() {
+        // The bug this came from: the screen said "already has everything the
+        // phone knows" under somebody whose street, site and nickname were
+        // sitting in the phone unread (#202).
+        val known = listOf(Import.Known("uid-byron", card("FN:Lord Byron", "TEL:+34600777888")))
+        val plan = Import.plan(
+            person(
+                phones = listOf(Import.Entry("600777888")),
+                addresses = listOf(home("Plaza del Torico 7", "Teruel")),
+                websites = listOf(Import.Entry("https://byron.example")),
+                nickname = "El Poeta",
+            ),
+            known,
+        )
+        assertEquals("uid-byron", plan.match)
+        assertEquals(3, plan.additions)
+        assertFalse(plan.isNoop)
+    }
+
+    @Test
+    fun anAddressIsWrittenInTheFieldsEveryOtherClientReads() {
+        val c = card("FN:Lord Byron")
+        val plan = Import.plan(person(name = "Lord Byron", addresses = listOf(home("Plaza del Torico 7", "Teruel", "44001", "Spain"))), listOf(Import.Known("uid-byron", c)))
+        // Matched on the name alone, which is allowed here: the card holds no
+        // number and no address to contradict it.
+        assertEquals("uid-byron", plan.match)
+        val out = Import.apply(c, plan).write()
+        // Not the one line the phone also offers: a street in the locality
+        // field is a card that reads right here and wrong everywhere else.
+        assertTrue(out.contains("ADR;TYPE=HOME:;;Plaza del Torico 7;Teruel;;44001;Spain"), out)
+        assertEquals(listOf("Plaza del Torico 7, Teruel, 44001, Spain"), VCard.parse(out).addresses)
+    }
+
+    @Test
+    fun theSameAddressWrittenTwoWaysIsNotOfferedAgain() {
+        // The phone has one line, the card has fields, and it is the same door.
+        val known = listOf(Import.Known("uid-byron", card("FN:Lord Byron", "TEL:600777888", "ADR;TYPE=HOME:;;Plaza del Torico 7;Teruel;;44001;Spain")))
+        val plan = Import.plan(
+            person(phones = listOf(Import.Entry("600777888")), addresses = listOf(Import.Address(listOf("", "", "Plaza del Torico, 7 - Teruel", "", "", "", "")))),
+            known,
+        )
+        assertTrue(plan.addresses.isEmpty())
+        assertTrue(plan.isNoop)
+    }
+
+    @Test
+    fun aSecondAddressDoesNotReplaceTheFirst() {
+        // `setStructured` would: somebody has a home and a work address, and an
+        // import of the second must not drop where they live.
+        val c = card("FN:Lord Byron", "TEL:600777888", "ADR;TYPE=HOME:;;Plaza del Torico 7;Teruel;;;")
+        val plan = Import.plan(
+            person(phones = listOf(Import.Entry("600777888")), addresses = listOf(Import.Address(listOf("", "", "Calle del Trabajo 1", "Madrid", "", "", ""), "work"))),
+            listOf(Import.Known("uid-byron", c)),
+        )
+        val out = Import.apply(c, plan).write()
+        assertEquals(2, VCard.parse(out).addresses.size, out)
+        assertTrue(out.contains("ADR;TYPE=HOME:;;Plaza del Torico 7;Teruel;;;"), out)
+        assertTrue(out.contains("ADR;TYPE=WORK:;;Calle del Trabajo 1;Madrid;;;"), out)
+    }
+
+    @Test
+    fun aSiteIsTheSameSiteWithoutItsSchemeOrItsTrailingSlash() {
+        assertTrue(Import.sameWebsite("https://byron.example", "byron.example/"))
+        assertTrue(Import.sameWebsite("http://Byron.Example/", "https://byron.example"))
+        assertFalse(Import.sameWebsite("https://byron.example", "https://byron.example/poems"))
+        assertFalse(Import.sameWebsite("", ""))
+    }
+
+    @Test
+    fun aNicknameTheCardAlreadyHasIsLeftAlone() {
+        // The card is the copy somebody has been looking at, and may have
+        // corrected by hand.
+        val c = card("FN:Lord Byron", "TEL:600777888", "NICKNAME:The Poet")
+        val plan = Import.plan(person(phones = listOf(Import.Entry("600777888")), nickname = "El Poeta"), listOf(Import.Known("uid-byron", c)))
+        assertNull(plan.nickname)
+        assertTrue(plan.isNoop)
+        assertEquals("The Poet", VCard.parse(Import.apply(c, plan).write()).nickname)
     }
 
     @Test

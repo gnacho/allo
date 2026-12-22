@@ -127,6 +127,20 @@ class VCard private constructor(private val props: MutableList<Property>) {
         return this
     }
 
+    /**
+     * Adds one more structured property, keeping the ones already there.
+     *
+     * [setStructured] cannot do this: it replaces every property of that name,
+     * which is right for `N` and wrong for `ADR` - somebody has a home address
+     * and a work one, and an import of the second would drop the first (#202).
+     */
+    fun addStructured(name: String, parts: List<String>, params: List<Pair<String, String>> = emptyList()): VCard {
+        val last = props.indexOfLast { it.name.equals(name, true) }
+        val at = if (last < 0) props.size else last + 1
+        props.add(at, Property(null, name.uppercase(), params, parts.joinToString(";") { escape(it) }))
+        return this
+    }
+
     fun setStructured(name: String, parts: List<String>): VCard {
         // Same as [set]: the property stays where it was, so a diff of the card
         // stays small.
