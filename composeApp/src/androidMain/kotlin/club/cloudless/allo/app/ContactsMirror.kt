@@ -75,11 +75,26 @@ object ContactsMirror {
                 .build()
             done += run(resolver, ops)
         }
-        for (chunk in (plan.add + plan.update).chunked(BATCH / ROWS_PER_CARD)) {
-            val ops = ArrayList<ContentProviderOperation>()
-            for (card in chunk) insert(ops, card)
-            done += run(resolver, ops)
+        // Counted rather than estimated. It used to divide the batch by a
+        // guess of eight rows a card, which stopped being safe the moment a
+        // card could also carry addresses, websites and a nickname (#204): a
+        // batch over the provider's five hundred operations throws, and the
+        // failure is swallowed here on purpose, so a whole batch of people
+        // would quietly never reach the phone.
+        //
+        // The flush has to happen before the card is added, not after: `insert`
+        // points its data rows at the raw contact by position in this very
+        // list, and moving them afterwards would hang somebody's phone number
+        // off whoever happened to land at that index.
+        val ops = ArrayList<ContentProviderOperation>()
+        for (card in plan.add + plan.update) {
+            if (ops.isNotEmpty() && ops.size + rows(card) > BATCH) {
+                done += run(resolver, ops)
+                ops.clear()
+            }
+            insert(ops, card)
         }
+        if (ops.isNotEmpty()) done += run(resolver, ops)
         return done
     }
 
@@ -136,6 +151,31 @@ object ContactsMirror {
             }
         }
         card.note?.let { data(CommonDataKinds.Note.CONTENT_ITEM_TYPE) { withValue(CommonDataKinds.Note.NOTE, it) } }
+        // The seven fields apart and the one line as well (#204). The provider
+        // keeps both: the Contacts app lays out the parts, and anything that
+        // just wants an address to show or to hand to a map reads
+        // FORMATTED_ADDRESS - left empty, some of them show nothing at all.
+        for (a in card.addresses) data(CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE) {
+            withValue(CommonDataKinds.StructuredPostal.FORMATTED_ADDRESS, a.readable)
+            withValue(CommonDataKinds.StructuredPostal.POBOX, a.parts.getOrNull(0).orEmpty())
+            withValue(CommonDataKinds.StructuredPostal.NEIGHBORHOOD, a.parts.getOrNull(1).orEmpty())
+            withValue(CommonDataKinds.StructuredPostal.STREET, a.parts.getOrNull(2).orEmpty())
+            withValue(CommonDataKinds.StructuredPostal.CITY, a.parts.getOrNull(3).orEmpty())
+            withValue(CommonDataKinds.StructuredPostal.REGION, a.parts.getOrNull(4).orEmpty())
+            withValue(CommonDataKinds.StructuredPostal.POSTCODE, a.parts.getOrNull(5).orEmpty())
+            withValue(CommonDataKinds.StructuredPostal.COUNTRY, a.parts.getOrNull(6).orEmpty())
+            withValue(CommonDataKinds.StructuredPostal.TYPE, postalType(a.type))
+        }
+        for (w in card.websites) data(CommonDataKinds.Website.CONTENT_ITEM_TYPE) {
+            withValue(CommonDataKinds.Website.URL, w)
+            withValue(CommonDataKinds.Website.TYPE, CommonDataKinds.Website.TYPE_OTHER)
+        }
+        card.nickname?.let {
+            data(CommonDataKinds.Nickname.CONTENT_ITEM_TYPE) {
+                withValue(CommonDataKinds.Nickname.NAME, it)
+                withValue(CommonDataKinds.Nickname.TYPE, CommonDataKinds.Nickname.TYPE_DEFAULT)
+            }
+        }
     }
 
     /**
@@ -171,6 +211,12 @@ object ContactsMirror {
         else -> CommonDataKinds.Phone.TYPE_OTHER
     }
 
+    private fun postalType(t: String?): Int = when (t) {
+        "home" -> CommonDataKinds.StructuredPostal.TYPE_HOME
+        "work" -> CommonDataKinds.StructuredPostal.TYPE_WORK
+        else -> CommonDataKinds.StructuredPostal.TYPE_OTHER
+    }
+
     private fun mailType(t: String?): Int = when (t) {
         "home" -> CommonDataKinds.Email.TYPE_HOME
         "work" -> CommonDataKinds.Email.TYPE_WORK
@@ -180,6 +226,18 @@ object ContactsMirror {
     /** The provider's batch limit is 500 operations; this leaves room. */
     private const val BATCH = 400
 
-    /** Name, a couple of numbers, an address, a birthday: eight is generous. */
-    private const val ROWS_PER_CARD = 8
+    /**
+     * How many operations one card becomes: the raw contact and one row per
+     * thing written about them. Kept in step with [insert] by the gate for
+     * #204, because the number being wrong is not visible from here - it shows
+     * up as a batch of people silently missing from the phone.
+     */
+    private fun rows(card: Mirror.Card): Int = 1 +
+        (if (card.displayName.isNotBlank() || card.given != null || card.family != null) 1 else 0) +
+        card.phones.size + card.emails.size +
+        (if (card.birthday != null) 1 else 0) +
+        (if (card.organization != null) 1 else 0) +
+        (if (card.note != null) 1 else 0) +
+        card.addresses.size + card.websites.size +
+        (if (card.nickname != null) 1 else 0)
 }
