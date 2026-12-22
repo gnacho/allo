@@ -280,10 +280,20 @@ class Contacts(private val store: ContactStore, private val newUid: () -> String
         return c
     }
 
+    /**
+     * Changes a card here.
+     *
+     * An open conflict is closed by this, because editing is already the
+     * decision it was asking for: the change is made on top of the server's
+     * version, with the notice in sight. Left open, [keepMine] would still be
+     * offering to put back a version that is now older than what is on screen,
+     * and pressing it - which reads as "put my version back" - took away the
+     * number somebody had just typed (#158).
+     */
     fun edit(href: String, change: (VCard) -> Unit): StoredContact {
         val c = store.contact(href) ?: throw NoSuchElementException(href)
         val card = VCard.parse(c.vcard).also(change)
-        return c.copy(vcard = card.write(), dirty = true).also(store::upsertContact)
+        return c.copy(vcard = card.write(), dirty = true, conflict = null).also(store::upsertContact)
     }
 
     fun delete(href: String) {
