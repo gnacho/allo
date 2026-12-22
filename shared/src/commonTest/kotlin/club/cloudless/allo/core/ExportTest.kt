@@ -1,5 +1,6 @@
 package club.cloudless.allo.core
 
+import kotlin.test.assertContains
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -29,6 +30,9 @@ class ExportTest {
         due = "Fecha",
         next = "Próximo",
         amount = "Cantidad",
+        status = "Estado",
+        settled = "Saldada",
+        done = "Hecha",
         born = "Nacimiento",
         repeats = "Repetición",
         about = "Sobre esta persona",
@@ -49,6 +53,44 @@ class ExportTest {
 
     private val ana = Export.Person("ana", "Ana Ruiz", phones = listOf("+34 600 123 456"), emails = listOf("ana@example.com"))
     private val luis = Export.Person("luis", "luis bravo", organization = "Fontanería Bravo")
+
+    @Test
+    fun `a debt that was paid back says so, above the amount`() {
+        // Measured before this: the file read the same whether the money had
+        // come back or not, and the settled one was the larger of the two, so
+        // a reader taking the archive at its word came away believing they
+        // were owed nine hundred euros (#210).
+        val md = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("d1", Kind.DEBT, "ana", "reason" to "El taladro", "amount" to 2_000L, "currency" to "EUR", "direction" to "they_owe"),
+                item("d2", Kind.DEBT, "ana", "reason" to "Ya pagada", "amount" to 90_000L, "currency" to "EUR", "direction" to "they_owe", "status" to "settled"),
+            ),
+            CivilDate.ofEpochDay(20_000),
+            words,
+        )
+        assertContains(md, "Estado: Saldada")
+        // Once: the live one is not announced as settled.
+        assertEquals(1, md.split("Estado: Saldada").size - 1, md)
+        // And before the number it changes the meaning of.
+        assertTrue(md.indexOf("Estado: Saldada") < md.indexOf("900.00 EUR"), md)
+    }
+
+    @Test
+    fun `a task that was finished says when`() {
+        val md = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("t1", Kind.TASK, "ana", "title" to "Pendiente", "due_at" to 1_700_000_000L),
+                item("t2", Kind.TASK, "ana", "title" to "Ya hecha", "due_at" to 1_700_000_000L, "completed_at" to 1_700_500_000L),
+            ),
+            CivilDate.ofEpochDay(20_000),
+            words,
+        )
+        assertContains(md, "Hecha: 2023-11-20")
+        // The open one carries no such line, which is what tells them apart.
+        assertEquals(1, md.split("Hecha: ").size - 1, md)
+    }
 
     @Test
     fun `every row held is written out`() {

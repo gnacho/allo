@@ -326,6 +326,9 @@
     <string name="export_nickname">Apodo</string>
     <string name="export_note">Nota</string>
     <string name="export_amount">Cantidad</string>
+    <string name="export_status">Estado</string>
+    <string name="export_settled">Saldada</string>
+    <string name="export_finished">Hecha</string>
     <string name="export_born">Nacimiento</string>
     <string name="export_repeats">Repetición</string>
     <string name="export_about">Sobre esta persona</string>

@@ -82,6 +82,16 @@ object Export {
         val due: String,
         val next: String,
         val amount: String,
+        /**
+         * The heading for a debt that was paid back, and the word for it.
+         *
+         * Two words rather than one line, because the file is read as a list
+         * of labelled facts and this is one of them.
+         */
+        val status: String,
+        val settled: String,
+        /** The heading for the day a task was finished. */
+        val done: String,
         val born: String,
         val repeats: String,
         val about: String,
@@ -250,11 +260,19 @@ object Export {
             // it underneath says the same thing twice and reads as if they
             // were two different dates.
             Kind.REMINDER -> d.string("frequency")?.takeIf { it.isNotBlank() }?.let { add(w.repeats to w.slug(it)) }
-            Kind.TASK -> {}
+            // A task that is done. Without this the file read the same whether
+            // it had been finished or was still waiting, and the file is the
+            // archive (#164, #210): it is kept and it is believed.
+            Kind.TASK -> d.long("completed_at")?.let { add(w.done to day(CivilDate.ofEpochSecond(it))) }
             Kind.RELATIONSHIP -> type(d.string("type"))
             Kind.GIFT -> type(d.string("status"))
             Kind.DEBT -> {
                 type(d.string("direction"))
+                // Before the amount, deliberately: somebody reading "900.00
+                // EUR" and finding out underneath that it was paid back has
+                // already read the wrong fact. Without it the file said they
+                // were owed money that had been returned (#210).
+                if (d.string("status") == "settled") add(w.status to w.settled)
                 d.long("amount")?.let { add(w.amount to money(it, d.string("currency"))) }
             }
             Kind.PET -> {

@@ -326,6 +326,9 @@
     <string name="export_nickname">Known as</string>
     <string name="export_note">Note</string>
     <string name="export_amount">Amount</string>
+    <string name="export_status">Status</string>
+    <string name="export_settled">Settled</string>
+    <string name="export_finished">Done</string>
     <string name="export_born">Born</string>
     <string name="export_repeats">Repeats</string>
     <string name="export_about">About this person</string>
