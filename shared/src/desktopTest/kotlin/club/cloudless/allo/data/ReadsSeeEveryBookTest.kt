@@ -1,0 +1,148 @@
+package club.cloudless.allo.data
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import club.cloudless.allo.core.Connection
+import club.cloudless.allo.core.ConnectionCode
+import club.cloudless.allo.core.Item
+import club.cloudless.allo.core.Kind
+import club.cloudless.allo.core.LocalBook
+import club.cloudless.allo.core.StoredContact
+import club.cloudless.allo.core.VCard
+import club.cloudless.allo.core.jsonObj
+import club.cloudless.allo.db.OcrmDatabase
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * A read that promises everywhere is asked of every book (#219).
+ *
+ * `books()` is what the database and the pairing agree on. A book this phone
+ * has rows in and the pairing no longer names - an account that was changed,
+ * unpaired, or a book the server stopped listing - is not in it. The
+ * difference has cost something four times: #140 the backup, #166 the readable
+ * file, #172 the way back in, #218 the importer, which copied somebody in a
+ * second time because it could not see the card it already had.
+ *
+ * Measured before the fix, real SQLite, one person and one note filed under
+ * such a book:
+ *
+ * ```
+ * itemsOfAnywhere        = 0
+ * knownAnywhere          = false
+ * allItemsEverywhere     = 0
+ * peopleEverywhere       = 0
+ * contactListEverywhere  = 0
+ * ```
+ *
+ * The note is in the database and nothing can see it.
+ */
+class ReadsSeeEveryBookTest {
+    private class Secret(private var value: String?) : SecretStore {
+        override fun load() = value
+        override fun save(v: String) { value = v }
+        override fun clear() { value = null }
+    }
+
+    /** A book with rows in it that the pairing does not name. */
+    private val dropped = "/carddav/u/family/"
+    private val connection = Connection("http://server.test", "ada", "token", listOf("/carddav/u/work/"), null)
+    private val db = OcrmDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { OcrmDatabase.Schema.create(it) })
+    private val store = SqlStore(db)
+    private val o = Ocrm(
+        db,
+        Secret(ConnectionCode.encode(connection)),
+        HttpClient(MockEngine { respond("", HttpStatusCode.OK) }),
+        allowHttp = true,
+    )
+
+    /** Her card and one note about her, both under the book nobody is listing. */
+    private fun sheIsInABookThePairingStoppedNaming() {
+        o.useWithoutAccount()
+        val card = VCard.create("uid-mary", "Mary Somerville")
+        card.set("TEL", "+34600999888")
+        store.upsertContact(StoredContact("${dropped}mary.vcf", dropped, "\"e1\"", card.write()))
+        store.upsertItem(
+            Item("note-1", null, Kind.NOTE, dropped, "uid-mary", jsonObj("text" to "What she wrote"), 1_700_000_000),
+        )
+        o.selectBook(LocalBook.ID)
+    }
+
+    @Test
+    fun `the list of everybody holds her`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        val everybody = o.contactListEverywhere()
+
+        assertEquals(listOf("Mary Somerville"), everybody.map { it.name })
+    }
+
+    @Test
+    fun `her card is found by uid`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        val row = o.personAnywhere("uid-mary")
+
+        assertNotNull(row, "her card is in the database, under a book nobody is listing")
+        assertEquals(dropped, row.book)
+    }
+
+    @Test
+    fun `what is filed about her is found`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        // Not only the loop over books: `aliveUidsEverywhere` decides whether a
+        // row has an owner, and with the narrow answer her note had none and
+        // was dropped as an orphan even once the loop had read it.
+        assertEquals(1, o.itemsOfAnywhere("uid-mary").size, "her note is in the database")
+        assertEquals(1, o.itemsOfKindEverywhere(Kind.NOTE).size)
+        assertEquals(1, o.allItemsEverywhere().size)
+    }
+
+    @Test
+    fun `she is somebody the screens that remind can see`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        assertEquals(listOf("uid-mary"), o.peopleEverywhere().map { it.uid })
+    }
+
+    @Test
+    fun `a call from her number is recognised`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        // The whole of what a notification needs: who, their sheet, and what is
+        // filed about them. This is the read #123 was opened about, and it went
+        // through the narrow question too.
+        val known = o.knownAnywhere("uid-mary")
+
+        assertNotNull(known, "an unknown caller is what a phone that already has her card says")
+        assertEquals("Mary Somerville", known.who.name)
+        assertEquals(1, known.items.size, "and her note comes with her")
+    }
+
+    @Test
+    fun `her note is not offered for deletion`() {
+        sheIsInABookThePairingStoppedNaming()
+        // Somebody in the open book, because `Orphans.isOrphan` refuses to call
+        // anything an orphan while the list of living contacts is empty - a read
+        // of the address book that came back with nothing can never cascade
+        // into offering to delete everything. Measured: without her, this test
+        // passes even with the question broken on purpose, because the refusal
+        // answers first.
+        o.newContact("Marta Offline")
+
+        // The dangerous half of the same question, and the reason
+        // `aliveUidsEverywhere` was widened first: a narrow answer there does
+        // not hide a row, it declares its owner missing - and a row whose owner
+        // is missing is a row somebody is invited to delete.
+        assertTrue(
+            o.orphansEverywhere().none { it.localId == "note-1" },
+            "her card is right there, in the book her note is in",
+        )
+    }
+}

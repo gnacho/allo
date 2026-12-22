@@ -198,8 +198,13 @@ class Ocrm(
     fun books(): List<String> = listOf(LocalBook.ID) + (_connection.value?.books ?: emptyList())
 
     /**
-     * The books to ask "is this person already here" of: every one the pairing
-     * names and every one there is anything filed under, the open one first.
+     * Every book this phone holds anything in: every one the pairing names and
+     * every one there is anything filed under, the open one first.
+     *
+     * This is the question a read should ask. It was written for the importer
+     * (#218) and named after it; it is asked by everything that promises to
+     * look everywhere (#219), because a book with rows in it is a book
+     * somebody's card and somebody's notes are in, whatever the pairing says.
      *
      * The open book first so that somebody who is in two books is completed
      * where the app already is, rather than in a book nobody is looking at.
@@ -209,7 +214,7 @@ class Ocrm(
      * somebody's card is in, and treating it as absent means copying them in
      * again under a second uid (#218).
      */
-    internal fun booksForMatching(): List<String> =
+    internal fun everyBookHere(): List<String> =
         (books() + q.booksWithRows().executeAsList()).distinct().sortedByDescending { it == _book.value }
 
     /**
@@ -498,7 +503,7 @@ class Ocrm(
      */
     fun contactListEverywhere(query: String = ""): List<ContactRow> {
         val open = _book.value
-        return books().flatMap { b -> inBook(b, query) }
+        return everyBookHere().flatMap { b -> inBook(b, query) }
             .map { it.row() }
             .sortedByDescending { it.book == open }
             .distinctBy { it.uid }
@@ -668,7 +673,7 @@ class Ocrm(
      */
     fun itemsOfKindEverywhere(kind: Kind): List<Item> = aliveUidsEverywhere().let { alive ->
         Orphans.owned(
-            books().flatMap { b -> q.itemsOfKind(b, kind.wire).executeAsList() }.mapNotNull { it.toItem() },
+            everyBookHere().flatMap { b -> q.itemsOfKind(b, kind.wire).executeAsList() }.mapNotNull { it.toItem() },
             alive,
             alive,
         )
@@ -687,7 +692,11 @@ class Ocrm(
      * right there in the next book along.
      */
     private fun aliveUidsEverywhere(): Set<String> =
-        books().flatMap { b -> q.contactUids(b).executeAsList() }.toSet()
+        // Asked of every book there is, not of the pairing's list, and asked
+        // that way first of the three questions widened in #219: a narrower
+        // answer here does not hide a row, it declares its owner missing, and
+        // a row whose owner is declared missing is a row offered for deletion.
+        everyBookHere().flatMap { b -> q.contactUids(b).executeAsList() }.toSet()
 
     /**
      * Rows left pointing at a contact this phone no longer has.
@@ -963,7 +972,7 @@ class Ocrm(
      * into an account, a card the phone kept a copy of - and two entries would
      * announce one birthday twice and count one person as two.
      */
-    fun peopleEverywhere(): List<Feed.Person> = books().flatMap { b ->
+    fun peopleEverywhere(): List<Feed.Person> = everyBookHere().flatMap { b ->
         store.contacts(b).filter { !it.deleted }.mapNotNull { c ->
             val card = runCatching { VCard.parse(c.vcard) }.getOrNull() ?: return@mapNotNull null
             val uid = card.uid ?: return@mapNotNull null
@@ -1039,7 +1048,7 @@ class Ocrm(
      */
     fun personAnywhere(uid: String): ContactRow? {
         val open = _book.value
-        return books().asSequence()
+        return everyBookHere().asSequence()
             .sortedByDescending { it == open }
             .mapNotNull { b -> q.visibleContacts(b).executeAsList().firstOrNull { it.uid == uid }?.row() }
             .firstOrNull()
@@ -1054,7 +1063,7 @@ class Ocrm(
      */
     fun itemsOfAnywhere(uid: String): List<Item> = aliveUidsEverywhere().let { alive ->
         Orphans.owned(
-            books().flatMap { b -> q.itemsOfContact(b, uid).executeAsList().mapNotNull { it.toItem() } },
+            everyBookHere().flatMap { b -> q.itemsOfContact(b, uid).executeAsList().mapNotNull { it.toItem() } },
             alive,
             alive,
         )
@@ -1192,7 +1201,7 @@ class Ocrm(
         // invisible to the question "is she already here", so the person came
         // in a second time with a second uid, and whatever was written against
         // one of them was not on the other (#218).
-        booksForMatching().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
+        everyBookHere().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
             val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
             Import.Known(row.uid, card)
         }
@@ -1215,7 +1224,7 @@ class Ocrm(
         //
         // The open book first, so somebody who is in two books is completed
         // where the app already is.
-        val hrefByUid = booksForMatching()
+        val hrefByUid = everyBookHere()
             .flatMap { b -> q.visibleContacts(b).executeAsList() }
             .distinctBy { it.uid }
             .associate { it.uid to it.href }

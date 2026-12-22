@@ -29,7 +29,28 @@ MUST_BE_WIDE = {
     "restore": "the way back in, where a card matched against the wrong list arrives twice (#172).",
     "knownForImport": "is this person already here (#218).",
     "importPeople": "where to write what was ticked (#218).",
-    "booksForMatching": "the shared answer the importer's two halves ask.",
+    "everyBookHere": "the shared answer every one of these asks.",
+    # Widened in #219, each with a test, after one person and one note under a
+    # book with rows and no pairing naming it were measured to be invisible to
+    # all of them.
+    "contactListEverywhere": "the list of everybody the app holds (#219).",
+    "itemsOfKindEverywhere": "everything filed of one kind, and through it `allItemsEverywhere` (#219).",
+    "peopleEverywhere": "every card, for the screens that count and remind (#219).",
+    "personAnywhere": "a card by uid, and through it `knownAnywhere` (#219).",
+    "itemsOfAnywhere": "everything filed about somebody (#219).",
+    "aliveUidsEverywhere": (
+        "whose cards are still here. Widened first of the three, because a "
+        "narrow answer here does not hide a row - it declares its owner "
+        "missing, and a row whose owner is missing is offered for deletion "
+        "(#219)."
+    ),
+}
+
+# Promise everywhere and ask about no books, because the question is in the SQL
+# and the SQL reads the whole table. Listed rather than silent: a read that asks
+# nothing is right only while its query stays book-blind.
+ASKS_NO_BOOKS = {
+    "nameAnywhere": "`contactNameByUid` selects by uid alone, with no book in the where clause.",
 }
 
 # Promise everywhere in their name and still ask `books()`. Measured: one
@@ -37,11 +58,22 @@ MUST_BE_WIDE = {
 # six of the ones checked returned nothing. Tracked by #219, which also says
 # why they are not one change: the reading ones can be widened, the home screen
 # ones need a decision, and the two that decide what gets deleted need a device.
+# Ask no books of their own because they hand the question to one that does.
+# Named with what they must call, so that a rewrite which inlines the loop has
+# to say which question it is asking.
+DELEGATES_TO = {
+    "allItemsEverywhere": "itemsOfKindEverywhere",
+    "knownAnywhere": "personAnywhere",
+}
+
 NARROW_FOR_NOW = {
-    "contactListEverywhere", "recentsEverywhere", "favoritesEverywhere",
-    "itemsOfKindEverywhere", "allItemsEverywhere", "aliveUidsEverywhere",
-    "orphansEverywhere", "peopleEverywhere", "nameAnywhere", "knownAnywhere",
-    "personAnywhere", "itemsOfAnywhere",
+    # The home screen is a door into the open book, so widening these changes
+    # what that screen is for. A decision, not a fix.
+    "recentsEverywhere", "favoritesEverywhere",
+    # Decides what is offered for deletion. Widening it turns rows that are
+    # merely invisible into rows somebody is invited to delete, so it waits for
+    # a device and a test of its own.
+    "orphansEverywhere",
 }
 TRACKED_BY = "#219"
 
@@ -55,17 +87,45 @@ for i, (pos, name) in enumerate(starts):
     bodies.setdefault(name, src[pos:end])
 
 
-def asks_wide(body: str) -> bool:
-    # Without dropping the declaration line, `booksForMatching` reads as asking
-    # itself and can never fail - measured, by breaking it and watching the gate
-    # pass.
-    inside = "\n".join(body.splitlines()[1:])
-    return "booksWithRows" in inside or "booksForMatching" in inside
+def inside(name: str, body: str) -> str:
+    """The body without the line that declares it.
+
+    `everyBookHere` would otherwise read as asking itself and could never
+    fail - measured, by breaking it and watching the gate pass. Dropping the
+    whole line is too much, and was measured too: a one-liner answers on the
+    same line it is declared on, so `peopleEverywhere` read as asking nothing.
+    Only the words `fun <name>` go.
+    """
+    return re.sub(rf"\bfun {re.escape(name)}\b", "", body)
 
 
-def asks_narrow(body: str) -> bool:
-    return re.search(r"\bbooks\(\)", body) is not None
+def asks_wide(name: str, body: str) -> bool:
+    body = inside(name, body)
+    return "booksWithRows" in body or "everyBookHere" in body
 
+
+def asks_about_books(name: str, body: str) -> bool:
+    return asks_wide(name, body) or re.search(r"\bbooks\(\)", inside(name, body)) is not None
+
+
+# A name in two lists is a decision taken twice and read once: the checks below
+# look at the lists in order, so a function required to be wide and also listed
+# as a known hole would be checked as wide and never noticed as both.
+LISTS = {
+    "MUST_BE_WIDE": set(MUST_BE_WIDE),
+    "ASKS_NO_BOOKS": set(ASKS_NO_BOOKS),
+    "DELEGATES_TO": set(DELEGATES_TO),
+    "NARROW_FOR_NOW": set(NARROW_FOR_NOW),
+}
+for a in LISTS:
+    for b in LISTS:
+        if a < b:
+            for both in sorted(LISTS[a] & LISTS[b]):
+                problems.append(
+                    f"`{both}` is in both `{a}` and `{b}`, which say opposite things about it: "
+                    f"one list each, so that widening one of these means taking it out of the "
+                    f"other ({TRACKED_BY})"
+                )
 
 for name, why in MUST_BE_WIDE.items():
     body = bodies.get(name)
@@ -74,36 +134,64 @@ for name, why in MUST_BE_WIDE.items():
         continue
     if not why.strip():
         problems.append(f"`{name}` is required to ask the wide question, with no reason given (#218)")
-    if not asks_wide(body):
+    if not asks_wide(name, body):
         problems.append(
             f"`{name}` no longer asks `booksWithRows()`, and it has to - {why} A book this phone has rows "
             f"in and the pairing does not name would be invisible to it, which is the defect "
             f"found in #140, #166, #172 and #218 (#218)"
         )
 
-# Anything else that promises everywhere has to be in one list or the other.
+for name, to in DELEGATES_TO.items():
+    body = bodies.get(name)
+    if body is None:
+        problems.append(f"`{name}` cannot be found, and it is written down as delegating to `{to}` (#219)")
+        continue
+    if to not in MUST_BE_WIDE:
+        problems.append(f"`{name}` is written down as delegating to `{to}`, which is not required to ask the wide question (#219)")
+    if to not in inside(name, body):
+        problems.append(
+            f"`{name}` promises everywhere and no longer goes through `{to}`, which is where the "
+            f"question about every book was being asked for it: ask it here instead (#219)"
+        )
+
+# A read that asks nothing is only right while its query stays book-blind.
+for name, why in ASKS_NO_BOOKS.items():
+    body = bodies.get(name)
+    if body is None:
+        problems.append(f"`{name}` cannot be found, and it is written down as asking about no books (#219)")
+    elif not why.strip():
+        problems.append(f"`{name}` is written down as asking about no books, with no reason given (#219)")
+    elif asks_about_books(name, body):
+        problems.append(
+            f"`{name}` asks about books now and is still written down as asking about none - {why} "
+            f"Say which list it belongs in (#219)"
+        )
+
+# Anything else that promises everywhere has to be in one of the three lists.
 for name, body in bodies.items():
-    if name in MUST_BE_WIDE or not re.search(r"(Everywhere|Anywhere)$", name):
+    if name in MUST_BE_WIDE or name in ASKS_NO_BOOKS or name in DELEGATES_TO or not re.search(r"(Everywhere|Anywhere)$", name):
         continue
     if name in NARROW_FOR_NOW:
         # Still narrow on purpose, and tracked. If it has been widened since,
         # the list is simply out of date and should shrink.
-        if asks_wide(body):
+        if asks_wide(name, body):
             problems.append(
                 f"`{name}` asks the wide question now and is still listed as narrow: take it out "
-                f"of `NARROW_FOR_NOW`, so the list only ever gets shorter ({TRACKED_BY})"
+                f"of `NARROW_FOR_NOW` and into `MUST_BE_WIDE`, so what has been widened cannot "
+                f"quietly narrow again ({TRACKED_BY})"
             )
         continue
-    if asks_narrow(body) and not asks_wide(body):
+    if not asks_about_books(name, body):
+        problems.append(
+            f"`{name}` promises everywhere and asks about no books at all: either that is because "
+            f"its query reads the whole table, in which case say so in `ASKS_NO_BOOKS`, or it is "
+            f"reading one book and lying about it (#218)"
+        )
+    elif not asks_wide(name, body):
         problems.append(
             f"`{name}` promises everywhere and asks `books()`, which is not everywhere: either it "
-            f"asks `booksWithRows()`, or it joins `NARROW_FOR_NOW` with the issue that tracks it "
+            f"asks `everyBookHere()`, or it joins `NARROW_FOR_NOW` with the issue that tracks it "
             f"({TRACKED_BY}) (#218)"
-        )
-    elif not asks_narrow(body) and not asks_wide(body):
-        problems.append(
-            f"`{name}` promises everywhere and asks about no books at all: say which it means "
-            f"(#218)"
         )
 
 # The list is only honest while the issue is named in it.
@@ -122,5 +210,7 @@ if problems:
 
 print(
     f"check-the-questions-about-every-book: OK ({len(MUST_BE_WIDE)} asked of every book, "
-    f"{len(NARROW_FOR_NOW)} still narrow and tracked by {TRACKED_BY})"
+    f"{len(ASKS_NO_BOOKS)} asking the whole table, {len(DELEGATES_TO)} handing the question on, "
+    f"{len(NARROW_FOR_NOW)} still narrow and "
+    f"tracked by {TRACKED_BY})"
 )
