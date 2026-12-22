@@ -459,6 +459,10 @@
     </plurals>
     <string name="notify_blocked">Las notificaciones de esta app están desactivadas en los ajustes del sistema.</string>
     <string name="notify_allow">Permitir notificaciones</string>
+    <string name="calls_blocked">Esta app no puede ver quién llama: el permiso está desactivado en los ajustes del sistema.</string>
+    <string name="calls_allow">Permitir datos de llamadas</string>
+    <string name="mirror_blocked">No se está escribiendo a nadie en los contactos del móvil: el permiso de la agenda está desactivado en los ajustes del sistema.</string>
+    <string name="mirror_allow">Permitir la agenda</string>
 
     <!-- El catálogo de relaciones. El texto responde a "qué es la otra persona
          para este contacto": una fila en la ficha de Ada que ponga Padre o

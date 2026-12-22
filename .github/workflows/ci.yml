@@ -65,6 +65,16 @@ jobs:
       - name: Every screen can scroll
         run: python3 tools/check-screens-scroll.py
 
+      # A switch bound to the preference says "on" while the system refuses,
+      # and the one place that costs the most is the mirror: its hint promises
+      # people will turn up in the dialer, and with the permission revoked the
+      # sync adapter meets a SecurityException nobody sees (#176). The answer
+      # was already written for notifications - a notice and a button to ask
+      # again - and two of the three switches did not have it. No UI tests in
+      # `composeApp`, so this is the net.
+      - name: A switch says when the system is refusing it
+        run: python3 tools/check-permission-switches.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The

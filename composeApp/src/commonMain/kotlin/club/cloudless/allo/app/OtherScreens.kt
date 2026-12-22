@@ -384,6 +384,19 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                         })
                     },
                 )
+                // The same thing said about notifications below, for the same
+                // reason: a switch that is on while the system refuses is how
+                // somebody decides the app is broken. Measured on a device -
+                // the permission revoked in the settings, the switch still
+                // reading on, and nothing anywhere saying why (#176).
+                if (calls && !platform.callsAllowed) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.calls_blocked)) },
+                        trailingContent = {
+                            TextButton(onClick = { platform.askCalls() }) { Text(stringResource(Res.string.calls_allow)) }
+                        },
+                    )
+                }
             }
             // The one setting that changes what other apps on the phone see,
             // which is why it is worded as what it does rather than as a
@@ -399,6 +412,20 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                         })
                     },
                 )
+                // Worse here than anywhere else, because the hint above
+                // promises something other apps on the phone are meant to
+                // show: measured with the permission revoked, the sync adapter
+                // met a SecurityException, somebody added after that never
+                // reached the dialer, and this screen went on saying the
+                // mirror was on (#176).
+                if (mirror && !platform.mirrorAllowed) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.mirror_blocked)) },
+                        trailingContent = {
+                            TextButton(onClick = { platform.askMirror() }) { Text(stringResource(Res.string.mirror_allow)) }
+                        },
+                    )
+                }
             }
             // Reminders are a phone setting, not an account one: they are
             // worked out from local rows and are just as useful with no server.

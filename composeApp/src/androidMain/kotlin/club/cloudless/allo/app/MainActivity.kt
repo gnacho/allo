@@ -179,6 +179,16 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+        /**
+         * Asked for again, from the notice that appears when the mirror is on
+         * and the system is refusing it (#176). The same launcher as switching
+         * it on uses, so a grant lands in the same place and creates the
+         * account.
+         */
+        override fun askMirror() {
+            if (!mirrorAllowed) mirrorPermission.launch(MIRROR_PERMISSIONS)
+        }
+
         override val canImportContacts = true
 
         override fun readSystemContacts(onResult: (List<Import.Person>?) -> Unit) {
