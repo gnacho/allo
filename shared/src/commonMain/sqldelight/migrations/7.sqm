@@ -1,0 +1,31 @@
+-- v7 -> v8: the search box stops matching the parts of a card nobody sees (#190).
+--
+-- `searchContacts` matched the raw vCard text, on purpose: that is what made
+-- an email or a street address find somebody. But the card also holds what the
+-- format needs, and that was searched too. Measured with SQL over a real
+-- database of five contacts:
+--
+--     'bcfa'     -> the one person whose generated UUID contains it
+--     '427a'     -> the same, by four characters nobody is ever shown
+--     'VERSION'  -> all five
+--     '3.0'      -> all five, because VERSION:3.0 is in every card ever written
+--
+-- It surfaced as a CI flake on an unrelated branch: a test creating one Ada
+-- and one other person failed when that person's freshly generated UUID
+-- happened to contain "ada", so searching for Ada returned two people and a
+-- `single()` threw. First failure in twenty runs, which is exactly what a
+-- one-in-a-few-hundred UUID does.
+--
+-- So the text the box reads is now its own column, derived on write like
+-- `sort_key` and `name` beside it: property values only, never property names
+-- or parameters - or EMAIL and CELL would be terms that return the whole book
+-- - with the closed set the format needs left out, and anything carrying
+-- bytes rather than words, a base64 photo being a few kilobytes that match
+-- almost any three characters somebody types.
+--
+-- Empty for every existing row, which is a state no card can reach by itself:
+-- a card always has at least BEGIN and END. The app reads that as "not worked
+-- out yet" and fills these in once, parsing each card as it goes, rather than
+-- this migration guessing - SQL cannot take a vCard apart. Until it runs, a
+-- search finds people by name, which is the column that was always right.
+ALTER TABLE contact ADD COLUMN search_text TEXT NOT NULL DEFAULT '';

@@ -11,11 +11,44 @@ class VCard private constructor(private val props: MutableList<Property>) {
         fun param(key: String): List<String> =
             params.filter { it.first.equals(key, ignoreCase = true) }.flatMap { it.second.split(',') }
 
+        /**
+         * Carrying bytes rather than words - an inline photo, a certificate -
+         * whatever the property is called. Searching these matches noise.
+         */
+        val isBytes: Boolean get() =
+            param("ENCODING").any { it.trim().equals("b", true) || it.trim().equals("base64", true) } ||
+                value.startsWith("data:", ignoreCase = true)
+
         /** TYPE values, lower case (`cell`, `work`, `pref`…). */
         val types: List<String> get() = param("TYPE").map { it.trim('"').lowercase() }
     }
 
     val properties: List<Property> get() = props.toList()
+
+    /**
+     * The text somebody wrote, for the search box to look through (#190).
+     *
+     * A card holds two kinds of text and only one of them is a person's. The
+     * search box said "Search people, phones, emails…" and matched the whole
+     * card, so the parts the format needs were searchable too. Measured over
+     * a real database:
+     *
+     *     '3.0'     -> every contact        VERSION:3.0 is in every card ever
+     *     'bcfa'    -> the one person whose generated UUID contains it
+     *
+     * Values only, never property names, or EMAIL and TEL would be search
+     * terms that return everybody. Parameter values are left out for the same
+     * reason: TYPE=CELL would make "cell" match every phone in the book.
+     *
+     * A deny list rather than an allow list, deliberately. Cards arrive from
+     * other clients holding fields this app has no screen for, and somebody
+     * searching for what they remember about a person should find it. What is
+     * excluded is the closed set the format itself needs, plus anything
+     * carrying bytes rather than words - a base64 photo is a few kilobytes
+     * that match almost any three characters typed.
+     */
+    val searchable: String get() = props.filterNot { it.name.uppercase() in PLUMBING || it.isBytes }
+        .joinToString("\n") { unescape(it.value) }
 
     fun all(name: String) = props.filter { it.name.equals(name, ignoreCase = true) }
     fun first(name: String) = all(name).firstOrNull()
@@ -252,6 +285,18 @@ class VCard private constructor(private val props: MutableList<Property>) {
             out += cur.toString()
             return out
         }
+
+        /**
+         * What the format needs rather than what somebody wrote. `MEMBER` and
+         * the ABS variant hold other cards' uuids; `X-ALLO-` is this app's own
+         * bookkeeping, and "monthly" should not return everybody whose
+         * cadence happens to be monthly.
+         */
+        private val PLUMBING = setOf(
+            "BEGIN", "END", "VERSION", "PRODID", "REV", "UID", "KIND", "CLASS", "SORT-STRING",
+            "MEMBER", "X-ADDRESSBOOKSERVER-KIND", "X-ADDRESSBOOKSERVER-MEMBER",
+            "PHOTO", "LOGO", "SOUND", "KEY", "X-ALLO-CADENCE",
+        )
 
         fun escape(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
 

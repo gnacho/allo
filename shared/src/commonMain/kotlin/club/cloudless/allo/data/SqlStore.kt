@@ -181,9 +181,30 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         val name = card.formattedName.ifBlank { card.emails.firstOrNull() ?: card.phones.firstOrNull() ?: "" }
         q.upsertContact(
             c.href, c.book, c.etag, c.vcard, card.uid ?: c.href.substringAfterLast('/').removeSuffix(".vcf"),
-            name, sortKey(name), if (card.isGroup) 1 else 0,
+            name, sortKey(name), card.searchable, if (card.isGroup) 1 else 0,
             c.dirty.toLong(), c.isNew.toLong(), c.deleted.toLong(), c.conflict,
         )
+    }
+
+    /**
+     * Work out `search_text` for the rows written before the column existed
+     * (#190), once, and say how many were done.
+     *
+     * Here rather than in the migration because SQL cannot take a vCard apart,
+     * and parsing is what deciding which lines are a person's needs. Costs one
+     * indexed-free count on a book that has already been filled in, which is
+     * every run after the first.
+     *
+     * Not in a transaction on purpose: a book of a few thousand cards is a few
+     * thousand parses, and holding a write lock for all of them would block
+     * the sync behind it. Each row is right once it is written, and a run cut
+     * short leaves the rest for the next one - the query is "what is still
+     * empty", not "have I run before".
+     */
+    fun fillSearchText(): Int {
+        val rows = q.contactsWithoutSearchText().executeAsList()
+        for (r in rows) q.setSearchText(VCard.parse(r.vcard).searchable, r.href)
+        return rows.size
     }
 
     override fun removeContact(href: String) { q.removeContact(href) }

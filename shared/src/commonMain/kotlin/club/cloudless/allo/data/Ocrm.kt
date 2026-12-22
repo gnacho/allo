@@ -160,6 +160,13 @@ class Ocrm(
     )
     val book: StateFlow<String> = _book.asStateFlow()
 
+    init {
+        // The cards written before the search box had a column of its own
+        // (#190). On the first run after the update this parses each one; on
+        // every run after it, the query comes back empty.
+        store.fillSearchText()
+    }
+
     /**
      * Opens a book and remembers that it was chosen.
      *

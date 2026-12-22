@@ -82,6 +82,13 @@ jobs:
       - name: A task can be ticked off wherever it is shown
         run: python3 tools/check-task-rows-can-be-ticked.py
 
+      # The search box matched the raw vCard, so `3.0` returned everybody
+      # (VERSION:3.0 is in every card) and four characters of a generated UUID
+      # returned the person holding it. `search_text` and `vcard` are both text
+      # columns of the same table, so the bug is one word away from coming back.
+      - name: Searching people reads what somebody wrote
+        run: python3 tools/check-search-reads-what-people-wrote.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a
