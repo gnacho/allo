@@ -101,6 +101,15 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                 val pendingCount = sync.pending.toInt()
                 val status = when {
                     sync.running -> stringResource(Res.string.sync_syncing)
+                    // Before the rest of them, because the rest are about an
+                    // app that is working. Measured with a revoked token: the
+                    // server refused every request and this line went on
+                    // saying `Synced today`, because `lastSyncAt` is left at
+                    // the last run that worked and nothing here looked at the
+                    // error (#181). Which thing is wrong is the sync screen's
+                    // job, and it says all four well; this is the line that
+                    // sends somebody there, and it is already a link.
+                    sync.error != null -> stringResource(Res.string.home_sync_problem)
                     sync.offline -> stringResource(Res.string.home_offline_changes, pluralStringResource(Res.plurals.changes_pending, pendingCount, pendingCount))
                     sync.pending > 0 -> pluralStringResource(Res.plurals.changes_pending, pendingCount, pendingCount)
                     sync.lastSyncAt != null -> stringResource(Res.string.home_synced, ago(sync.lastSyncAt!!, now))

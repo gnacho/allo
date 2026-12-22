@@ -65,6 +65,14 @@ jobs:
       - name: Every screen can scroll
         run: python3 tools/check-screens-scroll.py
 
+      # The home screen said `Synced today` while a revoked token had every
+      # request refused: `lastSyncAt` is kept at the last run that worked, so a
+      # screen reading the time without the error reads a true fact as a
+      # reassurance (#181). Two screens read the sync state and one of them
+      # did not read the error. No UI tests in `composeApp`, so this is the net.
+      - name: A screen saying how the sync is doing reads the error
+        run: python3 tools/check-sync-status-screens.py
+
       # A switch bound to the preference says "on" while the system refuses,
       # and the one place that costs the most is the mirror: its hint promises
       # people will turn up in the dialer, and with the permission revoked the
