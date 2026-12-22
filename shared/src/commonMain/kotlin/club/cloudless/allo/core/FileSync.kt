@@ -354,9 +354,11 @@ class FileSync(
     /**
      * Rows the server no longer has.
      *
-     * A delete up there wins over anything queued down here, as it does with
-     * the module: the queued ops go with the row and the report counts it, so
-     * the screen can say an edit was lost rather than losing it silently.
+     * A delete up there wins over a row with nothing queued against it. It does
+     * not win over an unsent edit: that row is offered again as a create, which
+     * is what a PUT to a missing path already did here anyway, and what the
+     * module now does too (#142). The report used to count those instead and
+     * call them lost, with no screen reading the count.
      */
     private fun drop(localIds: List<String>, start: PrmSync.Report): PrmSync.Report {
         var report = start
@@ -364,7 +366,8 @@ class FileSync(
             for (id in localIds) {
                 val queued = store.pendingOps().filter { it.localId == id }
                 if (queued.any { it !is PendingOp.Delete }) {
-                    report = report.copy(lostToServerDelete = report.lostToServerDelete + 1)
+                    store.offerAgainAfterRemoteDelete(id)
+                    continue
                 }
                 queued.forEach { store.removeOp(it.opId) }
                 store.deleteItem(id)

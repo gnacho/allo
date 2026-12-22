@@ -57,8 +57,6 @@ class PrmSync(
         val sent: Int = 0,
         val received: Int = 0,
         val rejected: List<Rejected> = emptyList(),
-        /** Rows the server deleted while the phone had unsent edits to them. */
-        val lostToServerDelete: Int = 0,
         /** The run stopped before the end because the server was unreachable. */
         val offline: Boolean = false,
     )
@@ -162,7 +160,6 @@ class PrmSync(
             val since = store.cursor(book)
             val page = remote.changes(book, since)
             var received = 0
-            var lost = 0
             store.transaction {
                 val pending = store.pendingOps()
                 for (change in page.changes) {
@@ -190,7 +187,17 @@ class PrmSync(
                         Op.DELETE -> {
                             if (existing == null) continue
                             val queued = pending.filter { it.localId == existing.localId }
-                            if (queued.any { it !is PendingOp.Delete }) lost++
+                            // An unsent edit on a row the server has deleted:
+                            // the same meeting the push has when it gets a 404,
+                            // reached from the other side when the push never
+                            // got as far as this op - it stops at the first
+                            // status that is nobody's fault, and the pull runs
+                            // anyway. The edit wins and the row goes again as a
+                            // create (#142).
+                            if (queued.any { it !is PendingOp.Delete }) {
+                                store.offerAgainAfterRemoteDelete(existing.localId)
+                                continue
+                            }
                             queued.forEach { store.removeOp(it.opId) }
                             store.deleteItem(existing.localId)
                             received++
@@ -201,7 +208,7 @@ class PrmSync(
                 // halfway re-reads the page instead of skipping it.
                 store.setCursor(book, maxOf(page.next, since))
             }
-            report = report.copy(received = report.received + received, lostToServerDelete = report.lostToServerDelete + lost)
+            report = report.copy(received = report.received + received)
             if (!page.more || page.next <= since) return report
         }
     }

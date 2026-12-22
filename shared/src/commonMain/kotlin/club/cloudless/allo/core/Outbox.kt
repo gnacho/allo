@@ -42,7 +42,7 @@ class Outbox(
 
     /**
      * Thrown by a transport that has established the row is not on the server
-     * any more, so the local row and its queued ops should go with it.
+     * any more.
      *
      * This used to be read off the status code here - a 404 meant gone. That
      * is true of the module, where every request names a row, and badly false
@@ -60,8 +60,9 @@ class Outbox(
      *
      * - A 5xx is rethrown: the run stops with everything still queued.
      * - [Gone] is the row having been deleted on the server. For a delete that
-     *   is the goal; for an edit the row is gone too, and the next pull
-     *   confirms it.
+     *   is the goal. For an edit it is not: the row stays and is offered again
+     *   as a create, because the delete up there is recoverable and an edit
+     *   thrown away down here is not. See [offerAgainAfterRemoteDelete] (#142).
      * - A 4xx that is about the *content* means the server will never accept
      *   this op however often it is sent. It is dropped and reported. A create
      *   that was refused takes its local row with it, because the row only
@@ -86,7 +87,7 @@ class Outbox(
             } catch (e: Gone) {
                 store.transaction {
                     store.removeOp(op.opId)
-                    if (op !is PendingOp.Delete) store.deleteItem(op.localId)
+                    if (op !is PendingOp.Delete) store.offerAgainAfterRemoteDelete(op.localId)
                 }
             } catch (e: ServerException) {
                 if (e.status >= 500) throw e
@@ -160,4 +161,50 @@ class Outbox(
      */
     fun isLatest(op: PendingOp): Boolean =
         store.pendingOps().none { it.localId == op.localId && it.opId != op.opId }
+}
+
+/**
+ * A row the server has deleted while this phone had an unsent edit to it.
+ *
+ * It used to be deleted here, queue and all. Measured: a note edited offline,
+ * deleted in the web app, one sync - `0 items, 0 ops`, and half an hour of
+ * writing gone with no trace to find it by. The report has a
+ * `lostToServerDelete` field written for telling somebody, which nothing read,
+ * and which in the common path was not even incremented, because the push runs
+ * before the pull that counted.
+ *
+ * So the edit wins instead, and the row is offered again as a create: the
+ * remote id goes, because the thing it named is not there any more, and a pull
+ * that reads the delete afterwards finds nothing under that id and leaves the
+ * row alone.
+ *
+ * Which side wins was already settled twice over. The file transport does
+ * exactly this and says why - a PUT to a path nobody is using writes the file,
+ * so "a row that came back can be deleted again, and an edit that was thrown
+ * away is gone" - and the two transports disagreeing meant the same person
+ * doing the same thing kept their notes on one server and lost them on the
+ * other. #138 settled the shape: a row whose write did not land stays, and
+ * goes again as a create. The reason being a 404 rather than a 400 changes
+ * nothing about that (#142).
+ *
+ * In one place because both halves of a sync can meet this row: the push, when
+ * the server answers 404 to the edit, and the pull, when the delete is read
+ * before the edit was ever sent.
+ */
+internal fun LocalStore.offerAgainAfterRemoteDelete(localId: String) {
+    val row = item(localId) ?: return
+    // Whatever was queued for it named a row the server does not have. The
+    // create below carries the same fields, so nothing queued is lost by
+    // dropping them.
+    pendingOps().filter { it.localId == localId }.forEach { removeOp(it.opId) }
+    // The id named a row that no longer exists. Keeping it would send the
+    // server a create carrying somebody else's future id, and would leave a
+    // pull able to match this row to the delete that started all of it.
+    upsertItem(row.copy(remoteId = null, etag = null))
+    enqueue(
+        PendingOp.Create(
+            nextOpId(), row.localId, row.kind, row.book, row.contact,
+            Inputs.of(row.kind, row.data.without("id")),
+        ),
+    )
 }

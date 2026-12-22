@@ -171,17 +171,41 @@ class PrmSyncTest {
     }
 
     @Test
-    fun serverDeleteWinsAndIsReported() {
+    fun anUnsentEditSurvivesADeleteMadeElsewhere() {
         val id = server.serverWrite(Kind.TASK, BOOK, "u", jsonObj("title" to "t"))
         runSync { sync.sync(BOOK) }
         val local = store.itemByRemoteId(Kind.TASK, "$id")!!
         crm.update(local.localId, jsonObj("title" to "edited"))
         server.serverDelete(id)
         val r = runSync { sync.sync(BOOK) }
-        // The update hit a 404 and the row is gone on both sides.
-        assertNull(store.item(local.localId))
-        assertTrue(store.ops.isEmpty())
+        // The update hit a 404. The row used to go with it, which threw away
+        // an edit nobody had seen yet; now it is offered again as a create,
+        // the way the file transport has always done it (#142).
+        val row = store.item(local.localId)
+        assertNotNull(row)
+        assertEquals("edited", row.data.string("title"))
+        assertEquals(null, row.remoteId)
+        assertEquals(listOf<String>("Create"), store.ops.map { it::class.simpleName })
+        // Not a refusal: the server never said no to anything it was sent.
         assertEquals(0, r.rejected.size)
+        assertEquals(false, row.rejected)
+    }
+
+    @Test
+    fun aDeleteOfARowTheServerHasAlreadyDeletedIsJustDone() {
+        // The other side of the same 404, which must not start reviving rows:
+        // a delete queued here against a row the server has already deleted
+        // has got what it wanted.
+        val id = server.serverWrite(Kind.TASK, BOOK, "u", jsonObj("title" to "t"))
+        runSync { sync.sync(BOOK) }
+        val local = store.itemByRemoteId(Kind.TASK, "$id")!!
+        crm.delete(local.localId)
+        server.serverDelete(id)
+
+        runSync { sync.sync(BOOK) }
+
+        assertNull(store.item(local.localId), "still deleted")
+        assertTrue(store.ops.isEmpty())
     }
 
     @Test

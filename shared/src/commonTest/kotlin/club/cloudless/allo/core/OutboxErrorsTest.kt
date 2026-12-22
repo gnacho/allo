@@ -70,10 +70,12 @@ class OutboxErrorsTest {
     }
 
     @Test
-    fun anEditRefusedWith404IsStillTheRowBeingGone() {
+    fun anEditRefusedWith404OffersTheRowAgain() {
         // The other half of #91, which must keep working: an update *does* put
         // the row's id in the path, so a 404 there is the row having been
-        // deleted on the server, and the local row goes with it.
+        // deleted on the server. What used to happen then was that the local
+        // row went with it, edit and all - measured as `0 items, 0 ops` with
+        // half an hour of writing in them (#142).
         val id = server.serverWrite(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "written in the web app"))
         runSync { sync.sync(BOOK) }
         val mine = store.items(BOOK).single { it.remoteId == "$id" }
@@ -83,8 +85,40 @@ class OutboxErrorsTest {
         store.setCursor(BOOK, 0)   // as if the delete had not been read yet
         runSync { sync.sync(BOOK) }
 
-        assertEquals(null, store.item(mine.localId), "the server has no such row")
-        assertEquals(0, store.ops.size)
+        // The edit is still here, under no remote id, queued as a create - and
+        // the pull that read the delete in the same run did not take it back,
+        // because there is nothing left matching the id it named.
+        val row = store.item(mine.localId)
+        assertNotNull(row, "the edit is not thrown away")
+        assertEquals("edited on the phone", row.data.string("body"))
+        assertEquals(null, row.remoteId)
+        assertEquals(listOf<String>("Create"), store.ops.map { it::class.simpleName })
+    }
+
+    @Test
+    fun theRowItOffersAgainIsTheOneTheServerTakes() {
+        // And the create that follows lands, so somebody who looks a minute
+        // later sees a row that is on the server again rather than one stuck
+        // saying it is waiting.
+        val id = server.serverWrite(Kind.NOTE, BOOK, "uid-1", jsonObj("body" to "written in the web app"))
+        runSync { sync.sync(BOOK) }
+        val mine = store.items(BOOK).single { it.remoteId == "$id" }
+
+        server.serverDelete(id)
+        crm.update(mine.localId, jsonObj("body" to "edited on the phone"))
+        runSync { sync.sync(BOOK) }
+        runSync { sync.sync(BOOK) }
+
+        val row = store.item(mine.localId)
+        assertNotNull(row)
+        assertNotNull(row.remoteId, "on the server again")
+        assertEquals("edited on the phone", row.data.string("body"))
+        assertTrue(store.ops.isEmpty(), "nothing left queued")
+        assertEquals(
+            listOf("edited on the phone"),
+            server.rows.values.map { it.data.string("body") },
+            "and it is the edit that is up there, once",
+        )
     }
 
     // --- #92: a 4xx that is not about the content ---------------------------
