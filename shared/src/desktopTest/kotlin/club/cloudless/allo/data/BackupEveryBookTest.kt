@@ -83,7 +83,16 @@ class BackupEveryBookTest {
         // The next launch after re-pairing with a code that names another book.
         val after = ocrm(elsewhere)
 
-        assertEquals(emptyList(), after.itemsOfKindEverywhere(Kind.NOTE), "not on screen, which is the old behaviour")
+        // This read used to answer nothing here, and the test said so - "not on
+        // screen, which is the old behaviour" - because #140 was only arguing
+        // that the backup must carry what the screen cannot see. #219 took the
+        // other half: a book with rows in it is a book somebody's notes are in,
+        // so the screen sees them too now, and the backup still carries them.
+        assertEquals(
+            listOf("lo que escribi en esa libreta"),
+            after.itemsOfKindEverywhere(Kind.NOTE).map { it.data.string("title") },
+            "on screen now, because a book with rows is still a book (#219)",
+        )
         val backup = after.backup()
         assertEquals(listOf("lo que escribi en esa libreta"), backup.items.map { it.data.string("title") })
         assertEquals(listOf("Ada Lovelace"), backup.contacts.map { VCard.parse(it.vcard).formattedName })
