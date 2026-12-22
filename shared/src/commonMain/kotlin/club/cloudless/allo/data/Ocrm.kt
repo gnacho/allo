@@ -1143,7 +1143,27 @@ class Ocrm(
         // claim work that was already done and report a number nobody can see
         // on the screen.
         val row = q.contactByHref(href).executeAsOneOrNull()?.takeIf { it.deleted == 0L } ?: return false
-        val mine = q.itemsOfContact(row.book, row.uid).executeAsList().mapNotNull { it.toItem() }
+        // The card goes first, so that the question below has an answer: the
+        // same UID can be a card in two books, and whether this was the last
+        // of them is a question about what is left, not about what was here.
+        contacts.delete(href)
+        // Their rows in any book, not only the one their card was in (#148).
+        // A row is filed under a book and a UID, and the two come apart: a card
+        // that stayed in the phone's own book while its rows left for the
+        // account, or the reverse, which is the shape #133 was about. Left
+        // behind, the orphan review would offer them - so nothing was lost for
+        // ever - but the confirmation had already said *everything stored
+        // against them goes too*, and then the phone asks about the leftovers
+        // as though somebody else had caused them.
+        //
+        // Only when this was their last card. Somebody with a card in two books
+        // is still here after one of them goes, and their rows in the other one
+        // still have their person: taking those would be deleting the history
+        // of somebody the app would go on showing.
+        val lastCard = row.uid !in aliveUidsEverywhere()
+        val mine = (if (lastCard) books() else listOf(row.book))
+            .flatMap { b -> q.itemsOfContact(b, row.uid).executeAsList() }
+            .mapNotNull { it.toItem() }
         // And the relationships filed under somebody else that point at them
         // (#146). Every book, not this one: the row is about two people and
         // sits in whichever book it sits in, which is the same reason it is
@@ -1160,7 +1180,6 @@ class Ocrm(
         // the module refuses - and `crm.delete` is a no-op on a row already
         // gone, so this needs no guard against saying it twice.
         (mine + theirs).forEach { crm.delete(it.localId) }
-        contacts.delete(href)
         return true
     }
 
