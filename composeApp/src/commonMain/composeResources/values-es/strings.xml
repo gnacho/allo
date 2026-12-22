@@ -140,7 +140,15 @@
     <string name="sync_no_account_hint">Tus contactos y tus notas están en este móvil y en ningún sitio más. Conectar una cuenta te permite verlos también en la web, y tener una copia fuera del bolsillo.</string>
     <string name="sync_connect_account">Conectar una cuenta de OpenCloud</string>
     <string name="local_move_title">Llévatelo a la cuenta</string>
-    <string name="local_move_counts">Escrito en este móvil: %1$d contactos, %2$d apuntes.</string>
+    <string name="local_move_counts">Escrito en este móvil: %1$s, %2$s.</string>
+    <plurals name="local_move_contacts">
+        <item quantity="one">%1$d contacto</item>
+        <item quantity="other">%1$d contactos</item>
+    </plurals>
+    <plurals name="local_move_entries">
+        <item quantity="one">%1$d apunte</item>
+        <item quantity="other">%1$d apuntes</item>
+    </plurals>
     <string name="local_move_action">Mover a la cuenta</string>
     <string name="local_move_pick">¿A qué libreta?</string>
     <string name="local_move_note">Ahora no se sube nada: queda en cola y lo envía la siguiente sincronización, así que esto funciona sin conexión.</string>
@@ -306,9 +314,23 @@
     <string name="restore_not_a_backup">Ese fichero no es una copia de Allo</string>
     <string name="restore_nothing_chosen">No se ha restaurado nada</string>
     <string name="restore_done_title">Restaurado</string>
-    <string name="restore_done_added">Añadidas %1$d personas y %2$d entradas.</string>
-    <string name="restore_done_kept">%1$d ya estaban aquí y se han dejado como estaban.</string>
-    <string name="restore_done_orphans">%1$d entradas son de alguien cuya ficha no está en este móvil: se conservan y salen en las entradas sin persona.</string>
+    <string name="restore_done_added">Añadido: %1$s y %2$s.</string>
+    <plurals name="restore_added_people">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
+    <plurals name="restore_added_entries">
+        <item quantity="one">%1$d entrada</item>
+        <item quantity="other">%1$d entradas</item>
+    </plurals>
+    <plurals name="restore_done_kept">
+        <item quantity="one">%1$d ya estaba aquí y se ha dejado como estaba.</item>
+        <item quantity="other">%1$d ya estaban aquí y se han dejado como estaban.</item>
+    </plurals>
+    <plurals name="restore_done_orphans">
+        <item quantity="one">%1$d entrada es de alguien cuya ficha no está en este móvil: se conserva y sale en las entradas sin persona.</item>
+        <item quantity="other">%1$d entradas son de alguien cuya ficha no está en este móvil: se conservan y salen en las entradas sin persona.</item>
+    </plurals>
     <plurals name="restore_done_moved">
         <item quantity="one">Una de ellas se guardó con otra cuenta, así que está en el libro de este teléfono.</item>
         <item quantity="other">%1$d de ellas se guardaron con otra cuenta, así que están en el libro de este teléfono.</item>
