@@ -317,6 +317,34 @@ class ContactSyncTest {
         assertNull(store.contact(BOOK + "a.vcf")!!.conflict)
     }
 
+    /**
+     * The version waiting to be chosen is not overwritten by whatever the
+     * server does next, including a full listing - the path that rebuilds a
+     * card from scratch and would otherwise drop it.
+     *
+     * Verified by reading the code during #158 and then found to have no test
+     * of its own: removing the `conflict` the listing carries over broke
+     * nothing.
+     */
+    @Test
+    fun aPendingVersionSurvivesWhateverTheServerDoesNext() {
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana"))
+        runSync { sync.sync(BOOK) }
+        contacts.edit(BOOK + "a.vcf") { it.set("FN", "Ana (phone)") }
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana (web)"))
+        assertEquals(1, runSync { sync.sync(BOOK) }.conflicts)
+
+        // Changed again on the server, and this time the phone has to list the
+        // whole book because its token is gone.
+        dav.serverPut(BOOK + "a.vcf", card("a", "Ana (web, again)"))
+        dav.forgetTokensBefore = 99
+        runSync { sync.sync(BOOK) }
+
+        val c = store.contact(BOOK + "a.vcf")!!
+        assertEquals("Ana (web, again)", VCard.parse(c.vcard).formattedName, "the newest from the server")
+        assertEquals("Ana (phone)", VCard.parse(c.conflict!!).formattedName, "and hers, still waiting")
+    }
+
     @Test
     fun expiredTokenFallsBackToAFullListing() {
         dav.serverPut(BOOK + "a.vcf", card("a", "Ana"))
