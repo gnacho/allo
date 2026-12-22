@@ -160,9 +160,20 @@ SELECT * FROM contact
         -- ASCII and nothing else. The column exists for sorting and is
         -- indexed, and the caller folds the query to match it.
         OR sort_key LIKE '%' || :folded || '%' ESCAPE '\'
-        -- Raw on purpose: this is what makes a phone number or an email find
+        -- Raw on purpose: this is what makes an email or an address find
         -- somebody, and neither has accents to fold.
-        OR vcard LIKE '%' || :q || '%' ESCAPE '\')
+        OR vcard LIKE '%' || :q || '%' ESCAPE '\'
+        -- And the same number with the separators taken out of both sides, so
+        -- that 600111222 finds "+34 600 111 222" and 600 333 444 finds
+        -- "+34600333444" (#184). The caller hands over the digits typed, or ''
+        -- when what was typed is not a phone number at all - a query with a
+        -- letter in it has to stay being matched as the text it is.
+        -- No replace() for the leading +: a country code sits in front of the
+        -- digits being searched for, so `34600111222` is already inside
+        -- `+34600111222`, and taking it out would be a line that does nothing.
+        OR (:digits <> '' AND replace(replace(replace(replace(replace(
+             vcard, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')
+             LIKE '%' || :digits || '%'))
  ORDER BY sort_key;
 
 -- ifnull(), not "last_viewed_at IS NOT NULL": that narrows the column to
