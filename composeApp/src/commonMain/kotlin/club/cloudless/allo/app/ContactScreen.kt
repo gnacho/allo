@@ -80,6 +80,15 @@ private enum class ContactTab(val label: StringResource, val kinds: Set<Kind>) {
     THINGS(Res.string.contact_tab_things, setOf(Kind.GIFT, Kind.DEBT)),
 }
 
+/**
+ * A line of the details tab, and what a tap on it does, if anything (#198).
+ *
+ * The action rather than the value's kind, because the row is not the only
+ * thing that knows: whether a tap can be answered at all is the platform's
+ * answer, and saying so is the screen's (#196).
+ */
+private data class Detail(val label: String, val value: String, val onTap: (() -> Unit)? = null)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: String, notify: (String) -> Unit, modifier: Modifier) {
@@ -151,11 +160,20 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
         val (y, m, d) = birthday
         if (y != null) stringResource(Res.string.date_day_month_year, d, longMonth(m), y) else stringResource(Res.string.date_day_month, d, longMonth(m))
     } else null
+    // Each line with what a tap on it should do, which for a number or an
+    // address is the obvious thing (#198). Before this the buttons at the top
+    // took the first of each and everything below was printed and nothing
+    // more, so a person with a mobile and a landline had a landline this app
+    // would not ring - legible, right there, and only usable by reading it out
+    // to another app by hand.
+    //
+    // A birthday and a note have nothing to open, so they stay as they were: a
+    // row that reacts to a tap by doing nothing is what #196 was about.
     val detailRows = buildList {
-        c.card.phones.forEach { add(phoneLabel to it) }
-        c.card.emails.forEach { add(emailLabel to it) }
-        birthdayValue?.let { add(birthdayLabel to it) }
-        c.card.note?.takeIf { it.isNotBlank() }?.let { add(noteLabel to it) }
+        c.card.phones.forEach { phone -> add(Detail(phoneLabel, phone) { if (!platform.dial(phone)) notify(noDialer) }) }
+        c.card.emails.forEach { mail -> add(Detail(emailLabel, mail) { if (!platform.email(mail)) notify(noMail) }) }
+        birthdayValue?.let { add(Detail(birthdayLabel, it)) }
+        c.card.note?.takeIf { it.isNotBlank() }?.let { add(Detail(noteLabel, it)) }
     }
 
     Box(modifier.fillMaxSize()) {
@@ -233,7 +251,13 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                         }
                     }
                     if (detailRows.isEmpty()) item { EmptyState(stringResource(Res.string.contact_empty), stringResource(Res.string.contact_empty_hint)) }
-                    items(detailRows) { (label, value) -> ListItem(overlineContent = { Text(label) }, headlineContent = { Text(value) }) }
+                    items(detailRows) { row ->
+                        ListItem(
+                            overlineContent = { Text(row.label) },
+                            headlineContent = { Text(row.value) },
+                            modifier = row.onTap?.let { Modifier.clickable(onClick = it) } ?: Modifier,
+                        )
+                    }
                 }
                 else -> {
                     val shown = Feed.inOrder(items.filter { it.kind in shownTab.kinds })
