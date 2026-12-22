@@ -131,6 +131,12 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     val callLabel = stringResource(Res.string.contact_call)
     val messageLabel = stringResource(Res.string.contact_message)
     val emailLabel = stringResource(Res.string.contact_email)
+    // What to say when the button had nowhere to go (#196). Read here with
+    // every other label, because `notify` is called from a click rather than
+    // from composition, where `stringResource` cannot be asked.
+    val noDialer = stringResource(Res.string.contact_no_dialer)
+    val noMessages = stringResource(Res.string.contact_no_messages)
+    val noMail = stringResource(Res.string.contact_no_mail)
     val sendMineMsg = stringResource(Res.string.contact_send_mine)
     val doneMsg = stringResource(Res.string.action_done)
     val savedMsg = stringResource(Res.string.action_saved)
@@ -175,11 +181,15 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                     c.card.organization?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         c.card.phones.firstOrNull()?.let { phone ->
-                            QuickAction(callLabel) { FilledTonalIconButton(onClick = { platform.dial(phone) }) { Icon(Icons.Filled.Call, null) } }
-                            QuickAction(messageLabel) { FilledTonalIconButton(onClick = { platform.message(phone) }) { Text("✉︎") } }
+                            // Said rather than swallowed: a tablet has no
+                            // dialer and a phone from F-Droid often has no
+                            // mail client, and before this the button simply
+                            // did nothing at all (#196).
+                            QuickAction(callLabel) { FilledTonalIconButton(onClick = { if (!platform.dial(phone)) notify(noDialer) }) { Icon(Icons.Filled.Call, null) } }
+                            QuickAction(messageLabel) { FilledTonalIconButton(onClick = { if (!platform.message(phone)) notify(noMessages) }) { Text("✉︎") } }
                         }
                         c.card.emails.firstOrNull()?.let { mail ->
-                            QuickAction(emailLabel) { FilledTonalIconButton(onClick = { platform.email(mail) }) { Icon(Icons.Filled.Email, null) } }
+                            QuickAction(emailLabel) { FilledTonalIconButton(onClick = { if (!platform.email(mail)) notify(noMail) }) { Icon(Icons.Filled.Email, null) } }
                         }
                     }
                 }

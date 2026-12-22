@@ -138,9 +138,20 @@ fun OcrmTheme(
 interface PlatformActions {
     val canScan: Boolean get() = false
     fun scan(onCode: (String) -> Unit) {}
-    fun dial(number: String) {}
-    fun email(address: String) {}
-    fun message(number: String) {}
+    /**
+     * Hands [number] to whatever makes calls here, and says whether anything
+     * took it (#196).
+     *
+     * False is an ordinary answer, not an error: a tablet has no dialer, a
+     * phone from F-Droid often has no mail client, and desktop has none of
+     * the three - which is why the defaults below return it. The screen that
+     * offered the button is the one that has to say so, because a button that
+     * does nothing when pressed teaches people the app is broken, and what
+     * they stop trusting next is the parts that work.
+     */
+    fun dial(number: String): Boolean = false
+    fun email(address: String): Boolean = false
+    fun message(number: String): Boolean = false
     val canLock: Boolean get() = false
     var lockEnabled: Boolean
 
