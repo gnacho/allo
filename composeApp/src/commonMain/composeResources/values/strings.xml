@@ -129,7 +129,7 @@
     <string name="connect_error_unauthorized">The server doesn't accept this token. It may be revoked or expired: generate a new one.</string>
     <string name="connect_error_unreachable">Couldn't reach the server. Check your connection and try again.</string>
     <string name="connect_error_no_books">The code doesn't include any address book.</string>
-    <string name="connect_token_note">The token only gives access to your contacts and the CRM. You can revoke it anytime from the web.</string>
+    <string name="connect_token_note">This is an app password for your whole account, minted for this phone only. If you lose the phone, revoke it from the web: it has its own label, so nothing else is signed out.</string>
     <string name="connect_skip">Use without an account</string>
     <string name="connect_skip_hint">Everything stays on this phone. You can connect an account whenever you want, and bring what you wrote with you.</string>
 
