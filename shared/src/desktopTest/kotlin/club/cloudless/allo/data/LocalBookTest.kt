@@ -36,8 +36,12 @@ class LocalBookTest {
     private fun SqlStore.putContact(book: String, uid: String, name: String) =
         upsertContact(StoredContact(book + uid + ".vcf", book, "etag-of-$uid", VCard.create(uid, name).write()))
 
-    private fun SqlStore.putNote(book: String, localId: String, title: String) =
-        upsertItem(Item(localId, null, Kind.NOTE, book, null, jsonObj("title" to title), 0))
+    /**
+     * A row with a remote id is a row the server has: that is what makes it the
+     * account's copy, and what decides whether disconnecting keeps it (#168).
+     */
+    private fun SqlStore.putNote(book: String, localId: String, title: String, remoteId: String? = "r-$localId") =
+        upsertItem(Item(localId, remoteId, Kind.NOTE, book, null, jsonObj("title" to title), 0))
 
     private fun SqlStore.queueCreate(opId: Long, localId: String, book: String) =
         enqueue(PendingOp.Create(opId, localId, Kind.NOTE, book, null, jsonObj("title" to localId)))
@@ -63,6 +67,21 @@ class LocalBookTest {
         // The phone's own rows stay: they were never the account's to lose.
         assertNotNull(store.contact(LocalBook.ID + "ada.vcf"))
         assertNotNull(store.item("n-local"))
+    }
+
+    @Test
+    fun `disconnecting keeps what the account never accepted`() {
+        // The other side of the line, and the one that used to be wrong (#168):
+        // a row with no remote id was never taken by the server, so deleting it
+        // deletes the only copy there is. The scene above says `account` and
+        // means "downloaded from the account", which is why its rows have ids.
+        val store = store()
+        store.putNote(account, "n-refused", "theirs to refuse", remoteId = null)
+
+        store.wipe()
+
+        val kept = assertNotNull(store.item("n-refused"))
+        assertEquals(LocalBook.ID, kept.book, "se queda, y se queda en el libro del telefono")
     }
 
     @Test

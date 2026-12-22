@@ -462,6 +462,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
         }
     }
     if (confirm) {
+        val losing = remember(version, confirm) { ocrm.unsentLostOnDisconnect().toInt() }
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(stringResource(Res.string.disconnect_confirm_title)) },
@@ -469,7 +470,11 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 Text(
                     listOf(
                         stringResource(Res.string.disconnect_confirm_body),
-                        if (sync.pending > 0) pluralStringResource(Res.plurals.disconnect_unsent, sync.pending.toInt(), sync.pending.toInt()) else null,
+                        // What will actually be lost, which since #168 is less
+                        // than the queue: a row the server never accepted is
+                        // kept rather than deleted, so counting the queue here
+                        // would promise to lose something that stays.
+                        losing.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.disconnect_unsent, it, it) },
                         stringResource(Res.string.disconnect_confirm_revoke),
                     ).filterNotNull().joinToString(" "),
                 )

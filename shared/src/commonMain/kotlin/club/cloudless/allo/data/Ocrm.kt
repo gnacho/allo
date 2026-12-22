@@ -269,11 +269,30 @@ class Ocrm(
      * user's own notebook. The app falls back to that book, which is also where
      * it starts when there has never been an account.
      */
+    /**
+     * How many changes disconnecting will actually lose (#168).
+     *
+     * Not [SyncState.pending]: most of what is queued is a row the server never
+     * accepted, and since #168 those are kept rather than deleted. What is left
+     * is a change to a row the server already has - the row goes with the
+     * account because it is a copy of something there, and the change goes with
+     * it. The dialog says what will be lost, so it has to count that and not
+     * the queue.
+     */
+    fun unsentLostOnDisconnect(): Long = store.unsentLostOnDisconnect()
+
     fun disconnect() {
         secrets.clear()
         store.wipe()
         store.openBook(LocalBook.ID)
         _connection.value = null
+        // What the server never had stayed behind, in the phone's own book
+        // (#168): a person created here and not yet sent, a row still queued, a
+        // row the server refused. `store.wipe` moves them before it deletes,
+        // because they are not a copy of the account - they are what somebody
+        // wrote while it could not be reached, and this is the last moment
+        // anybody could have kept them.
+        //
         // The names those rows hold, for people whose cards have just gone with
         // the account (#154). The same decision as after a whole sync and for
         // the same reason - the cards that are left are all of them - except
