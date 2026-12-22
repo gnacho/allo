@@ -89,6 +89,12 @@ jobs:
       - name: Searching people reads what somebody wrote
         run: python3 tools/check-search-reads-what-people-wrote.py
 
+      # Somebody in another book was answered with "try another part of the
+      # name" - about a person the phone was holding. The hint and the list
+      # have to stay together: either one alone is the bug back.
+      - name: A search that finds nobody here says who is one book over
+        run: python3 tools/check-people-search-points-somewhere.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a
