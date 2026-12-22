@@ -328,7 +328,19 @@ private fun QuickAction(label: String, button: @Composable () -> Unit) {
 }
 
 @Composable
-fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onClick: () -> Unit, onToggle: ((Boolean) -> Unit)? = null, onDismiss: (() -> Unit)? = null, nameOf: (String) -> String? = { null }) {
+/**
+ * One logged thing, as a row.
+ *
+ * The only row for an [Item] in the app, on purpose. #188 was a second one,
+ * written by hand for the task list, which drew a tick that was decoration
+ * while this row has drawn a working checkbox all along: the same data, one
+ * screen away, offering the action and not offering it.
+ *
+ * [extra] is for a list that crosses the sheet it was written on - the task
+ * list has to say whose task this is - and goes after whatever the kind puts
+ * in the supporting line.
+ */
+fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onClick: () -> Unit, onToggle: ((Boolean) -> Unit)? = null, onDismiss: (() -> Unit)? = null, nameOf: (String) -> String? = { null }, extra: String? = null) {
     val d = i.data
     val sub = when (i.kind) {
         Kind.ACTIVITY -> {
@@ -401,9 +413,10 @@ fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onCli
         }
         else -> ""
     }
+    val line = listOf(sub, extra.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
     ListItem(
         headlineContent = { Text(itemTitle(i, nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (sub.isNotEmpty()) { { Text(sub, maxLines = 3, overflow = TextOverflow.Ellipsis) } } else null,
+        supportingContent = if (line.isNotEmpty()) { { Text(line, maxLines = 3, overflow = TextOverflow.Ellipsis) } } else null,
         // Three states, and the one that matters is the middle one: refused is
         // not waiting. A row the server has already turned down showing "not
         // synced" reads as "give it a minute", when what it needs is somebody

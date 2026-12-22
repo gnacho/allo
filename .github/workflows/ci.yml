@@ -73,6 +73,15 @@ jobs:
       - name: The numbers on the home screen lead somewhere
         run: python3 tools/check-home-counters-lead-somewhere.py
 
+      # The list #186 added drew a tick in front of every open task and the
+      # tick was decoration, while the person's sheet had been drawing a
+      # working checkbox over the same row all along: the one screen that
+      # exists for open tasks was the only place one could not be ticked off
+      # (#188). Watches that there is one row for an item and that every
+      # caller decides about its checkbox. No UI tests in `composeApp`.
+      - name: A task can be ticked off wherever it is shown
+        run: python3 tools/check-task-rows-can-be-ticked.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a

@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
-import club.cloudless.allo.core.CivilDate
+import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
@@ -251,6 +250,7 @@ fun TasksScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
     } ?: return
     val (tasks, people) = data
     val today = ocrm.today()
+    val now = ocrm.nowSeconds()
     var editing by remember { mutableStateOf<Item?>(null) }
     Column(modifier.fillMaxSize()) {
         TopAppBar(
@@ -260,14 +260,21 @@ fun TasksScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
         if (tasks.isEmpty()) EmptyState(stringResource(Res.string.tasks_empty), stringResource(Res.string.tasks_empty_hint))
         LazyColumn {
             items(tasks, key = { it.localId }) { t ->
-                val whose = t.contact?.let { people[it]?.name }
-                val due = t.data.long("due_at")?.let { countdown(CivilDate.ofEpochSecond(it).toEpochDay() - today.toEpochDay()) }
-                    ?: stringResource(Res.string.tasks_no_due)
-                ListItem(
-                    headlineContent = { Text(t.data.string("title")?.ifBlank { null } ?: stringResource(Res.string.kind_task)) },
-                    supportingContent = { Text(listOfNotNull(due, whose).joinToString(" · ")) },
-                    leadingContent = { Icon(Icons.Filled.Check, null) },
-                    modifier = Modifier.clickable { editing = t },
+                // The row the sheet draws, not a second one. The hand-written
+                // row this replaces put a tick in front of every task that
+                // was decoration - the thing anybody reaches for first on a
+                // to-do list - while the sheet has had a working checkbox all
+                // along, one tap, on a row that looked the same (#188).
+                ItemRow(
+                    t, now, today,
+                    onClick = { editing = t },
+                    onToggle = { done -> ocrm.edit(t.localId, jsonObj("completed" to done)) },
+                    // Whose it is: this list crosses books, so the person is
+                    // not implied by the screen the way it is on a sheet.
+                    extra = listOfNotNull(
+                        if (t.data.long("due_at") == null) stringResource(Res.string.tasks_no_due) else null,
+                        t.contact?.let { people[it]?.name },
+                    ).joinToString(" · ").ifBlank { null },
                 )
             }
         }
