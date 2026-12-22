@@ -206,6 +206,13 @@ jobs:
       - name: A refusal keeps what was written
         run: python3 tools/check-a-refusal-keeps-what-was-written.py
 
+      # The phone keeps the body of the response that refused a row so the
+      # screens can say why, and for as long as nobody read that body before
+      # printing it, "why" was three hundred characters of a proxy's HTML under
+      # somebody's note (#236). The body is stored and read, never transcribed.
+      - name: A refusal is read, not transcribed
+        run: python3 tools/check-a-refusal-is-read-not-transcribed.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The

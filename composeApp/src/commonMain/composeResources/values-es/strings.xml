@@ -274,7 +274,7 @@
     <string name="refused_title">Rechazado por el servidor</string>
     <string name="refused_hint">El servidor los rechazó, y lo que se escribió se conserva aquí. No se ha borrado nada: abre uno para cambiar lo que el servidor no aceptó y se vuelve a enviar solo. Una entrada nueva no llegó a subir; una edición rechazada no llegó a sustituir lo que ya hay allí, que sigue con la versión anterior.</string>
     <string name="refused_why">Error %1$d · %2$s</string>
-    <string name="refused_why_plain">Error %1$d</string>
+    <string name="refused_why_plain">Error %1$d · el servidor no dio ninguna razón que enseñar</string>
 
     <!-- Recordatorios (OtherScreens.kt) -->
     <string name="upcoming_title">Qué viene</string>

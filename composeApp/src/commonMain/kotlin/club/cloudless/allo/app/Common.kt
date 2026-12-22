@@ -592,11 +592,14 @@ fun BookPicker(books: List<String>, current: String, onPick: (String) -> Unit) {
  */
 @Composable
 fun SendStateNote(existing: Item?) {
-    val why = existing?.rejectedReason.orEmpty().trim()
+    // `refusalReason`, not the stored body: a server behind a proxy answers a
+    // refusal with an HTML error page, and this line sat under the fields
+    // somebody was being asked to change (#236).
+    val why = existing?.refusalReason
     when {
         existing == null -> Unit
         existing.rejected -> Text(
-            if (why.isEmpty()) stringResource(Res.string.refused_why_plain, existing.rejectedStatus ?: 0)
+            if (why == null) stringResource(Res.string.refused_why_plain, existing.rejectedStatus ?: 0)
             else stringResource(Res.string.refused_why, existing.rejectedStatus ?: 0, why),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
