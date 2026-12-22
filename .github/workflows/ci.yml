@@ -65,6 +65,14 @@ jobs:
       - name: Every screen can scroll
         run: python3 tools/check-screens-scroll.py
 
+      # Three counters side by side on the home screen, all of them
+      # `Card(onClick = …)` and so all of them announced as buttons, and one
+      # was handed an empty lambda: tapping it stayed on Home, and no screen
+      # listed tasks at all (#186). Also keeps the number and the list it
+      # opens reading the same answer. No UI tests in `composeApp`.
+      - name: The numbers on the home screen lead somewhere
+        run: python3 tools/check-home-counters-lead-somewhere.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a

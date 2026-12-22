@@ -312,6 +312,31 @@ object Feed {
         }.sortedWith(compareByDescending<Attention.Stale> { it.silence }.thenBy { it.person.uid })
     }
 
+    /**
+     * Every task still open, soonest first, in one order (#186).
+     *
+     * Its own function for the reason [overdue] is: the home screen counts
+     * them and the task list shows them, and a number that disagrees with the
+     * list it is a door to is worse than either of them being wrong alone -
+     * which is the rule #112 drew for notes and #180 for people.
+     *
+     * Only `attention` had a view of tasks before this, and only of the ones
+     * with a due date inside a week, so a task due in three weeks and a task
+     * with no date at all were counted on the home screen and visible nowhere
+     * but inside their person's sheet.
+     *
+     * Dated ones come first because they are the ones that can be late, and
+     * the undated ones follow newest first - a task written today is being
+     * thought about today. `localId` breaks the ties so the list does not
+     * reshuffle itself between two draws.
+     */
+    fun openTasks(items: List<Item>): List<Item> {
+        val open = items.filter { it.kind == Kind.TASK && it.data.long("completed_at") == null }
+        val (dated, undated) = open.partition { it.data.long("due_at") != null }
+        return dated.sortedWith(compareBy({ it.data.long("due_at") }, { it.localId })) +
+            undated.sortedWith(compareByDescending<Item> { it.data.long("created_at") ?: 0L }.thenBy { it.localId })
+    }
+
     /** The timeline, newest first, grouped by year as Monica does. */
     fun timeline(items: List<Item>): List<Pair<Int, List<TimelineEntry>>> {
         val entries = items.mapNotNull { i ->

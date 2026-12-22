@@ -338,6 +338,10 @@
     <string name="sync_storage_files_hint">Este servidor no tiene el módulo de relaciones, así que la app guarda las notas, los recordatorios y lo demás como ficheros en una carpeta oculta .allo dentro de tus archivos.</string>
 
     <!-- Mascotas (OtherScreens.kt) -->
+    <string name="tasks_title">Tareas pendientes</string>
+    <string name="tasks_empty">Nada que hacer</string>
+    <string name="tasks_empty_hint">Las tareas que añadas a alguien aparecen aquí hasta que las marques como hechas.</string>
+    <string name="tasks_no_due">Sin fecha</string>
     <string name="pets_title">Mascotas</string>
     <string name="pets_empty">Sin mascotas</string>
     <string name="pets_empty_hint">Añádelas desde la ficha de su persona con "Registrar".</string>

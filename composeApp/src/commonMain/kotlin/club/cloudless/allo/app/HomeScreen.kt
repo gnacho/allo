@@ -79,7 +79,9 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             // worse than either of them being wrong on its own.
             reminders = items.count { Feed.upcomingAt(it, today)?.let { d -> d.toEpochDay() - today.toEpochDay() <= 30 } == true } +
                 Feed.birthdays(items, people, today).count { it.days <= 30 },
-            tasks = items.count { it.kind == Kind.TASK && it.data.long("completed_at") == null },
+            // The same function the list behind this number uses, so the two
+            // cannot disagree about what "open" means (#186).
+            tasks = Feed.openTasks(items).size,
             attention = Feed.attention(items, people, today, ocrm.nowSeconds()),
             timeline = Feed.timeline(items).map { (y, e) -> y to e.take(20) }.take(3),
             favorites = ocrm.favoritesEverywhere(),
@@ -125,7 +127,7 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Kpi(stringResource(Res.string.home_people), data.people) { nav.tab(Screen.People) }
                 Kpi(stringResource(Res.string.home_upcoming_30d), data.reminders) { nav.tab(Screen.Upcoming) }
-                Kpi(stringResource(Res.string.home_open_tasks), data.tasks) {}
+                Kpi(stringResource(Res.string.home_open_tasks), data.tasks) { nav.go(Screen.Tasks) }
             }
         }
         // Only here when there is something to say. These rows are kept out of

@@ -338,6 +338,10 @@
     <string name="sync_storage_files_hint">This server has no relationship module, so the app keeps notes, reminders and the rest as files in a hidden .allo folder in your own files.</string>
 
     <!-- Pets (OtherScreens.kt) -->
+    <string name="tasks_title">Open tasks</string>
+    <string name="tasks_empty">Nothing to do</string>
+    <string name="tasks_empty_hint">Tasks you add to somebody appear here until you tick them off.</string>
+    <string name="tasks_no_due">No due date</string>
     <string name="pets_title">Pets</string>
     <string name="pets_empty">No pets</string>
     <string name="pets_empty_hint">Add them from the person's card using "Log it".</string>
