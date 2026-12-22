@@ -952,13 +952,15 @@ fun RefusedScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier
                     // the row itself holds the older version, so the entry
                     // would be headed by words nobody here typed (#234).
                     headlineContent = { Text(itemTitle(i.copy(data = i.asWritten), nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    // What the server said, as it said it. A status on its own
-                    // is not an explanation, and prose the module wrote is
-                    // more use than anything this screen could guess.
+                    // What the server said, in words. Prose the module wrote
+                    // is more use than anything this screen could guess, and a
+                    // status on its own is not an explanation - but neither is
+                    // the body of the response, which is what used to be
+                    // printed here and arrived as a proxy's HTML (#236).
                     supportingContent = {
-                        val why = i.rejectedReason.orEmpty().trim()
+                        val why = i.refusalReason
                         Text(
-                            if (why.isEmpty()) stringResource(Res.string.refused_why_plain, i.rejectedStatus ?: 0)
+                            if (why == null) stringResource(Res.string.refused_why_plain, i.rejectedStatus ?: 0)
                             else stringResource(Res.string.refused_why, i.rejectedStatus ?: 0, why),
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
