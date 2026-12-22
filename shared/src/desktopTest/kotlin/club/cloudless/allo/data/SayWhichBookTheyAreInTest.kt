@@ -3,9 +3,11 @@ package club.cloudless.allo.data
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import club.cloudless.allo.core.Connection
 import club.cloudless.allo.core.ConnectionCode
+import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LocalBook
 import club.cloudless.allo.core.StoredContact
 import club.cloudless.allo.core.VCard
+import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.db.OcrmDatabase
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -128,6 +130,26 @@ class SayWhichBookTheyAreInTest {
 
         assertEquals(listOf("Marta Offline"), alone.contactList("Marta").map { it.name })
         assertTrue(alone.contactsInOtherBooks("Marta").isEmpty(), "and nowhere else to look")
+    }
+
+    @Test
+    fun `tapping one of them needs nothing from this screen but the tap`() {
+        // The row navigates and that is all it does (#194). The sheet opens
+        // the book of whoever it is showing, which is where that decision
+        // lives for every screen that reaches a person - and asking the caller
+        // to open it as well was a second copy of it, with a gate rule holding
+        // the copy in place.
+        twoBooks()
+        val nina = o.contactsInOtherBooks("Nina").single()
+        o.addAbout(nina, Kind.TASK, jsonObj("title" to "Nina task"), openTheirBook = false)
+        o.selectBook(work)
+
+        assertTrue(o.itemsOf("uid-nina").isEmpty(), "her rows are her book's, and hers is not open")
+
+        o.showBookOf(nina.href)
+
+        assertEquals(family, o.book.value)
+        assertEquals(listOf("Nina task"), o.itemsOf("uid-nina").map { it.data.string("title") })
     }
 
     @Test

@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCREEN = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/PeopleScreen.kt"
+SHEET = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ContactScreen.kt"
 STRINGS = {
     "en": ROOT / "composeApp/src/commonMain/composeResources/values/strings.xml",
     "es": ROOT / "composeApp/src/commonMain/composeResources/values-es/strings.xml",
@@ -84,13 +85,23 @@ else:
             "list it is deliberately not, and two people with the same name are the normal "
             "case rather than the corner one (#192)"
         )
-    if "selectBook(" not in body:
-        problems.append(
-            "tapping somebody from another book does not open their book: their sheet reads "
-            "the open one, so it would come up with none of their rows on it (#192)"
-        )
     if "Screen.Contact(" not in body:
         problems.append("tapping somebody from another book does not open them (#192)")
+
+# 4. And the sheet opens the book of whoever it is showing, which is what
+#    makes tapping one of these rows work - and what makes every other screen
+#    that reaches a person work, because none of them open anything
+#    themselves. Measured: Home navigates with a bare `nav.go` and the sheet
+#    still came up with her rows on it. One line away from every one of them
+#    opening empty, and the rule that used to live here asked the caller to
+#    open the book a second time instead, which froze the copy in place (#194).
+if not re.search(r"showBookOf\s*\(", SHEET.read_text()):
+    problems.append(
+        "`ContactScreen` no longer opens the book of the person it is showing: a card is read "
+        "by href from any book but its rows are the open book's, so the sheet would come up "
+        "empty from here, from Home, from what is coming, from a shared link and from a "
+        "notification (#127, #194)"
+    )
 
 # 4. Both languages, because a missing string is a crash at the moment the
 #    screen has something useful to say.
@@ -107,6 +118,6 @@ if problems:
     sys.exit(1)
 
 print(
-    "check-people-search-points-somewhere: OK (the screen asks, the hint changes, and the list "
-    "under it says which book and opens it)"
+    "check-people-search-points-somewhere: OK (the screen asks, the title and hint change, the "
+    "list under them says which book, and the sheet opens it)"
 )
