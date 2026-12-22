@@ -177,6 +177,18 @@ interface PlatformActions {
     fun askNotify() {}
 
     /**
+     * Changes whenever the system's answer about a permission may have
+     * changed: a permission dialog closed, or the app came back from the
+     * system settings (#178).
+     *
+     * A screen that tells somebody the system is refusing has to stop saying
+     * it the moment the system stops. Nothing about a permission result
+     * touches state a screen reads - the permission is asked of the system,
+     * not held here - so this is what a screen reads instead.
+     */
+    val permissionEpoch: Int get() = 0
+
+    /**
      * Whether this platform can tell who is ringing. A desktop cannot, which
      * is the whole point of the feature being here.
      */

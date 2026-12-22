@@ -96,6 +96,9 @@ class MainActivity : FragmentActivity() {
         // A call is the one thing this app can know about without being
         // opened, so it is also the one thing it has to be told to watch.
         override val canWatchCalls = true
+        override val permissionEpoch: Int
+            get() = permissionsAnswered
+
         override val callsAllowed: Boolean
             get() = CallWatch.allowed(this@MainActivity)
         override var callsEnabled: Boolean
@@ -273,6 +276,17 @@ class MainActivity : FragmentActivity() {
 
     private val settings by lazy { Settings(this) }
 
+    /**
+     * Counts the times the system may have changed its mind about a
+     * permission, so that a screen saying "the system is refusing this" stops
+     * saying it as soon as it is not true (#178).
+     *
+     * Bumped on resume rather than only in the launchers' answers, because the
+     * other way somebody grants a permission is the system settings, and
+     * coming back from there is not an answer to anything this app asked.
+     */
+    private var permissionsAnswered by mutableStateOf(0)
+
     /** Reading is how the mirror knows what it already wrote. */
     private val MIRROR_PERMISSIONS = arrayOf(
         android.Manifest.permission.READ_CONTACTS,
@@ -335,6 +349,19 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (actions.mirrorContacts) MirrorAccount.syncNow(this)
+    }
+
+    /**
+     * Asking the permissions again, because somebody may have been in the
+     * system settings while this was in the background (#178).
+     *
+     * A count rather than reading the permissions here: what the screens want
+     * is a reason to look again, and the looking is theirs - this activity
+     * does not know which of them are on screen.
+     */
+    override fun onResume() {
+        super.onResume()
+        permissionsAnswered++
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

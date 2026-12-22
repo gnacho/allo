@@ -36,6 +36,7 @@ import sys
 
 PLATFORM = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app/Common.kt")
 SCREENS = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app")
+ANDROID = pathlib.Path("composeApp/src/androidMain/kotlin/club/cloudless/allo/app/MainActivity.kt")
 STRINGS = {
     "en": pathlib.Path("composeApp/src/commonMain/composeResources/values/strings.xml"),
     "es": pathlib.Path("composeApp/src/commonMain/composeResources/values-es/strings.xml"),
@@ -73,11 +74,12 @@ def main() -> int:
             text = screens[screen]
             # Asking when it is switched on - `if (it && !platform.xAllowed)` -
             # is not the same as saying so afterwards. The notice is a read of
-            # the flag that is not that line.
+            # the flag that is not that line, whether it reads it in the `if`
+            # or through a `remember` keyed on the epoch (#178).
             notices = [
                 line.strip()
                 for line in text.splitlines()
-                if f"!{flag}" in line and "it &&" not in line
+                if flag in line and "it &&" not in line
             ]
             if not notices:
                 problems.append(
@@ -87,6 +89,33 @@ def main() -> int:
                     f"      asks again, the way the notifications switch does."
                 )
                 continue
+
+            # And the notice has to be shown *because* of it. Found by the
+            # breakage battery: with the read moved into a `remember`, turning
+            # the condition into `if (false)` left the notice in the file,
+            # unreachable, and this check said nothing. A dead notice is a
+            # missing notice.
+            shown = re.compile(r"if \(.*!(?:platform\.)?" + name + r"Allowed")
+            conditions = [line for line in text.splitlines() if "it &&" not in line]
+            if not any(shown.search(line) for line in conditions):
+                problems.append(
+                    f"  {screen} has the words for {name} and never shows them.\n"
+                    f"      The notice has to be behind `if (… !{name}Allowed)`. A condition that\n"
+                    f"      cannot be true leaves the strings in the file and nothing on screen."
+                )
+                continue
+
+            # A notice that cannot notice is half a notice: granting the
+            # permission touches nothing a screen holds, so a screen that
+            # never reads the epoch goes on saying the system is refusing
+            # after it has stopped - including right after the notice's own
+            # button did the asking (#178).
+            if "platform.permissionEpoch" not in text:
+                problems.append(
+                    f"  {screen} tells somebody about {name} and never reads `platform.permissionEpoch`.\n"
+                    f"      Nothing about a permission being granted touches state this screen\n"
+                    f"      holds, so the notice would stay up until somebody left and came back."
+                )
 
             for suffix in ("blocked", "allow"):
                 key = f"{name}_{suffix}"
@@ -103,12 +132,34 @@ def main() -> int:
                             f"      A notice nobody can read in their own language is not a notice."
                         )
 
+    # The other half of the epoch, which no screen can check: a counter that
+    # never moves is read on every composition and answers the same thing
+    # forever, which looks exactly like the bug it was written to fix.
+    if ANDROID.is_file():
+        android = ANDROID.read_text()
+        m = re.search(r"override val permissionEpoch[^=]*=\s*(\w+)", android)
+        if not m:
+            problems.append(
+                f"  {ANDROID.name} does not answer `permissionEpoch`.\n"
+                f"      Without it every screen asks a question that is answered `0` forever,\n"
+                f"      and a notice about a permission never goes away (#178)."
+            )
+        elif f"{m.group(1)}++" not in android:
+            problems.append(
+                f"  {ANDROID.name} answers `permissionEpoch` with `{m.group(1)}`, which nothing bumps.\n"
+                f"      A counter that never moves is the same as no counter: the screens would\n"
+                f"      go on saying the system is refusing after it stopped (#178)."
+            )
+
     if problems:
         print("Switches that can be on while the system refuses:\n")
         print("\n".join(problems))
         return 1
 
-    print(f"check-permission-switches: OK ({len(permissions)} permissions, every switch says when it is refused)")
+    print(
+        f"check-permission-switches: OK ({len(permissions)} permissions, every switch says "
+        f"when it is refused and stops saying it when it is not)"
+    )
     return 0
 
 
