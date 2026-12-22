@@ -38,6 +38,11 @@ MUST_BE_WIDE = {
     "peopleEverywhere": "every card, for the screens that count and remind (#219).",
     "personAnywhere": "a card by uid, and through it `knownAnywhere` (#219).",
     "itemsOfAnywhere": "everything filed about somebody (#219).",
+    "recentsEverywhere": "who was looked at last, on the home screen and the share screen (#219).",
+    "favoritesEverywhere": (
+        "who somebody starred. A choice rather than a record, so losing it "
+        "because a server stopped listing a book loses the choice (#219)."
+    ),
     "orphansEverywhere": (
         "what is offered for deletion, and deleted by `removeOrphans`. Widened "
         "last of the three and only after `aliveUidsEverywhere`, so that a row "
@@ -71,11 +76,11 @@ DELEGATES_TO = {
     "knownAnywhere": "personAnywhere",
 }
 
-NARROW_FOR_NOW = {
-    # The home screen is a door into the open book, so widening these changes
-    # what that screen is for. A decision, not a fix.
-    "recentsEverywhere", "favoritesEverywhere",
-}
+# Empty, and the point of the gate is that it can only be filled on purpose:
+# every one of the twelve named in #219 has been widened, so a read that
+# promises everywhere and asks the pairing's list has to be written down here
+# with the issue that tracks it before it can pass.
+NARROW_FOR_NOW: set[str] = set()
 TRACKED_BY = "#219"
 
 problems = []

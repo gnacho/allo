@@ -143,6 +143,27 @@ class ReadsSeeEveryBookTest {
     }
 
     @Test
+    fun `somebody starred in a dropped book is still a favourite`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        // Starring is the one piece of this that is a choice rather than a
+        // record. #212 argued that it has to survive a new phone; this is the
+        // same argument about a server that stopped listing a book.
+        o.setFavorite("${dropped}mary.vcf", true)
+
+        assertEquals(listOf("Mary Somerville"), o.favoritesEverywhere().map { it.name })
+    }
+
+    @Test
+    fun `somebody looked at in a dropped book is recently viewed`() {
+        sheIsInABookThePairingStoppedNaming()
+
+        o.viewed("${dropped}mary.vcf")
+
+        assertEquals(listOf("Mary Somerville"), o.recentsEverywhere().map { it.name })
+    }
+
+    @Test
     fun `a row left behind in a dropped book is offered for deletion`() {
         sheIsInABookThePairingStoppedNaming()
         aRowLeftBehindThere()
