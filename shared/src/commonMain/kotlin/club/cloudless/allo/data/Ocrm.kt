@@ -120,7 +120,7 @@ class Ocrm(
 
     private val _sync = MutableStateFlow(
         SyncState(
-            pending = store.pendingCount(),
+            pending = store.waitingToSendCount(),
             lastSyncAt = _connection.value?.books?.mapNotNull { store.lastSync(it) }?.maxOrNull(),
         ),
     )
@@ -128,7 +128,7 @@ class Ocrm(
 
     private val _version = MutableStateFlow(0L)
     val version: StateFlow<Long> = _version.asStateFlow()
-    private fun changed() { _version.update { it + 1 }; _sync.update { it.copy(pending = store.pendingCount()) } }
+    private fun changed() { _version.update { it + 1 }; _sync.update { it.copy(pending = store.waitingToSendCount()) } }
 
     /**
      * The book the screens read and write.
@@ -385,7 +385,7 @@ class Ocrm(
         _sync.update {
             it.copy(
                 running = false, offline = offline, transport = transport, conflicts = conflicts,
-                error = error, pending = store.pendingCount(),
+                error = error, pending = store.waitingToSendCount(),
                 lastSyncAt = if (!offline && error == null) now() else it.lastSyncAt,
             )
         }

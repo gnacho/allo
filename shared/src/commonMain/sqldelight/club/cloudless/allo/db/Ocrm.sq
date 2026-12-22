@@ -308,6 +308,22 @@ WHERE
   OR
   (pending_op.book IS NOT NULL AND pending_op.book NOT LIKE 'local:%');
 
+-- The other half of what is waiting, which the op queue cannot see. A person
+-- does not travel as an op: the row itself is marked, and `ContactSync.push`
+-- sends exactly `dirty || deleted`. Before this, somebody who added a person
+-- with no signal was told `0 changes pending` next to a sentence promising
+-- their changes were saved and would be sent (#180).
+--
+-- `local:` is excluded for the reason `pendingCount` excludes it: those rows
+-- are waiting to be moved into an account, not waiting to be sent. A deleted
+-- row that was never uploaded is excluded too, because push drops it without
+-- asking the server anything - nothing is waiting for anybody.
+unsentContactCount:
+SELECT count(*) FROM contact
+WHERE (dirty = 1 OR deleted = 1)
+  AND (deleted = 0 OR is_new = 0)
+  AND book NOT LIKE 'local:%';
+
 insertOp:
 INSERT INTO pending_op(op_id, type, local_id, kind, book, contact, remote_id, input) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
