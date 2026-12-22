@@ -259,6 +259,12 @@
     <string name="debt_they_owe">Me debe</string>
     <string name="debt_settled"> · saldada</string>
     <string name="item_unsynced">sin sincronizar</string>
+    <!-- #138: una fila que el servidor rechazó. Sigue aquí, que es de lo que se trata. -->
+    <string name="item_refused">rechazado por el servidor</string>
+    <string name="refused_title">Rechazado por el servidor</string>
+    <string name="refused_hint">Lo escribiste aquí y el servidor no lo aceptó, así que no llegó a subirse. No se ha borrado nada: abre uno, cambia lo que el servidor no quiso y se vuelve a enviar solo.</string>
+    <string name="refused_why">Error %1$d · %2$s</string>
+    <string name="refused_why_plain">Error %1$d</string>
 
     <!-- Recordatorios (OtherScreens.kt) -->
     <string name="upcoming_title">Qué viene</string>

@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Feed
@@ -255,6 +256,9 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     // Recomputed whenever anything is written, so the offer to move disappears
     // the moment there is nothing left to move.
     val local = remember(version) { ocrm.localCounts() }
+    // Likewise recomputed on every write, so dealing with the last refused row
+    // takes the line away.
+    val refused = remember(version) { ocrm.rejectedRows() }
 
     val syncOfflineMsg = stringResource(Res.string.sync_offline)
     val syncFailedMsg = stringResource(Res.string.sync_failed)
@@ -281,7 +285,18 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 Text(state, style = MaterialTheme.typography.bodyLarge)
                 Text(pluralStringResource(Res.plurals.changes_pending_send, sync.pending.toInt(), sync.pending.toInt()), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (sync.conflicts > 0) Text(pluralStringResource(Res.plurals.contacts_conflict, sync.conflicts, sync.conflicts), color = MaterialTheme.colorScheme.tertiary)
-                if (sync.rejected > 0) Text(pluralStringResource(Res.plurals.changes_rejected, sync.rejected, sync.rejected), color = MaterialTheme.colorScheme.error)
+                // Read from the database rather than from the last run's
+                // report, which was the bug: the report is in memory and the
+                // next sync starts it at zero, so a refusal that happened
+                // while nobody was looking left nothing behind (#138). The
+                // rows themselves stay now, so this counts them.
+                if (refused.isNotEmpty()) {
+                    Text(
+                        pluralStringResource(Res.plurals.changes_rejected, refused.size, refused.size),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.clickable { nav.go(Screen.Refused) },
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(enabled = !sync.running, onClick = {
                         scope.launch {
@@ -710,5 +725,84 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -
             },
             confirmButton = { TextButton(onClick = { result = null }) { Text(stringResource(Res.string.action_ok)) } },
         )
+    }
+}
+
+/**
+ * What the server refused, which is still here (#138).
+ *
+ * Reached from the sync screen, where the count used to be the only sign any
+ * of this had happened - a count that lived in memory and was reset by the
+ * next run, about rows that had already been deleted. Now the rows stay and
+ * this is where somebody deals with them.
+ *
+ * Read from every book, with no orphan filter: a refused row needs somebody to
+ * decide something, and one whose person has since gone needs it just as much.
+ * Hiding it would be deleting it slowly, which is the bug this comes from.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RefusedScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
+    val data = load(ocrm, initial = null) {
+        ocrm.rejectedRows() to ocrm.contactListEverywhere().associate { it.uid to it.name }
+    } ?: return
+    val (rows, names) = data
+    val nameOf = { uid: String -> names[uid] }
+    var editing by remember { mutableStateOf<Item?>(null) }
+    val deletedMsg = stringResource(Res.string.action_deleted)
+    val savedMsg = stringResource(Res.string.action_saved)
+
+    Column(modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(stringResource(Res.string.refused_title)) },
+            navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } },
+        )
+        if (rows.isEmpty()) {
+            // Reachable by leaving this open while the last one is dealt with,
+            // and by nothing else: the way in only appears when there is
+            // something to see.
+            EmptyState(stringResource(Res.string.refused_title), stringResource(Res.string.refused_hint))
+            return@Column
+        }
+        Text(
+            stringResource(Res.string.refused_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(20.dp, 8.dp, 20.dp, 12.dp),
+        )
+        LazyColumn {
+            items(rows, key = { it.localId }) { i ->
+                ListItem(
+                    overlineContent = { Text(kindLabel(i.kind), color = MaterialTheme.colorScheme.error) },
+                    headlineContent = { Text(itemTitle(i, nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    // What the server said, as it said it. A status on its own
+                    // is not an explanation, and prose the module wrote is
+                    // more use than anything this screen could guess.
+                    supportingContent = {
+                        val why = i.rejectedReason.orEmpty().trim()
+                        Text(
+                            if (why.isEmpty()) stringResource(Res.string.refused_why_plain, i.rejectedStatus ?: 0)
+                            else stringResource(Res.string.refused_why, i.rejectedStatus ?: 0, why),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier.clickable { editing = i },
+                )
+            }
+            item { Box(Modifier.padding(48.dp)) }
+        }
+    }
+    editing?.let { i ->
+        ItemForm(
+            i.kind, i, ocrm.today(),
+            onDismiss = { editing = null },
+            onDelete = { ocrm.remove(i.localId); editing = null; notify(deletedMsg) },
+        ) {
+            // Saving queues it again as a create, because that is what it is:
+            // nothing of it ever reached the server. `Crm.update` does that
+            // part, and clears the mark.
+            ocrm.edit(i.localId, it); editing = null; notify(savedMsg)
+        }
     }
 }

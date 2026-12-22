@@ -93,6 +93,18 @@ interface LocalStore {
     fun upsertItem(item: Item)
     fun deleteItem(localId: String)
 
+    /**
+     * Records that the server refused what this row carried (#138).
+     *
+     * One statement rather than reading the row back and writing it out: the
+     * outbox is holding the op that was refused, not the row, and the row is
+     * not otherwise changing.
+     */
+    fun markItemRejected(localId: String, at: Long, status: Int, reason: String)
+
+    /** Every refused row, newest first, for the screen that lists them. */
+    fun rejectedItems(): List<Item>
+
     /** Every row of one book, for working out which of them the server no
      *  longer has. */
     fun items(book: String): List<Item>

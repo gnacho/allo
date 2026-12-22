@@ -259,6 +259,12 @@
     <string name="debt_they_owe">They owe me</string>
     <string name="debt_settled"> · settled</string>
     <string name="item_unsynced">not synced</string>
+    <!-- #138: a row the server refused. It is still here, which is the point. -->
+    <string name="item_refused">refused by the server</string>
+    <string name="refused_title">Refused by the server</string>
+    <string name="refused_hint">Written here and turned down, so they were never uploaded. Nothing was deleted: open one to change what the server would not take, and it goes again by itself.</string>
+    <string name="refused_why">Error %1$d · %2$s</string>
+    <string name="refused_why_plain">Error %1$d</string>
 
     <!-- Reminders (OtherScreens.kt) -->
     <string name="upcoming_title">Upcoming</string>

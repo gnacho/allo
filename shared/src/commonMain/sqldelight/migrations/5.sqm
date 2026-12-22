@@ -1,0 +1,24 @@
+-- v5 -> v6: a row the server refused stays, and says so (#138).
+--
+-- When the server refuses what an op carried - 400, 409, 422 - the op is
+-- dropped rather than retried, because it would be refused again for ever.
+-- That is right. Deleting the row with it was a separate decision, and it was
+-- the expensive one: measured, one note written offline against a server
+-- answering 400 left `item = null`, no queue, nothing in the book, and a
+-- `rejected` counter that lives in memory and is reset by the next sync. A
+-- background sync could throw away what somebody typed and leave nothing to
+-- find it by.
+--
+-- Three columns rather than one. `rejected_at` is both the flag and the
+-- timestamp, because null already means "never refused" and a separate boolean
+-- would be a second thing that can disagree with it. The status is kept apart
+-- from the message so the screen can say something true in both languages
+-- without parsing the server's prose, and the message is kept because a row
+-- that says "the server said no" without saying what it said is the same dead
+-- end one step further along.
+--
+-- Nobody's existing rows are touched: null everywhere is exactly what they
+-- are, which is rows that have never been refused.
+ALTER TABLE item ADD COLUMN rejected_at INTEGER;
+ALTER TABLE item ADD COLUMN rejected_status INTEGER;
+ALTER TABLE item ADD COLUMN rejected_reason TEXT;

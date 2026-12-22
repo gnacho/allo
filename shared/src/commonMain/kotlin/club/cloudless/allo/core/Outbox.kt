@@ -24,6 +24,8 @@ class Outbox(
      * and the file transport has the remembered directory etags to forget.
      */
     private val readAgain: (String) -> Unit,
+    /** For stamping a refusal, which is the only time this writes a time. */
+    private val now: () -> Long,
 ) {
 
     /**
@@ -105,7 +107,13 @@ class Outbox(
                 store.transaction {
                     store.removeOp(op.opId)
                     when (op) {
-                        is PendingOp.Create -> store.deleteItem(op.localId)
+                        // The op goes and the row stays, marked (#138). It will
+                        // be refused again for ever, so not sending it again is
+                        // right - but the row is what somebody wrote, and with
+                        // the create dropped the phone is the only place it
+                        // exists. Deleting it left a counter that lived in
+                        // memory until the next sync cleared it.
+                        is PendingOp.Create -> store.markItemRejected(op.localId, now(), e.status, e.message ?: "")
                         else -> readAgain(book)
                     }
                 }

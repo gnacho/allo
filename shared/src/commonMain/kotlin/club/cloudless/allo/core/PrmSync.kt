@@ -28,7 +28,7 @@ class PrmSync(
     private val newLocalId: () -> String,
     private val now: () -> Long,
 ) {
-    private val outbox = Outbox(store) { book -> store.setCursor(book, 0) }
+    private val outbox = Outbox(store, { book -> store.setCursor(book, 0) }, now)
 
     /**
      * A 404 from the module is the row being gone - but only when the request

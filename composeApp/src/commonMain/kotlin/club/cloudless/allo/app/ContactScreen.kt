@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
@@ -403,7 +404,20 @@ fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onCli
     ListItem(
         headlineContent = { Text(itemTitle(i, nameOf), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = if (sub.isNotEmpty()) { { Text(sub, maxLines = 3, overflow = TextOverflow.Ellipsis) } } else null,
-        overlineContent = { Text(kindLabel(i.kind) + if (i.waitingToSend) " · " + stringResource(Res.string.item_unsynced) else "") },
+        // Three states, and the one that matters is the middle one: refused is
+        // not waiting. A row the server has already turned down showing "not
+        // synced" reads as "give it a minute", when what it needs is somebody
+        // to change it - which is what tapping it does (#138).
+        overlineContent = {
+            Text(
+                kindLabel(i.kind) + when {
+                    i.rejected -> " · " + stringResource(Res.string.item_refused)
+                    i.waitingToSend -> " · " + stringResource(Res.string.item_unsynced)
+                    else -> ""
+                },
+                color = if (i.rejected) MaterialTheme.colorScheme.error else Color.Unspecified,
+            )
+        },
         leadingContent = when {
             onToggle != null -> { { Checkbox(checked = d.long("completed_at") != null, onCheckedChange = onToggle) } }
             // The glyph the web app uses, for the reason it gives: a history

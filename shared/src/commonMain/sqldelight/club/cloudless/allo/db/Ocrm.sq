@@ -40,7 +40,22 @@ CREATE TABLE item (
     next_at INTEGER,
     -- The version the server had when this row was last read or written, for
     -- the file transport. Null with the module, which versions nothing.
-    etag TEXT
+    etag TEXT,
+    -- When the server refused what this row carried, and what it said (#138).
+    --
+    -- A refusal of the content - 400, 409, 422 - will be refused again for
+    -- ever, so the op is dropped and never retried. That part was right. What
+    -- was not is that the row went with it: somebody wrote something, a
+    -- background sync threw it away, and the only trace was a counter living
+    -- in memory until the next run cleared it.
+    --
+    -- So the row stays, marked. `rejected_at` is the flag as well as the
+    -- timestamp - null means it was never refused - and the status and the
+    -- server's own words are kept because "the server said no" without saying
+    -- what it said is the same dead end one step along.
+    rejected_at INTEGER,
+    rejected_status INTEGER,
+    rejected_reason TEXT
 );
 CREATE UNIQUE INDEX item_remote ON item(kind, remote_id);
 CREATE INDEX item_contact ON item(book, contact, kind);
@@ -210,9 +225,23 @@ remindersByNext:
 SELECT * FROM item WHERE book = ? AND kind = 'reminder' ORDER BY next_at IS NULL, next_at;
 
 -- Every column of the row is given, so a replace loses nothing (see upsertContact).
+-- The refusal travels with the row rather than being a separate write, so
+-- that reading a row, changing a field and writing it back cannot quietly
+-- clear a mark nobody meant to clear (#138). Clearing it is something a caller
+-- asks for, by writing a row with it unset.
 upsertItem:
-INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at, etag)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at, etag, rejected_at, rejected_status, rejected_reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Marking is its own statement, not an upsert of a row read a moment ago: the
+-- outbox is holding an op, not the row, and re-reading it to write it back
+-- would be a read and a write where one write will do.
+markItemRejected:
+UPDATE item SET rejected_at = :at, rejected_status = :status, rejected_reason = :reason
+WHERE local_id = :localId;
+
+rejectedItems:
+SELECT * FROM item WHERE rejected_at IS NOT NULL ORDER BY rejected_at DESC;
 
 deleteItem:
 DELETE FROM item WHERE local_id = ?;

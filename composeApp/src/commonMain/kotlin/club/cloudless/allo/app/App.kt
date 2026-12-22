@@ -43,6 +43,10 @@ sealed interface Screen {
     data object Journal : Screen
     data object Sync : Screen
 
+    /** What the server refused, which is still here (#138). Reached from the
+     *  sync screen, because that is where somebody is told it happened. */
+    data object Refused : Screen
+
     /** Copying people out of the phone's own address book. */
     data object Import : Screen
 
@@ -156,6 +160,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 Screen.Pets -> PetsScreen(ocrm, nav, m)
                 Screen.Journal -> JournalScreen(ocrm, nav, notify, m)
                 Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
+                Screen.Refused -> RefusedScreen(ocrm, nav, notify, m)
                 Screen.Import -> ImportScreen(ocrm, nav, platform, notify, m)
                 // Connecting after the fact: the same screen, without the
                 // offer to carry on without an account, since the person is

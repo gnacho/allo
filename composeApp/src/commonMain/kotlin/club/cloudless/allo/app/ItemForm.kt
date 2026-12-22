@@ -168,9 +168,7 @@ fun ItemForm(
                     else -> OutlinedTextField(text2, { text2 = it }, label = { Text(if (kind == Kind.NOTE) stringResource(Res.string.form_text) else stringResource(Res.string.form_details)) },
                         minLines = 3, modifier = Modifier.fillMaxWidth())
                 }
-                if (existing?.remoteId == null && existing != null) {
-                    Text(stringResource(Res.string.form_not_sent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                SendStateNote(existing)
             }
         },
         confirmButton = { TextButton(enabled = ready, onClick = { onSave(build()) }) { Text(stringResource(Res.string.action_save)) } },

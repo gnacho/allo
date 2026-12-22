@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
@@ -95,7 +96,19 @@ fun JournalScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier
                     val day = Journal.writtenAbout(d)?.let { shortDate(CivilDate.ofEpochSecond(it), today) }.orEmpty()
                     val who = Journal.mentionsOf(d).mapNotNull(nameOf)
                     ListItem(
-                        overlineContent = { Text(day + if (e.waitingToSend) " · " + stringResource(Res.string.item_unsynced) else "") },
+                        // Refused is not waiting, and a diary entry is the kind
+                        // of thing somebody would least like quietly dropped
+                        // (#138).
+                        overlineContent = {
+                            Text(
+                                day + when {
+                                    e.rejected -> " · " + stringResource(Res.string.item_refused)
+                                    e.waitingToSend -> " · " + stringResource(Res.string.item_unsynced)
+                                    else -> ""
+                                },
+                                color = if (e.rejected) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            )
+                        },
                         headlineContent = { Text(itemTitle(e), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             val sub = listOf(
@@ -235,9 +248,7 @@ fun JournalForm(
                     }
                 }
 
-                if (item != null && item.remoteId == null) {
-                    Text(stringResource(Res.string.form_not_sent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                SendStateNote(item)
             }
         },
         confirmButton = {
