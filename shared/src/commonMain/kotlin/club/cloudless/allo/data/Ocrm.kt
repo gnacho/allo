@@ -685,6 +685,8 @@ class Ocrm(
                     emails = card?.emails.orEmpty(),
                     organization = card?.organization,
                     note = card?.note,
+                    birthday = card?.birthday,
+                    cadence = card?.let(Cadence::of),
                 )
             }
         val items = books().flatMap { b -> q.itemsOfBook(b).executeAsList().mapNotNull { it.toItem() } }

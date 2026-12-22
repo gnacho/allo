@@ -40,6 +40,14 @@ object Export {
         val emails: List<String> = emptyList(),
         val organization: String? = null,
         val note: String? = null,
+        /** `BDAY` as `(year?, month, day)`, year-less when the card has no
+         *  year. Written down because the app itself reads it - a birthday on
+         *  a card and in no row is still put on Upcoming - so a file without it
+         *  is missing something the phone was reminding somebody about. */
+        val birthday: Triple<Int?, Int, Int>? = null,
+        /** How often somebody decided to keep in touch with this person, picked
+         *  by hand on their sheet and nowhere else (#162). */
+        val cadence: Cadence? = null,
     )
 
     /**
@@ -69,6 +77,10 @@ object Export {
         val repeats: String,
         val about: String,
         val nobody: String,
+        /** The heading the sheet uses for the how-often setting. */
+        val howOften: String,
+        /** What each rhythm is called, as the sheet calls it. */
+        val cadences: Map<Cadence, String> = emptyMap(),
         /** What to say about somebody held only as a UID this phone cannot
          *  resolve. Never the relationship type: see #51 and `Titles`. */
         val unknownEnd: String,
@@ -145,6 +157,8 @@ object Export {
             p.phones.filter { it.isNotBlank() }.forEach { add(w.phone to it) }
             p.emails.filter { it.isNotBlank() }.forEach { add(w.email to it) }
             p.organization?.takeIf { it.isNotBlank() }?.let { add(w.organization to it) }
+            p.birthday?.let { (year, month, day) -> add(w.born to date(year, month, day)) }
+            p.cadence?.let { add(w.howOften to (w.cadences[it] ?: it.wire)) }
         }
         if (facts.isNotEmpty()) {
             for ((label, value) in facts) append("- ").append(label).append(": ").append(oneLine(value)).append('\n')
@@ -254,6 +268,10 @@ object Export {
         val year = d.long("year")?.toInt()
         return if (year == null) pad(month) + "-" + pad(day) else "$year-${pad(month)}-${pad(day)}"
     }
+
+    /** A card's date, which is sometimes a day and month with no year. */
+    private fun date(year: Int?, month: Int, day: Int): String =
+        if (year == null) pad(month) + "-" + pad(day) else "$year-${pad(month)}-${pad(day)}"
 
     private fun money(cents: Long, currency: String?): String {
         val sign = if (cents < 0) "-" else ""
