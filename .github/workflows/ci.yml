@@ -166,6 +166,16 @@ jobs:
       - name: A switch says when the system is refusing it
         run: python3 tools/check-permission-switches.py
 
+      # The screen that asks for the address book used to promise, on every
+      # phone and in every state, that this app never writes anything back and
+      # that the permission is used nowhere else. Measured with the mirror on
+      # and the permission then revoked: eight rows written by this app were in
+      # the address book, unable to be taken back, while that sentence was on
+      # screen (#224). It is read at the moment somebody decides whether to
+      # grant a permission, so it has to be true on the phone reading it.
+      - name: What the app promises about the address book is true
+        run: python3 tools/check-what-the-app-promises-about-the-address-book.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The

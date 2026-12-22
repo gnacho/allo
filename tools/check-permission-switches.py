@@ -64,9 +64,20 @@ def main() -> int:
     problems = []
     for name in permissions:
         flag = f"platform.{name}Allowed"
-        # The switch itself. A permission with no switch is not something
-        # somebody can be told is on, so there is nothing to check.
-        where = [f for f, text in screens.items() if f"platform.{name}Enabled" in text or f"platform.{name}Contacts" in text]
+        # The switch itself, which is the screen that *sets* the setting. A
+        # permission with no switch is not something somebody can be told is
+        # on, so there is nothing to check.
+        #
+        # Setting and not merely naming: the refusal screen in the importer
+        # reads `platform.mirrorContacts` to say, truthfully, that the mirror
+        # is writing to the address book this app has just been refused (#224).
+        # Reading it was enough to be asked here for a notice about a switch
+        # that screen does not have, and it already says the same thing in its
+        # own words, with the same button.
+        where = [
+            f for f, text in screens.items()
+            if re.search(rf"platform\.{name}(?:Enabled|Contacts)\s*=[^=]", text)
+        ]
         if not where:
             continue
 

@@ -148,6 +148,15 @@ class MainActivity : FragmentActivity() {
          * Permissions in a group have not been granted together since
          * Android 6; the dialog mentioning "contacts" covers both and asks
          * once.
+         *
+         * That first measurement is about `pm grant` and nothing asking at
+         * runtime. Measured again while writing #224: with WRITE_CONTACTS
+         * granted, revoking only READ_CONTACTS and relaunching got it back as
+         * `granted=true` with no dialog shown at all, because the system
+         * grants a permission whose group already has one without asking. So
+         * the two are not independent either, and asking for both at once is
+         * the honest shape of a single dialog rather than a way of sneaking a
+         * second permission into it.
          */
         override val mirrorAllowed: Boolean
             get() = MIRROR_PERMISSIONS.all {
