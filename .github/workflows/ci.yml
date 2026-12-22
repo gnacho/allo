@@ -187,6 +187,16 @@ jobs:
       - name: What the app promises about the credential is true
         run: python3 tools/check-what-the-app-promises-about-the-credential.py
 
+      # The backup says a new phone can be put back "the way this one is", and
+      # for a while it carried every person, every row and none of the seven
+      # switches that decide what the app does: measured on a device, a real
+      # file with ['allo', 'exported_at', 'contacts', 'items', 'pending']
+      # written by a phone with call watching on (#232). A switch is easy to
+      # add and easy to forget, and forgetting is silent, so the list of
+      # settings is read off the interface rather than kept by hand.
+      - name: The backup carries the phone's own switches
+        run: python3 tools/check-the-backup-carries-the-switches.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The

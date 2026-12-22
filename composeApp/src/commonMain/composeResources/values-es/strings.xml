@@ -313,6 +313,7 @@
         <item quantity="one">Una de ellas se guardó con otra cuenta, así que está en el libro de este teléfono.</item>
         <item quantity="other">%1$d de ellas se guardaron con otra cuenta, así que están en el libro de este teléfono.</item>
     </plurals>
+    <string name="restore_done_held">Siguen apagados, porque este móvil no ha dado lo que necesitan: %1$s.</string>
     <string name="export_made_on">Exportado el</string>
     <string name="export_people">personas</string>
     <string name="export_entries">apuntes</string>

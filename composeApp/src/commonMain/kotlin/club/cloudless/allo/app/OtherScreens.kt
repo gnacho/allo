@@ -173,10 +173,10 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
         // something somebody does on purpose, not a setting they leave on.
         if (platform.canSaveFile) {
             item { ExportRow(ocrm, platform, notify) }
-            item { BackupRow(ocrm, platform, notify) }
+            item { BackupRow(ocrm, platform, accent, notify) }
         }
         if (platform.canReadFile) {
-            item { RestoreRow(ocrm, platform, notify) }
+            item { RestoreRow(ocrm, platform, accent, notify) }
         }
         item { SectionTitle(stringResource(Res.string.more_settings)) }
         item { AccentRow(accent) }
@@ -749,18 +749,65 @@ private fun ExportRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) ->
  * phone, and a format that tried to be both would be bad at both.
  */
 @Composable
-private fun BackupRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -> Unit) {
+private fun BackupRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoice, notify: (String) -> Unit) {
     val done = stringResource(Res.string.backup_done)
     val failed = stringResource(Res.string.export_failed)
     ListItem(
         headlineContent = { Text(stringResource(Res.string.more_backup)) },
         supportingContent = { Text(stringResource(Res.string.more_backup_hint)) },
         modifier = Modifier.clickable {
-            platform.saveText(Backup.fileName(ocrm.today()), Backup.write(ocrm.backup()), "application/json") { written ->
+            platform.saveText(Backup.fileName(ocrm.today()), Backup.write(ocrm.backup(platform.switches(accent))), "application/json") { written ->
                 notify(if (written) done else failed)
             }
         },
     )
+}
+
+/**
+ * The phone's own switches, as the file carries them (#232).
+ *
+ * `takeIf` rather than the value on its own: a platform without the feature
+ * says nothing about it, instead of saying `false`. Desktop has no mirror, and
+ * a file written there must not arrive on a phone and switch its mirror off.
+ */
+private fun PlatformActions.switches(accent: AccentChoice) = Backup.Settings(
+    accent = accent.current.name,
+    notify = notifyEnabled.takeIf { canNotify },
+    notifyHour = notifyHour,
+    digestWeekday = digestWeekday,
+    calls = callsEnabled.takeIf { canWatchCalls },
+    mirror = mirrorContacts.takeIf { canMirrorContacts },
+    lock = lockEnabled.takeIf { canLock },
+)
+
+/**
+ * Puts back what this phone can be set to, and answers with what it could not.
+ *
+ * [Backup.restorable] decides, so the rule is in one place and under test:
+ * switching off is always honoured, switching on only where this phone says it
+ * is allowed. A switch written `true` with no permission behind it is a switch
+ * that says ON and does nothing (#176, #224), and a restore is the worst
+ * moment to make one - nobody is looking at that screen, they are looking at
+ * the counts.
+ */
+private fun PlatformActions.put(s: Backup.Settings, accent: AccentChoice): List<Backup.Held> {
+    val (apply, held) = Backup.restorable(
+        s,
+        Backup.Allowed(
+            notify = canNotify && notifyAllowed,
+            calls = canWatchCalls && callsAllowed,
+            mirror = canMirrorContacts && mirrorAllowed,
+            lock = canLock,
+        ),
+    )
+    apply.accent?.let { accent.choose(Palette.Accent.of(it)) }
+    apply.notifyHour?.let { notifyHour = it }
+    apply.digestWeekday?.let { digestWeekday = it }
+    apply.notify?.let { notifyEnabled = it }
+    apply.calls?.let { callsEnabled = it }
+    apply.mirror?.let { mirrorContacts = it }
+    apply.lock?.let { lockEnabled = it }
+    return held
 }
 
 /**
@@ -772,9 +819,22 @@ private fun BackupRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) ->
  * a restore that says "done" and nothing else is a restore nobody can check.
  */
 @Composable
-private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -> Unit) {
+private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoice, notify: (String) -> Unit) {
     var asking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Backup.Plan?>(null) }
+    var held by remember { mutableStateOf<List<Backup.Held>>(emptyList()) }
+    // Named with the same words as the switches themselves, which is the whole
+    // point of saying it: somebody has to be able to find them.
+    val heldNames = held.map { h ->
+        stringResource(
+            when (h) {
+                Backup.Held.NOTIFY -> Res.string.notify_setting
+                Backup.Held.CALLS -> Res.string.calls_setting
+                Backup.Held.MIRROR -> Res.string.mirror_setting
+                Backup.Held.LOCK -> Res.string.sync_lock
+            },
+        )
+    }
     val notBackup = stringResource(Res.string.restore_not_a_backup)
     val cancelled = stringResource(Res.string.restore_nothing_chosen)
     ListItem(
@@ -798,7 +858,12 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -
                             // Told apart on purpose: "you picked the wrong
                             // file" and "nothing happened" are different
                             // things to have just done.
-                            if (content == null) notify(notBackup) else result = ocrm.restore(content)
+                            if (content == null) {
+                                notify(notBackup)
+                            } else {
+                                result = ocrm.restore(content)
+                                held = platform.put(content.settings, accent)
+                            }
                         }
                     }
                 }) { Text(stringResource(Res.string.action_restore)) }
@@ -821,6 +886,12 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) -
                         // phone's own book, and a count with no address is how
                         // somebody concludes the restore did nothing (#130).
                         plan.movedHere.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.restore_done_moved, it, it) },
+                        // What the file asked for and this phone would not do
+                        // unasked. A switch set to ON with no permission
+                        // behind it is the bug #176 and #224 both were, so
+                        // these are left off and named instead (#232).
+                        heldNames.takeIf { it.isNotEmpty() }
+                            ?.let { stringResource(Res.string.restore_done_held, it.joinToString(", ")) },
                     ).joinToString(" "),
                 )
             },

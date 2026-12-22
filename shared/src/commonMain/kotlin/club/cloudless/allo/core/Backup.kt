@@ -42,7 +42,109 @@ object Backup {
         val contacts: List<StoredContact>,
         val items: List<Item>,
         val pending: List<PendingOp>,
+        /** Absent from files written before #232, which reads as "nothing to
+         *  put back" rather than as "everything off". */
+        val settings: Settings = Settings.NONE,
     )
+
+    /**
+     * The phone's own settings, as opposed to data about anybody.
+     *
+     * None of this goes near the server - it is about one phone - and that is
+     * exactly why the backup is the only place it can travel. The hint over
+     * this feature says a new phone can be put back "the way this one is", and
+     * for a while the file held every person and every row and none of the
+     * seven switches that decide what the app actually does: measured on a
+     * device, a real file with `['allo', 'exported_at', 'contacts', 'items',
+     * 'pending']` written by a phone whose daily reminder and call watching
+     * were both on (#232).
+     *
+     * A phone restored with the reminder off is a phone that stops reminding,
+     * without saying so, which is the failure #188 is about.
+     *
+     * Every field is nullable, and null means "the file does not say". Older
+     * files say nothing about any of it, and a platform without a setting -
+     * desktop has no mirror - writes nothing rather than writing `false`,
+     * which would switch it off on the phone that does have one.
+     *
+     * What is deliberately **not** here: what has been snoozed, and which
+     * reminders have already gone out today. Those are about a day, not about
+     * a phone, and the day a backup is restored is not the day it was written.
+     */
+    data class Settings(
+        val accent: String? = null,
+        val notify: Boolean? = null,
+        val notifyHour: Int? = null,
+        val digestWeekday: Int? = null,
+        val calls: Boolean? = null,
+        val mirror: Boolean? = null,
+        val lock: Boolean? = null,
+    ) {
+        companion object {
+            /** Nothing said, which is what a file from before #232 says. */
+            val NONE = Settings()
+        }
+    }
+
+    /**
+     * Which of the switches the phone being restored onto could honour.
+     *
+     * Asked of the platform, because three of the seven are not the app's to
+     * decide: the mirror needs the address book, the call watching needs the
+     * phone state, and the reminder needs notifications. The app lock needs
+     * the phone to have a lock at all.
+     */
+    data class Allowed(
+        val notify: Boolean,
+        val calls: Boolean,
+        val mirror: Boolean,
+        val lock: Boolean,
+    )
+
+    /** A switch the file wanted on that this phone will not be told to turn on. */
+    enum class Held { NOTIFY, CALLS, MIRROR, LOCK }
+
+    /** @param settings what to apply, @param held what was left alone and why it needs saying. */
+    data class Restorable(val settings: Settings, val held: List<Held>)
+
+    /**
+     * What of [s] this phone can be set to, and what it cannot.
+     *
+     * The rule is not "apply what the file says". Writing `true` into a switch
+     * whose permission has not been granted leaves a switch that says ON and
+     * does nothing, which is what #176 and #224 both were, and a restore is
+     * the worst moment to manufacture one: nobody is watching that screen,
+     * they are watching the counts.
+     *
+     * So: turning something **off** is always honoured, because nothing can
+     * refuse it. Turning something **on** is honoured only where the phone
+     * says it is allowed, and the rest comes back as [Held] for the screen to
+     * name. The times and the accent are always applied - an hour is harmless
+     * on a phone with the reminder off, and it is there for when it is turned
+     * on.
+     */
+    fun restorable(s: Settings, allowed: Allowed): Restorable {
+        val held = mutableListOf<Held>()
+        fun switch(wanted: Boolean?, may: Boolean, which: Held): Boolean? = when {
+            wanted != true -> wanted
+            may -> true
+            else -> {
+                held += which
+                // Not null: the file did say, and what it said cannot be done.
+                // False is the honest state of a switch nothing is behind.
+                false
+            }
+        }
+        return Restorable(
+            s.copy(
+                notify = switch(s.notify, allowed.notify, Held.NOTIFY),
+                calls = switch(s.calls, allowed.calls, Held.CALLS),
+                mirror = switch(s.mirror, allowed.mirror, Held.MIRROR),
+                lock = switch(s.lock, allowed.lock, Held.LOCK),
+            ),
+            held,
+        )
+    }
 
     /**
      * What restoring a [Content] onto what is already here would do.
@@ -89,7 +191,23 @@ object Backup {
             "contacts" to JsonValue.Arr(content.contacts.map(::contact)),
             "items" to JsonValue.Arr(content.items.map(::item)),
             "pending" to JsonValue.Arr(content.pending.mapNotNull(::op)),
+            // Not a version bump. An older app reading this ignores the key
+            // and restores everything else, which is the behaviour wanted on
+            // the day a phone is lost; bumping VERSION would make that same
+            // app refuse the whole file over seven switches (`version >
+            // VERSION` is a refusal, by design).
+            "settings" to settings(content.settings),
         )
+    )
+
+    private fun settings(s: Settings) = jsonObj(
+        "accent" to s.accent,
+        "notify" to s.notify,
+        "notify_hour" to s.notifyHour?.toLong(),
+        "digest_weekday" to s.digestWeekday?.toLong(),
+        "calls" to s.calls,
+        "mirror" to s.mirror,
+        "lock" to s.lock,
     )
 
     /** `allo-backup-2026-12-20.json`, so a folder of them sorts by date. */
@@ -149,6 +267,20 @@ object Backup {
             contacts = root.array("contacts").orEmpty().mapNotNull { readContact(it) },
             items = root.array("items").orEmpty().mapNotNull { readItem(it) },
             pending = root.array("pending").orEmpty().mapNotNull { readOp(it) },
+            settings = readSettings(root.obj("settings")),
+        )
+    }
+
+    private fun readSettings(o: JsonValue.Obj?): Settings {
+        if (o == null) return Settings.NONE
+        return Settings(
+            accent = o.string("accent"),
+            notify = o.bool("notify"),
+            notifyHour = o.long("notify_hour")?.toInt(),
+            digestWeekday = o.long("digest_weekday")?.toInt(),
+            calls = o.bool("calls"),
+            mirror = o.bool("mirror"),
+            lock = o.bool("lock"),
         )
     }
 

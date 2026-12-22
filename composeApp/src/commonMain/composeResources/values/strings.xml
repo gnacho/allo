@@ -313,6 +313,7 @@
         <item quantity="one">One of them was saved with a different account, so they are in this phone's own book.</item>
         <item quantity="other">%1$d of them were saved with a different account, so they are in this phone's own book.</item>
     </plurals>
+    <string name="restore_done_held">Still off, because this phone has not given what they need: %1$s.</string>
     <string name="export_made_on">Exported on</string>
     <string name="export_people">people</string>
     <string name="export_entries">entries</string>
