@@ -126,6 +126,12 @@ jobs:
       - name: The briefing says what is known
         run: python3 tools/check-the-briefing-says-what-is-known.py
 
+      # The readable file - the archive, since #164 - read a paid debt and a
+      # finished task exactly like live ones, and a file that is kept and is
+      # wrong is believed.
+      - name: The archive says what is over
+        run: python3 tools/check-the-archive-says-what-is-over.py
+
       # The home screen said `Synced today` while a revoked token had every
       # request refused: `lastSyncAt` is kept at the last run that worked, so a
       # screen reading the time without the error reads a true fact as a
