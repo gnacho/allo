@@ -1,6 +1,7 @@
 package club.cloudless.allo.data
 
 import club.cloudless.allo.core.Names
+import club.cloudless.allo.core.Phones
 import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Calls
 import club.cloudless.allo.core.CivilDate
@@ -452,7 +453,7 @@ class Ocrm(
             // backslashes, and escaping the folded form separately would let
             // the two disagree about what was typed.
             val like = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            q.searchContacts(book, like, Names.fold(like)).executeAsList()
+            q.searchContacts(book, like, Names.fold(like), Phones.digitsTyped(query)).executeAsList()
         }
 
     /**
