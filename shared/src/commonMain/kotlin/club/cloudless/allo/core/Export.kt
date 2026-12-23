@@ -210,6 +210,24 @@ object Export {
      *   quietly left out.
      */
     fun markdown(people: List<Person>, items: List<Item>, today: CivilDate, w: Words): String {
+        // What somebody wrote, not what the server kept of it (#250). The two
+        // are the same row everywhere except an edit the server refused: there
+        // `data` is the server's older version, read back on purpose so no
+        // screen shows an edit that will never land, and the wording that was
+        // refused lives in `rejectedInput` and nowhere else on earth - the op
+        // carrying it was dropped (#234).
+        //
+        // This file is not a screen. It promises "everything written about
+        // them" and since #164 it is the archive, the copy somebody keeps, so
+        // the words it leaves out are words they no longer have. Measured
+        // before this: a refused note went into the file as the server's older
+        // sentence, with no sign that the one its author wrote had existed.
+        //
+        // Converted here rather than where an entry is printed so the whole
+        // document agrees: the date a row is filed under, the order rows come
+        // in and the people a row is about are all read from the same wording
+        // that is shown.
+        val written = items.map { it.copy(data = it.asWritten) }
         val sorted = people.sortedWith(compareBy({ it.name.lowercase() }, { it.uid }))
         val known = sorted.map { it.uid }.toSet()
         // A relationship keeps the other end as a UID, and a UID is not a name:
@@ -220,9 +238,9 @@ object Export {
         // somebody reading one person's section should see it there. It is the
         // same row, not a copy: the file is read by people, not merged.
         val byPerson = sorted.associate { p ->
-            p.uid to items.filter { p.uid in Feed.peopleIn(it) }
+            p.uid to written.filter { p.uid in Feed.peopleIn(it) }
         }
-        val loose = items.filter { i -> Feed.peopleIn(i).none { it in known } }
+        val loose = written.filter { i -> Feed.peopleIn(i).none { it in known } }
 
         return buildString {
             append("# ").append(oneLine(w.title)).append("\n\n")

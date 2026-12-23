@@ -443,4 +443,70 @@ class ExportTest {
         assertFalse("local:default/" in out || "/carddav/" in out, "a book is not something a reader has to know about")
         assertTrue("1 personas · 2 apuntes" in out)
     }
+
+    @Test
+    fun `the archive keeps the words that were written, not the ones the server kept of them`() {
+        // Measured on a device before this: a note whose edit the server
+        // refused went into the file as the server's older sentence, and the
+        // words its author wrote were nowhere in it. They are nowhere else
+        // either - the op carrying them was dropped, and `rejectedInput` is
+        // what is left (#234). The file promises "everything written about
+        // them" and is the copy somebody keeps (#164, #238), so leaving them
+        // out leaves them out of the only copy there is (#250).
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("n1", Kind.NOTE, "ana", "title" to "SEGUNDO", "body" to "lo que el servidor conservo").copy(
+                    rejectedAt = 1_700_000_500,
+                    rejectedStatus = 400,
+                    rejectedInput = jsonObj("title" to "TERCER INTENTO", "body" to "lo que yo escribi"),
+                ),
+            ),
+            today, words,
+        )
+
+        assertContains(out, "TERCER INTENTO")
+        assertContains(out, "lo que yo escribi")
+        assertFalse("SEGUNDO" in out, "the server's older heading is not what somebody wrote")
+        assertFalse("lo que el servidor conservo" in out, "nor its older words")
+    }
+
+    @Test
+    fun `a refused edit is filed under the date it was given, so the file reads in the order it says`() {
+        // The conversion is done once for the whole document rather than
+        // where an entry is printed: a refused edit that moved a date would
+        // otherwise be shown under the new date and sorted under the old one.
+        val out = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("t1", Kind.TASK, "ana", "title" to "Llamar al taller", "due_at" to day(19_990)).copy(
+                    rejectedAt = 1_700_000_500,
+                    rejectedInput = jsonObj("due_at" to day(19_995)),
+                ),
+                item("t2", Kind.TASK, "ana", "title" to "Recoger el coche", "due_at" to day(19_992)),
+            ),
+            today, words,
+        )
+
+        val order = out.lines().filter { it.startsWith("#### ") }
+        assertEquals(
+            listOf("#### 2024-09-29 · Llamar al taller", "#### 2024-09-26 · Recoger el coche"),
+            order,
+            "the written date is both what is shown and what the order is made of",
+        )
+    }
+
+    @Test
+    fun `a row nobody refused reads exactly as it did`() {
+        // The conversion is a no-op for every row but one, and a change that
+        // touches every row of every export has to be measured saying so.
+        val rows = listOf(
+            item("n1", Kind.NOTE, "ana", "title" to "Una nota", "body" to "su texto"),
+            item("t1", Kind.TASK, "ana", "title" to "Una tarea", "due_at" to day(19_990)),
+        )
+        assertEquals(
+            Export.markdown(listOf(ana), rows, today, words),
+            Export.markdown(listOf(ana), rows.map { it.copy(rejectedInput = null) }, today, words),
+        )
+    }
 }
