@@ -111,6 +111,125 @@ for lang, path in STRINGS.items():
         if f'name="{key}"' not in text:
             problems.append(f"`{key}` is missing from the {lang} strings (#192)")
 
+# 5. The empty share screen names a way out that is on it (#308).
+#
+#    Same shape one screen over, and worse, because this one arrives holding
+#    something nothing else is keeping. Measured with a plain-text share into a
+#    fresh install: "Add somebody first and the share will have somewhere to
+#    go", over a screen whose only tappable things were back, two kind chips
+#    and a search box. Leaving lands on Home, the intent is spent, and the text
+#    does not come back - so doing what the sentence asked cost the thing it
+#    was about. Checked after obeying it: the contact was there, `select
+#    count(*) from item` was 0.
+#
+#    So: the choice is a pure function a test can reach, the branch with nobody
+#    in it offers making somebody, the branch where a search came back empty
+#    does not, and the making happens here rather than by sending somebody to a
+#    sheet, which is what was losing the text.
+SHARE = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ShareScreen.kt"
+share = SHARE.read_text()
+
+# The resource itself and not a name starting with it: measured, renaming it
+# to `share_nobody_hintX` left this guard unable to fire, which is the same
+# hole a plain `in` left in the import gate (#306).
+if not re.search(r"share_nobody_hint\b", share):
+    print(
+        "check-people-search-points-somewhere: CANNOT CHECK\n"
+        "  - the share screen no longer says anything to somebody with no contacts, which is what\n"
+        "    #308 is about"
+    )
+    sys.exit(2)
+
+if "fun shareWayOut(" not in share:
+    print(
+        "check-people-search-points-somewhere: CANNOT CHECK\n"
+        "  - `shareWayOut` is gone, so nothing this can read decides what an empty share screen\n"
+        "    offers. That lived inline until #308 and no test could reach it"
+    )
+    sys.exit(2)
+
+# The call and not the declaration: `fun shareWayOut(` takes the two booleans
+# by name, and reading those back would check nothing at all.
+asked = re.search(r"(?<!fun )shareWayOut\((.*?)\)\)", share, re.S)
+if not asked:
+    problems.append(
+        "the share screen no longer asks `shareWayOut`, so one empty state is shown whatever is "
+        "there (#308)"
+    )
+else:
+    args = {}
+    for name in ("anybody", "anyMatch"):
+        found = re.search(rf"{name}\s*=\s*([^\n,]*)", asked.group(1))
+        if found:
+            args[name] = found.group(1)
+    if len(args) < 2:
+        print(
+            "check-people-search-points-somewhere: CANNOT CHECK\n"
+            "  - `shareWayOut` is no longer asked by the names of its two arguments, so there is\n"
+            "    no telling which of them is read off what (#308)"
+        )
+        sys.exit(2)
+    if "people" not in args["anybody"]:
+        problems.append(
+            "the share screen decides what to offer without looking at whether it has anybody at "
+            "all, which is the only case with no way on (#308)"
+        )
+    if "matches" not in args["anyMatch"]:
+        problems.append(
+            "the share screen decides what to offer without looking at whether anybody matches "
+            "what was typed, so a search that found nobody is offered a new card (#308, #192)"
+        )
+
+# The arm with nobody in it is the one that has to offer something, and the arm
+# where the search came back empty is the one that must not: a card made from a
+# half-typed name is a card nobody asked for.
+add_arm = re.search(r"ShareWayOut\.ADD_SOMEBODY\s*->\s*\{(.*?)\n            \}", share, re.S)
+if not add_arm:
+    problems.append(
+        "the share screen has no `ShareWayOut.ADD_SOMEBODY` branch, so an app with nobody in it "
+        "gets one of the other two and no way on (#308)"
+    )
+elif "adding = true" not in add_arm.group(1):
+    problems.append(
+        "the branch for a share into an app with nobody in it offers no way to add anybody. That "
+        "is #308: the sentence asked for one and the screen had none (#308)"
+    )
+
+narrow_arm = re.search(r"ShareWayOut\.NARROW_THE_SEARCH\s*->(.*?)ShareWayOut\.", share, re.S)
+if narrow_arm and "adding = true" in narrow_arm.group(1):
+    problems.append(
+        "the share screen offers a new card when a search came back empty. The name was "
+        "half-typed, not missing, which is the line #192 drew one screen over (#308, #192)"
+    )
+
+# Held here rather than handed to a sheet. The people list opens the new
+# contact and is right to; this screen doing the same is how the text was lost.
+made = re.search(r"val made = ocrm\.newContact\((.*?)\n\s*\}\)", share, re.S)
+if not made:
+    problems.append(
+        "nothing on the share screen makes a contact, so the way out it names is somewhere else "
+        "again (#308)"
+    )
+else:
+    if "picked" not in made.group(1):
+        problems.append(
+            "the share screen makes a contact and does not go on with them in hand, so the text "
+            "it is holding has nowhere to go (#308)"
+        )
+    if "nav." in made.group(1):
+        problems.append(
+            "the share screen navigates away after making a contact. That is exactly how #308 "
+            "lost the text: leaving spends the intent and nothing brings it back"
+        )
+
+for lang, path in STRINGS.items():
+    text = path.read_text()
+    # The dialog's own words, because a missing string is a crash at the moment
+    # the only way out of this screen is being offered.
+    for key in ("share_nobody_hint", "people_new_contact", "people_full_name", "action_create"):
+        if f'name="{key}"' not in text:
+            problems.append(f"`{key}` is missing from the {lang} strings (#308)")
+
 if problems:
     print("check-people-search-points-somewhere: FAIL")
     for p in problems:
@@ -119,5 +238,6 @@ if problems:
 
 print(
     "check-people-search-points-somewhere: OK (the screen asks, the title and hint change, the "
-    "list under them says which book, and the sheet opens it)"
+    "list under them says which book, the sheet opens it, and an empty share screen offers the "
+    "way out it names without losing what it is holding)"
 )

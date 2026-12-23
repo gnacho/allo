@@ -680,7 +680,9 @@
     <string name="share_search">Busca personas</string>
     <string name="share_everybody">Todas las personas</string>
     <string name="share_saved">Guardado en %1$s</string>
-    <string name="share_nobody_hint">Añade primero a alguien y lo compartido tendrá dónde ir.</string>
+    <!-- #308: se dice en una pantalla que lleva un texto que no guarda nadie
+         más, así que la salida que nombra tiene que estar en la propia pantalla. -->
+    <string name="share_nobody_hint">Añade aquí a la primera persona y esto va directo a su ficha.</string>
     <string name="cadence_title">Cada cuánto quieres saber de esta persona</string>
     <string name="cadence_hint">Solo se avisa de las personas con un ritmo puesto. Del resto, nada.</string>
     <string name="cadence_none">No avisarme</string>
