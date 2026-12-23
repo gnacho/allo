@@ -164,6 +164,15 @@ object Backup {
         val contactsKept: Int,
         /** Rows already here in the same version or newer. */
         val itemsKept: Int,
+        /**
+         * Rows in [items] that were already here in an older version, and are
+         * being written over it rather than added (#296).
+         *
+         * Counted apart because the dialog before the restore promises that
+         * nothing already here changes, and the one after it used to call
+         * every row in [items] added.
+         */
+        val itemsOverwritten: Int = 0,
         /** Rows whose person is on no card, here or in the file. */
         val orphans: Int,
         /** People the file filed under a book this phone does not have, moved
@@ -564,10 +573,35 @@ object Backup {
 
         // Rows are matched on local_id, and the newer version wins, so
         // restoring the same file twice changes nothing the second time.
+        //
+        // And on what the server calls the row, which is the match that was
+        // missing (#296). `local_id` is this phone's own name for a row, and a
+        // row read back from a server is given a fresh one - `existing?.localId
+        // ?: newLocalId()` - so on a phone that has synced, which is every
+        // phone a backup is restored onto, the file's name for a row the server
+        // sent is a name this database has never held. Each of them read as
+        // missing here, and `upsertItem` writes with `INSERT OR REPLACE`
+        // against `UNIQUE INDEX item_remote ON item(kind, remote_id)`, so the
+        // row that was here was deleted and the file's older version took its
+        // place - without the comparison below ever running. Measured on a
+        // device: a row saying `LO QUE ESCRIBI HOY` replaced by the file's
+        // `Incoming call` from before it, counted as added, under a dialog
+        // promising that a backup from before today cannot undo what was
+        // written since.
+        //
+        // Matched on the pair, because that is what the index is unique on: the
+        // same numeric id under a different kind is a different row.
+        val byRemote = items.filter { it.remoteId != null }.associateBy { it.kind to it.remoteId }
+        fun here(row: Item): Item? = mine[row.localId] ?: byRemote[row.kind to row.remoteId]
         val (write, keep) = content.items.partition { row ->
-            val existing = mine[row.localId]
+            val existing = here(row)
             existing == null || row.updatedAt > existing.updatedAt
         }
+            // Written under the name this phone already gave it, so the row is
+            // updated rather than deleted and replaced. `INSERT OR REPLACE`
+            // takes the etag and anything marked about a refusal with it, and
+            // leaves a queued upload pointing at a `local_id` that is gone.
+            .let { (w, k) -> w.map { row -> here(row)?.localId?.let { row.copy(localId = it) } ?: row } to k }
 
         // Only what will be in the database can be uploaded, and a delete is
         // never queued again: the row it would delete may be alive on this
@@ -628,6 +662,11 @@ object Backup {
             pending = queue,
             contactsKept = keptCards.size,
             itemsKept = keep.size,
+            // Not added: put back over a row that was here in an older
+            // version. Saying "added" of those is the confusion #288 was, one
+            // screen over - and here it is the sentence that asked for
+            // permission that it contradicts (#296).
+            itemsOverwritten = write.count { row -> mine[row.localId] != null },
             orphans = orphans,
             markFavorite = markFavorite,
             // People, not cards. A card with no readable uid is still somebody,

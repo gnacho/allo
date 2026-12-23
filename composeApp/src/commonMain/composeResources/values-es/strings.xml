@@ -328,6 +328,10 @@
         <item quantity="one">%1$d entrada</item>
         <item quantity="other">%1$d entradas</item>
     </plurals>
+    <plurals name="restore_done_over">
+        <item quantity="one">%1$d estaba aquí en una versión anterior y la del fichero la ha sustituido.</item>
+        <item quantity="other">%1$d estaban aquí en una versión anterior y las del fichero las han sustituido.</item>
+    </plurals>
     <plurals name="restore_done_kept">
         <item quantity="one">%1$d ya estaba aquí y se ha dejado como estaba.</item>
         <item quantity="other">%1$d ya estaban aquí y se han dejado como estaban.</item>

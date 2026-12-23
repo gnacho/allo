@@ -20,14 +20,75 @@ class BackupTest {
     private fun stored(href: String, uid: String, dirty: Boolean = false, favorite: Boolean = false) =
         StoredContact(href = href, book = "local:default/", etag = "\"e1\"", vcard = card(uid), dirty = dirty, favorite = favorite)
 
+    // The server's name for the row is derived from this phone's rather than
+    // shared by every row: `UNIQUE INDEX item_remote ON item(kind, remote_id)`
+    // means two rows cannot hold the same one, and a fixture that gave them all
+    // `"7"` was a database state the app cannot be in. Harmless until the
+    // restore started matching on it (#296), when it turned three unrelated
+    // rows into one.
     private fun row(id: String, uid: String?, at: Long, summary: String = "Una charla") =
-        Item(id, "7", Kind.ACTIVITY, "local:default/", uid, jsonObj("summary" to summary, "happened_at" to at), at)
+        Item(id, "r-$id", Kind.ACTIVITY, "local:default/", uid, jsonObj("summary" to summary, "happened_at" to at), at)
 
     private fun content(
         contacts: List<StoredContact> = emptyList(),
         items: List<Item> = emptyList(),
         pending: List<PendingOp> = emptyList(),
     ) = Backup.Content(1_700_000_000, contacts, items, pending)
+
+    @Test
+    fun `a row the server named is one row, whatever this phone called it`() {
+        // The phone a backup is restored onto has synced, so every row the
+        // server sent was given a fresh `local_id` here - the file's name for
+        // it is a name this database has never held. Measured before the fix,
+        // on a device: the row here said `LO QUE ESCRIBI HOY`, the file's
+        // older version said `Incoming call`, and the restore deleted the
+        // first and put the second in its place, counted as added (#296).
+        val fromServer = row("local-NEW", "ana-1", 500, "lo que escribi hoy").copy(remoteId = "7")
+        val fromFile = row("local-OLD", "ana-1", 100, "lo del fichero").copy(remoteId = "7")
+        val plan = Backup.plan(content(items = listOf(fromFile)), listOf(stored("/b/ana.vcf", "ana-1")), listOf(fromServer))
+        assertEquals(emptyList(), plan.items, "nothing to write: it is here, in a newer version")
+        assertEquals(1, plan.itemsKept)
+        assertEquals(0, plan.itemsOverwritten)
+    }
+
+    @Test
+    fun `the file's newer version is written onto the row that is here`() {
+        // The rule itself does not change - the newer version wins - but it
+        // has to land on the row rather than next to it: `INSERT OR REPLACE`
+        // against `UNIQUE(kind, remote_id)` deletes the one here, with its
+        // etag, anything marked about a refusal, and any queued upload
+        // pointing at that `local_id`.
+        val here = row("local-NEW", "ana-1", 100, "lo viejo").copy(remoteId = "7")
+        val file = row("local-OLD", "ana-1", 500, "lo nuevo del fichero").copy(remoteId = "7")
+        val plan = Backup.plan(content(items = listOf(file)), listOf(stored("/b/ana.vcf", "ana-1")), listOf(here))
+        assertEquals(1, plan.items.size)
+        assertEquals("local-NEW", plan.items.single().localId, "the name this phone already gave it")
+        assertEquals("lo nuevo del fichero", plan.items.single().data.string("summary"))
+        assertEquals(1, plan.itemsOverwritten, "said as replaced rather than counted as added")
+        assertEquals(0, plan.itemsKept)
+    }
+
+    @Test
+    fun `the same id under another kind is another row`() {
+        // The index is unique on the pair, so the match has to be too.
+        val here = row("local-NEW", "ana-1", 100).copy(kind = Kind.NOTE, remoteId = "7")
+        val file = row("local-OLD", "ana-1", 100).copy(remoteId = "7")
+        val plan = Backup.plan(content(items = listOf(file)), listOf(stored("/b/ana.vcf", "ana-1")), listOf(here))
+        assertEquals(1, plan.items.size, "an activity is not the note that shares its number")
+        assertEquals("local-OLD", plan.items.single().localId)
+        assertEquals(0, plan.itemsOverwritten)
+    }
+
+    @Test
+    fun `a row the server has never seen is matched as it always was`() {
+        // No `remote_id` on either side: there is nothing else to match on,
+        // and two rows with none are two rows.
+        val here = row("local-NEW", "ana-1", 100).copy(remoteId = null)
+        val file = row("local-OLD", "ana-1", 100).copy(remoteId = null)
+        val plan = Backup.plan(content(items = listOf(file)), listOf(stored("/b/ana.vcf", "ana-1")), listOf(here))
+        assertEquals(1, plan.items.size)
+        assertEquals(0, plan.itemsOverwritten)
+    }
 
     @Test
     fun `a favourite survives the file`() {
@@ -118,7 +179,7 @@ class BackupTest {
         assertEquals(card("x-1", "Antigua"), back.conflict)
         // The server id of a row is the same promise on the other table: without
         // it a restore re-uploads everything the server already has.
-        assertEquals("7", Backup.read(Backup.write(content(items = listOf(row("L1", "ana-1", 1)))))!!.items.single().remoteId)
+        assertEquals("r-L1", Backup.read(Backup.write(content(items = listOf(row("L1", "ana-1", 1)))))!!.items.single().remoteId)
     }
 
     @Test

@@ -923,11 +923,21 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoi
             text = {
                 Text(
                     listOfNotNull(
-                        stringResource(
-                            Res.string.restore_done_added,
-                            pluralStringResource(Res.plurals.restore_added_people, plan.people, plan.people),
-                            pluralStringResource(Res.plurals.restore_added_entries, plan.items.size, plan.items.size),
-                        ),
+                        // Added is the rows that were not here. A row the file
+                        // had in a newer version is written over one that was
+                        // here, which the dialog before this promises does not
+                        // happen to anything already here - so it is said
+                        // rather than counted in with the rest (#296, and the
+                        // same confusion #288 was).
+                        (plan.items.size - plan.itemsOverwritten).let { added ->
+                            stringResource(
+                                Res.string.restore_done_added,
+                                pluralStringResource(Res.plurals.restore_added_people, plan.people, plan.people),
+                                pluralStringResource(Res.plurals.restore_added_entries, added, added),
+                            )
+                        },
+                        plan.itemsOverwritten.takeIf { it > 0 }
+                            ?.let { pluralStringResource(Res.plurals.restore_done_over, it, it) },
                         (plan.contactsKept + plan.itemsKept).let { pluralStringResource(Res.plurals.restore_done_kept, it, it) },
                         plan.orphans.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.restore_done_orphans, it, it) },
                         // Where to go and look, when it is not where the file
