@@ -323,7 +323,9 @@ class FileSync(
             val data = runCatching { Json.parseObject(body) }.getOrNull() ?: continue
             val fileEtag = present.firstOrNull { same(it.href, href) }?.etag
             store.transaction {
-                store.upsertItem(
+                // Read back from the server, so it says nothing about a refusal
+                // and must not claim there was never one (#270).
+                store.upsertItemFromServer(
                     Item(
                         localId = ref.localId,
                         // The row's name on the server is its path under the

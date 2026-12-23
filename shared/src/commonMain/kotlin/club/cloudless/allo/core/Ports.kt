@@ -128,6 +128,28 @@ interface LocalStore {
     fun item(localId: String): Item?
     fun itemByRemoteId(kind: Kind, remoteId: String): Item?
     fun upsertItem(item: Item)
+
+    /**
+     * The row as a server has it, leaving this phone's refusal alone (#270).
+     *
+     * Every pull writes rows it built out of an answer, and a server's answer
+     * carries nothing about a refusal, so [upsertItem] wrote those columns back
+     * as null - erasing the mark, the status, the server's own words and the
+     * only copy of what somebody typed.
+     *
+     * Which is worse than it sounds, because the two meet by design: a content
+     * 4xx drops the op, marks the row and reads the book again from the start
+     * so the phone stops showing an edit that will never land. The re-read the
+     * refusal asks for was the thing taking the mark away, in the same run,
+     * leaving the server's older wording on screen and nothing anywhere saying
+     * why. Measured in #270 on both transports.
+     *
+     * [data] still becomes the server's: that part was always deliberate. What
+     * a pull has no opinion about is words this phone is holding and has
+     * nowhere left to send.
+     */
+    fun upsertItemFromServer(item: Item)
+
     fun deleteItem(localId: String)
 
     /**

@@ -93,6 +93,21 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
         )
     }
 
+    override fun upsertItemFromServer(item: Item) {
+        val data = Json.write(item.data)
+        val nextAt = item.data.long("next_at")
+        q.transaction {
+            q.insertItemFromServer(
+                item.localId, item.remoteId, item.kind.wire, item.book, item.contact,
+                data, item.updatedAt, nextAt, item.etag,
+            )
+            q.updateItemFromServer(
+                item.remoteId, item.kind.wire, item.book, item.contact,
+                data, item.updatedAt, nextAt, item.etag, item.localId,
+            )
+        }
+    }
+
     override fun deleteItem(localId: String) { q.deleteItem(localId) }
 
     override fun items(book: String): List<Item> = q.itemsOfBook(book).executeAsList().mapNotNull { it.toItem() }
