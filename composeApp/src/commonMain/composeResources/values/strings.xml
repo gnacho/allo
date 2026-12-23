@@ -687,7 +687,9 @@
     <string name="share_search">Search people</string>
     <string name="share_everybody">Everybody</string>
     <string name="share_saved">Saved to %1$s</string>
-    <string name="share_nobody_hint">Add somebody first and the share will have somewhere to go.</string>
+    <!-- #308: said on a screen holding a text nothing else is keeping, so the
+         way out it names has to be on the screen itself. -->
+    <string name="share_nobody_hint">Add the first person here and this goes straight onto their sheet.</string>
     <string name="cadence_title">How often to keep in touch</string>
     <string name="cadence_hint">Only people with a rhythm are ever chased. Everybody else is left alone.</string>
     <string name="cadence_none">Never remind me</string>
