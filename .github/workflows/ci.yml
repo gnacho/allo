@@ -282,6 +282,14 @@ jobs:
       - name: Relationship catalogue in step with the server, and named
         run: python3 tools/check-relationship-catalogue.py
 
+      # Why something is the way it is lives in the comment above it here, so a
+      # doc comment attached to nothing is prose that has stopped being read
+      # next to the thing it was written about. Sixteen of them had come about
+      # by a declaration being inserted in front (#274), which is a thing a
+      # review of a diff does not see.
+      - name: Every doc comment documents something
+        run: python3 tools/check-no-doc-comment-is-stranded.py
+
       # Schema changes break the phones that already have the app, never the
       # build, so this is the one check that has to be named out loud: it fails
       # when the CREATE statements and the migrations stop describing the same

@@ -318,16 +318,6 @@ class Ocrm(
     }
 
     /**
-     * Forgets the token and wipes the copy of what the account holds. Unsent
-     * changes to it are lost, which the settings screen says before asking.
-     *
-     * What is **not** wiped is this phone's own book: those rows were written
-     * here, by somebody who may never have had an account at all, so deleting
-     * them because a different thing was signed out of would be deleting the
-     * user's own notebook. The app falls back to that book, which is also where
-     * it starts when there has never been an account.
-     */
-    /**
      * How many changes disconnecting will actually lose (#168).
      *
      * Not [SyncState.pending]: most of what is queued is a row the server never
@@ -338,7 +328,16 @@ class Ocrm(
      * the queue.
      */
     fun unsentLostOnDisconnect(): Long = store.unsentLostOnDisconnect()
-
+    /**
+     * Forgets the token and wipes the copy of what the account holds. Unsent
+     * changes to it are lost, which the settings screen says before asking.
+     *
+     * What is **not** wiped is this phone's own book: those rows were written
+     * here, by somebody who may never have had an account at all, so deleting
+     * them because a different thing was signed out of would be deleting the
+     * user's own notebook. The app falls back to that book, which is also where
+     * it starts when there has never been an account.
+     */
     fun disconnect() {
         secrets.clear()
         store.wipe()
@@ -1145,7 +1144,6 @@ class Ocrm(
         }
     }.groupBy { it.uid }.values.map(Feed::onePerson)
 
-    /** The person a notification is about, whichever book they live in. */
     /**
      * Every card the app holds, in every book, as it is stored.
      *
@@ -1168,14 +1166,10 @@ class Ocrm(
     fun allVCards(): List<String> = store.allContacts().map { it.vcard }
 
     /**
-     * Everybody past their own rhythm, in every book, for the weekly digest.
-     *
-     * Every book rather than the one on screen, like [dueToday] and for the
-     * same reason: which book happens to be open is a thing about the screen,
-     * not about whether somebody has been quiet for four months.
-     */
-    /**
-     * Who has not been heard from for longer than the rhythm they were given.
+     * Who has not been heard from for longer than the rhythm they were given,
+     * in every book rather than the one on screen: which book happens to be
+     * open is a thing about the screen, not about whether somebody has been
+     * quiet for four months (like [dueToday], and for the same reason).
      *
      * Both halves of the same width, which they were not until #226: the
      * people came from `peopleEverywhere` and the activities from the books

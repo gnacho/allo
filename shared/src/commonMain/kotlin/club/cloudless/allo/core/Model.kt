@@ -120,6 +120,17 @@ data class Item(
     val waitingToSend: Boolean get() = remoteId == null && !LocalBook.isLocal(book) && !rejected
 
     /**
+     * Why the server refused it, in words, or `null` if it gave none that can
+     * be shown.
+     *
+     * [rejectedReason] is the response body as it arrived, which has been
+     * measured as both a sentence wrapped in JSON and three hundred characters
+     * of a proxy's HTML. Every screen reads this instead, so neither of them
+     * can print a transcript, and so a body already stored can be read again
+     * when the way it is read improves (#236).
+     */
+    val refusalReason: String? get() = Refusals.readable(rejectedReason)
+    /**
      * The row as somebody last wrote it, which is what a form has to open with.
      *
      * The same as [data] everywhere except an edit the server refused: there
@@ -132,18 +143,6 @@ data class Item(
      * Merged rather than swapped: an edit carries the fields that changed, and
      * the rest of the row is still the row.
      */
-    /**
-     * Why the server refused it, in words, or `null` if it gave none that can
-     * be shown.
-     *
-     * [rejectedReason] is the response body as it arrived, which has been
-     * measured as both a sentence wrapped in JSON and three hundred characters
-     * of a proxy's HTML. Every screen reads this instead, so neither of them
-     * can print a transcript, and so a body already stored can be read again
-     * when the way it is read improves (#236).
-     */
-    val refusalReason: String? get() = Refusals.readable(rejectedReason)
-
     val asWritten: JsonValue.Obj
         get() = rejectedInput?.let { JsonValue.Obj(LinkedHashMap(data.fields).also { m -> m.putAll(it.fields) }) } ?: data
 }

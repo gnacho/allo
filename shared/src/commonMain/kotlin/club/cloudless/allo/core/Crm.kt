@@ -1,6 +1,6 @@
 package club.cloudless.allo.core
 
-/**
+/*
  * Writes made on the phone. Each one changes the local row at once (the UI
  * never waits for the network) and queues what the server has to be told.
  *

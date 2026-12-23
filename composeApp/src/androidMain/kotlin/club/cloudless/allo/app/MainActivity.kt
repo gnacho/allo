@@ -344,16 +344,6 @@ class MainActivity : FragmentActivity() {
     private fun open(i: Intent): Boolean = runCatching { startActivity(i) }.isSuccess
 
     /**
-     * Keeps the back stack across a configuration change.
-     *
-     * [Navigator] is a property of this activity, and Android throws the
-     * activity away and builds a new one whenever the configuration changes:
-     * rotating the phone, light to dark, a font size changed in the system
-     * settings. Rebuilt, the stack starts at `Home`, so whatever was open was
-     * lost without a word, together with anything half typed on it. Measured
-     * before fixing: a contact's card open, phone turned, home screen.
-     */
-    /**
      * Leaving the app is when the address book is brought up to date.
      *
      * Here rather than after every edit because the app works with no server
@@ -379,7 +369,16 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         permissionsAnswered++
     }
-
+    /**
+     * Keeps the back stack across a configuration change.
+     *
+     * [Navigator] is a property of this activity, and Android throws the
+     * activity away and builds a new one whenever the configuration changes:
+     * rotating the phone, light to dark, a font size changed in the system
+     * settings. Rebuilt, the stack starts at `Home`, so whatever was open was
+     * lost without a word, together with anything half typed on it. Measured
+     * before fixing: a contact's card open, phone turned, home screen.
+     */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_STACK, ScreenState.write(nav.stack))

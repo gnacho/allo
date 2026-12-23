@@ -514,12 +514,6 @@ fun bookName(book: String): String =
     if (LocalBook.isLocal(book)) stringResource(Res.string.book_local_name) else book
 
 /**
- * Which book is being read, when there is more than one to read.
- *
- * Shown only when the choice exists, because a picker with one option is a
- * control that teaches nothing and still has to be ignored.
- */
-/**
  * The top of a list that is in selection mode: how many are picked, the way
  * out, select-all, and whatever applies to them (#118).
  *
@@ -548,7 +542,12 @@ fun SelectionBar(count: Int, onClear: () -> Unit, onAll: () -> Unit, actions: @C
         actions()
     }
 }
-
+/**
+ * Which book is being read, when there is more than one to read.
+ *
+ * Shown only when the choice exists, because a picker with one option is a
+ * control that teaches nothing and still has to be ignored.
+ */
 @Composable
 fun BookPicker(books: List<String>, current: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
