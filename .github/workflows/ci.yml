@@ -45,6 +45,15 @@ jobs:
             exit 1
           fi
 
+      # Every gate below is named one at a time, on purpose: a red run says
+      # which promise broke without anybody opening the log. The cost is that
+      # writing a gate is only half of adding one, and the half that is
+      # forgotten leaves a gate that runs nowhere - measured once already
+      # (#276). First of the gates so that a forgotten one is known in seconds
+      # rather than after the Android build.
+      - name: Every gate is actually run
+        run: python3 tools/check-every-gate-runs.py
+
       # The whole core: sync rules, conflict rules, the outbox, the local book.
       - run: ./gradlew :shared:desktopTest --console=plain
 
