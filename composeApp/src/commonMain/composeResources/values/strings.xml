@@ -251,7 +251,7 @@
     <string name="contact_message">Message</string>
     <string name="contact_email">Email</string>
     <string name="contact_conflict_body">This contact changed on the server while you were editing it here.</string>
-    <string name="contact_conflict_hint">You're seeing the server's version. Your edit of the phone is saved.</string>
+    <string name="contact_conflict_hint">You're seeing the server's version. The edit made on this phone is kept.</string>
     <string name="contact_keep_mine">Use mine</string>
     <string name="contact_keep_server">Keep the server's</string>
     <string name="contact_send_mine">Your version will be sent</string>

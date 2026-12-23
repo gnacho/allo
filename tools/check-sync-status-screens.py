@@ -423,6 +423,26 @@ def main() -> int:
             "      puts a time in the sentence (#312)."
         )
 
+    # The two sentences about a conflict say where the kept edit was made, in
+    # the same words (#320). The card's own said "your edit of the phone" - a
+    # calque that in English says the phone was edited, and in Spanish ("tu
+    # edición del teléfono") also reads as an edit of the phone *number*, on the
+    # one screen where the number may be what changed. Measured end to end, the
+    # promise is true; this keeps it said so it can be read that way.
+    WHERE = {"en": "made on this phone", "es": "hecha en este móvil"}
+    for lang, path in STRINGS.items():
+        text = path.read_text(encoding="utf-8")
+        for key in ("conflicts_hint", "contact_conflict_hint"):
+            said = re.search(rf'<string name="{key}">([^<]*)<', text)
+            if not said:
+                problems.append(f"  `{key}` is missing from {lang}: a conflict with nothing said about it (#320).")
+            elif WHERE[lang] not in said.group(1):
+                problems.append(
+                    f"  `{key}` ({lang}) no longer says the kept edit was the one {WHERE[lang]!r}:\n"
+                    f"      \"of the phone\" / \"del teléfono\" reads as an edit of the phone, or of its\n"
+                    f"      number (#320)."
+                )
+
     if problems:
         print("Screens and sync failures that do not meet:\n")
         print("\n".join(problems))
@@ -433,7 +453,8 @@ def main() -> int:
         f"{len(named)} named failures, all said in both languages; every `break` in the "
         f"run is about the whole run, {len(NAMED_BOOKS)} failures about one book name it, "
         f"offline means the phone, not a poor answer, the offline line's promise is "
-        f"handed to the system, and both screens ask one `syncRest`)"
+        f"handed to the system, both screens ask one `syncRest`, and both conflict "
+        f"sentences say where the kept edit was made)"
     )
     return 0
 
