@@ -227,6 +227,65 @@ elif not re.search(r"max\(coalesce\(\(SELECT favorite FROM contact WHERE href = 
         "one - and the restore may only ever add (#212)"
     )
 
+# --- and what the restore does with the cards it carries (#256) --------------
+#
+# Carrying both cards is right - two rows is what the phone held - but the way
+# back in files anything under a book this phone does not have into the phone's
+# own book, and two cards for one person come out of that sharing an href.
+# Written one after the other they were one row, the last of them, and whatever
+# only the other said was gone without a word. Measured on a device: a person
+# whose account card carried her number, address, website and nickname and
+# whose phone-book card was a stub came back as the stub.
+#
+# So the plan has to decide once per row, and the rows are keyed by whatever
+# the table's primary key is - read from the schema rather than written here,
+# so changing that key makes this complain instead of letting the restore
+# quietly start overwriting again.
+key = re.search(r"(?m)^\s*(\w+)\s+TEXT NOT NULL PRIMARY KEY", table.group(1)) if table else None
+if not key:
+    problems.append("the primary key of `contact` cannot be read (#256)")
+else:
+    grouped = re.search(rf"val newCards = \w+\.groupBy \{{ it\.{key.group(1)} \}}", backup)
+    if not grouped:
+        problems.append(
+            f"the restore's plan no longer groups the arriving cards by `{key.group(1)}`, which is "
+            f"what `contact` is keyed by: two cards that are now one row would be written one over "
+            f"the other and what only the first said would be lost (#256)"
+        )
+
+# And the fold itself may only ever add, like everything else a restore does.
+# `set` replaces every property of its name, so one call inside the fold is how
+# the emptier of two cards starts winning again.
+fold = re.search(r"fun mergeCards\(copies: List<StoredContact>\): StoredContact \{(.*?)\n    \}", backup, re.S)
+if not fold:
+    problems.append("the restore's fold cannot be read (#256)")
+else:
+    for call in ("set(", "setStructured(", "setName("):
+        if call in fold.group(1):
+            problems.append(
+                f"the restore's fold calls `{call}`, which replaces what is already on the card: "
+                f"folding two copies of one person may only ever add (#256)"
+            )
+    if "addProperty" not in fold.group(1):
+        problems.append(
+            "the restore's fold no longer adds the other copy's properties as they came: written "
+            "field by field it would drop the photos, certificates and `X-` fields this app has no "
+            "screen for, and escaping a value twice turns an address into nonsense (#256)"
+        )
+
+# The sentence on the screen is about people. It said "added 13 people" over a
+# phone holding 10, because it counted the cards in the file.
+screen = (ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt").read_text()
+said = re.search(r"Res\.plurals\.restore_added_people, ([^,]+),", screen)
+if not said:
+    problems.append("the restored-people count cannot be read (#256)")
+elif said.group(1).strip() != "plan.people":
+    problems.append(
+        f"the screen counts `{said.group(1).strip()}` and calls them people: a person the file "
+        f"holds two cards for is one person, and the file holds two cards for everybody whose "
+        f"book has been moved into an account (#256)"
+    )
+
 if problems:
     print("check-the-backup-carries-what-only-lives-here: FAIL")
     for p in problems:
@@ -235,5 +294,6 @@ if problems:
 
 print(
     "check-the-backup-carries-what-only-lives-here: OK (every column of `contact` and of `item` "
-    "is written, read back, or written down as not carried with a reason)"
+    "is written, read back, or written down as not carried with a reason, and the way back in "
+    "decides once per row and only ever adds)"
 )

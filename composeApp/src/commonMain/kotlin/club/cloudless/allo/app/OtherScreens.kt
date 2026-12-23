@@ -893,7 +893,7 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoi
                     listOfNotNull(
                         stringResource(
                             Res.string.restore_done_added,
-                            pluralStringResource(Res.plurals.restore_added_people, plan.contacts.size, plan.contacts.size),
+                            pluralStringResource(Res.plurals.restore_added_people, plan.people, plan.people),
                             pluralStringResource(Res.plurals.restore_added_entries, plan.items.size, plan.items.size),
                         ),
                         (plan.contactsKept + plan.itemsKept).let { pluralStringResource(Res.plurals.restore_done_kept, it, it) },

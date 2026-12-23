@@ -180,6 +180,18 @@ object Backup {
          * card is left exactly as it is; only the mark is added.
          */
         val markFavorite: List<String> = emptyList(),
+        /**
+         * How many people [contacts] is, which is not how many cards the file
+         * held (#256).
+         *
+         * A backup is a faithful copy of the rows, and a person who is in an
+         * account book and in the phone's own book is two rows - so the file
+         * carries both, deliberately ([Export] says why). Restoring them onto
+         * a phone that has neither book files both under the same href, and
+         * what lands is one row. Counting the cards told somebody "added 13
+         * people" over a phone holding 10.
+         */
+        val people: Int = contacts.size,
     )
 
     // --- Writing -------------------------------------------------------------
@@ -461,6 +473,81 @@ object Backup {
     /** The UID on a card, or null for one this build cannot read. */
     private fun uidOf(c: StoredContact): String? = runCatching { VCard.parse(c.vcard).uid }.getOrNull()
 
+    /**
+     * Properties a card may only hold one of, where the fullest copy's answer
+     * stands rather than a second line being written.
+     *
+     * A card with two `BDAY` lines is a card no other client reads straight,
+     * and a second `FN` is a person with two names in every list.
+     */
+    private val ONCE = setOf("VERSION", "UID", "FN", "N", "BDAY", "ORG", "NOTE", "NICKNAME", "REV", "PRODID", "KIND", "ANNIVERSARY")
+
+    /** Whether [card] already says what [p] says. */
+    private fun holds(card: VCard, p: VCard.Property): Boolean {
+        val name = p.name.uppercase()
+        if (name in ONCE) return card.first(name) != null
+        val value = VCard.unescape(p.value)
+        return when (name) {
+            // The same comparisons the importer uses, so that a number written
+            // `+34 600 111 222` in one book and `+34600111222` in the other is
+            // one number rather than two (#202).
+            "TEL" -> card.phones.any { Import.sameNumber(it, value.removePrefix("tel:")) }
+            "EMAIL" -> card.emails.any { Import.sameEmail(it, value) }
+            "URL" -> card.websites.any { Import.sameWebsite(it, value) }
+            "ADR" -> card.addresses.any {
+                Import.sameAddress(it, VCard.splitStructured(p.value).map(String::trim).filter(String::isNotBlank).joinToString(", "))
+            }
+            // Anything else - a photo, an `X-` field some other client wrote -
+            // is compared as it stands. Kept rather than dropped: a field this
+            // app has no screen for is still somebody's.
+            else -> card.properties.any { it.name.equals(name, true) && it.value == p.value }
+        }
+    }
+
+    /**
+     * The one card for somebody the file holds more than once under what is
+     * now a single href (#256).
+     *
+     * Restoring rehomes anything filed under a book this phone does not have
+     * into the phone's own book ([ontoThisPhone], #130), and two cards for one
+     * person - which is the shape a book moved into an account leaves behind
+     * (#160, #254) - come out of that with the same href. Written one after the
+     * other they were one row, the last one, and whatever only the other said
+     * was gone without a word. Measured on a device: a person whose account
+     * card carried her number, address, website and nickname and whose local
+     * card was a stub came back as the stub.
+     *
+     * So the copies are folded instead. The fullest one is the base, because
+     * it is the one whose single-valued fields are least likely to be the
+     * emptier answer, and the rest are added onto it - only ever added, like
+     * [Import.apply]: nothing a copy says is replaced by what another says.
+     */
+    fun mergeCards(copies: List<StoredContact>): StoredContact {
+        copies.singleOrNull()?.let { return it }
+        require(copies.isNotEmpty()) { "merge of nobody" }
+        val parsed = copies.mapNotNull { c -> runCatching { c to VCard.parse(c.vcard) }.getOrNull() }
+        // A card that will not parse cannot be folded into or out of. Rather
+        // than lose it, the first copy is kept whole: a restore that writes an
+        // unreadable card back is recoverable, one that drops it is not.
+        val base = parsed.maxByOrNull { it.second.properties.size } ?: return copies.first()
+        val card = VCard.parse(base.first.vcard)
+        for (copy in parsed) {
+            if (copy === base) continue
+            for (p in copy.second.properties) if (!holds(card, p)) card.addProperty(p)
+        }
+        return base.first.copy(
+            vcard = card.write(),
+            // Marked on either copy is marked: the mark is somebody's answer
+            // about a person, not about a row (#212).
+            favorite = copies.any { it.favorite },
+            // The merged card matches neither copy on the server, so it is the
+            // phone's own version until something syncs it.
+            etag = null,
+            dirty = true,
+            conflict = null,
+        )
+    }
+
     fun plan(content: Content, here: List<StoredContact>, items: List<Item>, queued: List<PendingOp> = emptyList()): Plan {
         val hrefs = here.map { it.href }.toSet()
         val mine = items.associateBy { it.localId }
@@ -493,7 +580,18 @@ object Backup {
         // account left the second card behind, in the list, with nothing of
         // theirs left (#160).
         val hereUids = here.mapNotNull { uidOf(it) }.toSet()
-        val (newCards, keptCards) = restorable.partition { it.href !in hrefs && uidOf(it) !in hereUids }
+        val (arriving, keptCards) = restorable.partition { it.href !in hrefs && uidOf(it) !in hereUids }
+
+        // Two cards that are now one href are one row, and writing them one
+        // after the other made that row the last of them - with whatever only
+        // the other said thrown away (#256). They are folded instead.
+        //
+        // Grouped by href rather than by uid, which is the narrower rule and
+        // the right one: cards with different hrefs are rows this phone can
+        // hold side by side, exactly as the phone the backup came from held
+        // them, and collapsing those would be the restore deleting a row -
+        // the one thing `restore_confirm_body` promises it never does.
+        val newCards = arriving.groupBy { it.href }.values.map(::mergeCards)
 
         // Rows are matched on local_id, and the newer version wins, so
         // restoring the same file twice changes nothing the second time.
@@ -547,6 +645,9 @@ object Backup {
             itemsKept = keep.size,
             orphans = orphans,
             markFavorite = markFavorite,
+            // People, not cards. A card with no readable uid is still somebody,
+            // so it counts as one of its own rather than as nobody.
+            people = newCards.count { uidOf(it) == null } + newCards.mapNotNull(::uidOf).distinct().size,
         )
     }
 }

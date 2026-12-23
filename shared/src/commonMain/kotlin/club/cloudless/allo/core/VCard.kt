@@ -128,6 +128,27 @@ class VCard private constructor(private val props: MutableList<Property>) {
     }
 
     /**
+     * Adds [property] exactly as it came: group, parameters and escaping.
+     *
+     * [add] is for a value somebody typed, and escapes it. This is for a
+     * property already parsed from another card, where escaping it again would
+     * turn `Plaza del Torico 7\, Teruel` into `Plaza del Torico 7\\, Teruel`,
+     * and where the parameters are the point: a `TEL;TYPE=WORK` folded in
+     * without its type becomes a number nobody can tell apart from a mobile.
+     *
+     * Written for the restore, which has to fold two cards for one person into
+     * the one row they now share (#256). Verbatim rather than field by field
+     * on purpose: a card arrives holding photos, certificates and `X-` fields
+     * this app has no screen for, and a merge that only knew the fields it can
+     * show would drop them.
+     */
+    fun addProperty(property: Property): VCard {
+        val last = props.indexOfLast { it.name.equals(property.name, true) }
+        props.add(if (last < 0) props.size else last + 1, property)
+        return this
+    }
+
+    /**
      * Adds one more structured property, keeping the ones already there.
      *
      * [setStructured] cannot do this: it replaces every property of that name,
