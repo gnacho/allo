@@ -163,6 +163,10 @@ object Feed {
     fun peopleIn(i: Item): List<String> = when (i.kind) {
         Kind.LIFE_EVENT -> LifeEvents.participantsOf(i.data).mapNotNull { it.contact }
         Kind.JOURNAL_ENTRY -> Journal.mentionsOf(i.data)
+        // An activity names everybody who was there, owner first (#59), so a
+        // three-person lunch is about three people, not about the one it is
+        // filed under.
+        Kind.ACTIVITY -> Participants.of(i.data, i.contact).toList()
         else -> listOfNotNull(i.contact)
     }
     /**
@@ -287,14 +291,18 @@ object Feed {
             .filter { it.second.isNotEmpty() }
     }
 
-    /** Each person's latest logged activity (unix seconds). */
+    /** Each participant's latest logged activity (unix seconds). */
     fun lastActivity(items: List<Item>): Map<String, Long> {
         val out = HashMap<String, Long>()
         for (i in items) {
             if (i.kind != Kind.ACTIVITY) continue
-            val c = i.contact ?: continue
             val at = i.data.long("happened_at") ?: continue
-            if (at > (out[c] ?: Long.MIN_VALUE)) out[c] = at
+            // Counted for every participant, not only the owner: a lunch with
+            // two people is contact with both (#59). The owner is always among
+            // them, so an owner-only row still counts exactly once.
+            for (uid in Participants.of(i.data, i.contact)) {
+                if (at > (out[uid] ?: Long.MIN_VALUE)) out[uid] = at
+            }
         }
         return out
     }

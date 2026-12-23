@@ -102,6 +102,16 @@ class FakePrm : PrmRemote {
     val calls = mutableListOf<String>()
 
     /**
+     * A server older than ocapps v0.1.30: it accepts `participants` with a
+     * 201 and silently drops it, so neither the write response nor the change
+     * feed carries the field. This is the one caveat #144 names.
+     */
+    var dropParticipants = false
+
+    private fun kept(data: JsonValue.Obj): JsonValue.Obj =
+        if (dropParticipants) JsonValue.Obj(data.fields - "participants") else data
+
+    /**
      * The `prm` app disabled or uninstalled, so the server's router answers
      * 404 to every path it used to serve. Not the same as [offline]: the
      * server is up and talking, it just has no module any more - which is the
@@ -128,6 +138,7 @@ class FakePrm : PrmRemote {
         val id = ++idSeq
         var data = fields.with("id", id).with("book", book)
         if (contact != null) data = data.with("contact", contact)
+        data = kept(data)
         rows[id] = Row(kind, id, data)
         record(kind, id, Op.UPSERT)
         return id
@@ -179,9 +190,9 @@ class FakePrm : PrmRemote {
         val r = rows[id.toLongOrNull()] ?: throw ServerException(404, "not found")
         // PUT replaces the writable fields, as on the server: what the phone
         // leaves out is cleared. Only id, book and contact are kept.
-        r.data = JsonValue.Obj(LinkedHashMap(input.fields).also { f ->
+        r.data = kept(JsonValue.Obj(LinkedHashMap(input.fields).also { f ->
             listOf("id", "book", "contact").forEach { k -> r.data[k]?.let { f[k] = it } }
-        })
+        }))
         record(kind, id.toLong(), Op.UPSERT)
         return answerWith ?: r.data
     }

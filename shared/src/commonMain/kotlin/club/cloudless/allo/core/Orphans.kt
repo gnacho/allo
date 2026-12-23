@@ -37,6 +37,11 @@ object Orphans {
      */
     fun isOrphan(item: Item, alive: Set<String>, aliveAnywhere: Set<String>): Boolean {
         if (alive.isEmpty() || aliveAnywhere.isEmpty()) return false
+        // An activity belongs to every participant, not to its owner alone
+        // (#59): deleting the owner leaves it for the guests, the way a life
+        // event outlives the last of its people. Judged by the list rather
+        // than by the `contact` column.
+        if (item.kind == Kind.ACTIVITY) return nobodyLeftAtActivity(item, aliveAnywhere)
         val uid = item.contact
         if (uid != null && uid.isNotBlank() && uid !in alive) return true
         if (farEndGone(item, aliveAnywhere)) return true
@@ -93,6 +98,21 @@ object Orphans {
         return LifeEvents.participantsOf(item.data).none { stillThere(it, aliveAnywhere) }
     }
 
+    /**
+     * Whether a shared activity has nobody left at it (#59).
+     *
+     * The owner is one of the participants, so "nobody left" covers the owner
+     * alone: an owner-only activity whose owner has gone, and a shared one
+     * whose owner and guests have all gone, are both orphans. While any
+     * participant is alive the row is somebody's and is not offered.
+     */
+    private fun nobodyLeftAtActivity(item: Item, aliveAnywhere: Set<String>): Boolean {
+        val people = Participants.of(item.data, item.contact)
+        // No people at all is a row with no person, not a row whose person is
+        // gone: it is not offered, the way a book-scoped row is not.
+        return people.isNotEmpty() && people.none { it in aliveAnywhere }
+    }
+
     private fun stillThere(p: LifeEvents.Participant, alive: Set<String>): Boolean {
         val uid = p.contact?.trim().orEmpty()
         return uid.isEmpty() || uid in alive
@@ -143,6 +163,17 @@ object Orphans {
                 val all = Journal.mentionsOf(item.data)
                 val left = all.filter { it in alive }
                 if (left.size == all.size) null else jsonObj("mentions" to left)
+            }
+            Kind.ACTIVITY -> {
+                // Only the guests are taken out: the owner is the row's
+                // `contact` and stays even when gone, which is when the row is
+                // an orphan and [isOrphan] says so (#59). Nothing to take out,
+                // or nobody left at all, is the same no-mend as a life event.
+                val all = Participants.guests(item.data, item.contact)
+                val left = all.filter { it in alive }
+                val ownerAlive = item.contact?.let { it in alive } == true
+                if (left.size == all.size || (left.isEmpty() && !ownerAlive)) null
+                else jsonObj(Participants.FIELD to Participants.list(item.contact, left))
             }
             else -> null
         }

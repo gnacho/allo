@@ -29,6 +29,7 @@ import club.cloudless.allo.core.Notify
 import club.cloudless.allo.core.PendingOp
 import club.cloudless.allo.core.OfflineException
 import club.cloudless.allo.core.Orphans
+import club.cloudless.allo.core.Participants
 import club.cloudless.allo.core.PrmSync
 import club.cloudless.allo.core.Relationships
 import club.cloudless.allo.core.ServerException
@@ -770,7 +771,13 @@ class Ocrm(
         // A journal entry that names somebody is part of what happened with
         // them, which is the whole point of mentioning them in it.
         val named = itemsOfKind(Kind.JOURNAL_ENTRY).filter { Journal.mentions(it.data, uid) }
-        return own + elsewhere + far + wasThere + named
+        // An activity is one row for everyone who was there (#59): a guest's
+        // sheet shows it too, once, with the owner and the other guests named.
+        // The owner's own copy is already in `own`, so only rows filed under
+        // somebody else are added here, the way the relationship's `elsewhere`
+        // does.
+        val shared = itemsOfKind(Kind.ACTIVITY).filter { it.contact != uid && Participants.involves(it.data, it.contact, uid) }
+        return own + elsewhere + far + wasThere + named + shared
     }
     /**
      * Rows of one kind in the open book that still belong to somebody.
@@ -1578,10 +1585,16 @@ class Ocrm(
         // orphan review offering none of them, because it refuses while the
         // open book has nobody in it (#222). The confirmation had already said
         // everything stored against her goes too.
-        val lastCard = row.uid !in aliveUidsEverywhere()
+        val alive = aliveUidsEverywhere()
+        val lastCard = row.uid !in alive
         val mine = (if (lastCard) everyBookHere() else listOf(row.book))
             .flatMap { b -> q.itemsOfContact(b, row.uid).executeAsList() }
             .mapNotNull { it.toItem() }
+            // A shared activity is not theirs alone (#59): deleting its owner
+            // leaves it on the guests' sheets, the way a life event outlives
+            // the last of its people. Only an activity with no guest left
+            // anywhere is the owner's to take.
+            .filterNot { it.kind == Kind.ACTIVITY && Participants.guests(it.data, it.contact).any { g -> g in alive } }
         // And the relationships filed under somebody else that point at them
         // (#146). Every book, not this one: the row is about two people and
         // sits in whichever book it sits in, which is the same reason it is
@@ -1633,6 +1646,10 @@ class Ocrm(
      * book would be reported as holding something for somebody who is not
      * there, and nothing on the phone could ever tidy it.
      *
+     * A shared activity's guest list is the same reference (#59): deleting a
+     * guest leaves their UID on the row, and the row stays, so the UID has to
+     * be taken out the same way.
+     *
      * Run on every deletion from here and after every sync that finished, and
      * not only when a card has just gone: a phone that has been through a
      * version without this carries the references already, and the sync is the
@@ -1652,7 +1669,7 @@ class Ocrm(
         if (alive.isEmpty()) return 0
         var mended = 0
         for (b in everyBookHere()) {
-            for (kind in listOf(Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY)) {
+            for (kind in listOf(Kind.LIFE_EVENT, Kind.JOURNAL_ENTRY, Kind.ACTIVITY)) {
                 for (row in q.itemsOfKind(b, kind.wire).executeAsList().mapNotNull { it.toItem() }) {
                     val patch = Orphans.mend(row, alive) ?: continue
                     crm.update(row.localId, patch)
