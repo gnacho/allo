@@ -41,10 +41,12 @@ DENIES = ("never", "nowhere", "nothing", "no other", "nunca", "ningún", "ningun
 
 # The same, wider, for the one string whose wording is ours to choose. A net
 # this wide across every string asks for a reason from sentences that are not
-# promises at all - measured: three, including the honest half of this very
-# screen, which says what has been written "cannot be taken back". Inside a
-# string we control, a false positive costs a rewording and nothing else, and
-# it is what catches a sweeping promise phrased around the words below.
+# promises at all - measured: three, one of which was called the honest half of
+# this very screen here, for saying what had been written "cannot be taken
+# back". It was not honest, it was false (#280), and it was written off in a
+# comment instead of being measured. Inside a string we control, a false
+# positive costs a rewording and nothing else, and it is what catches a
+# sweeping promise phrased around the words below.
 DENIES_WIDE = DENIES + ("not ", "no longer", "only reads", "tampoco", "no toca", "solo lee")
 
 # Sentences measured false on a device, which no string gets to say however it
@@ -57,6 +59,8 @@ MEASURED_FALSE = {
     "used nowhere else": "READ_CONTACTS is half of MIRROR_PERMISSIONS: reading is how the mirror knows what it wrote (#224)",
     "nunca escribe nada": "eight rows written by this app were in the address book when this was last on screen (#224)",
     "no se usa en ningún otro sitio": "READ_CONTACTS is half of MIRROR_PERMISSIONS: reading is how the mirror knows what it wrote (#224)",
+    "cannot be taken back": "switching the mirror off removes the account and the rows go with it: measured on a device with the permission still revoked, account gone and the address book at 0 rows (#280)",
+    "no se puede retirar": "switching the mirror off removes the account and the rows go with it: measured on a device with the permission still revoked, account gone and the address book at 0 rows (#280)",
 }
 
 # Strings allowed to deny something only because they are talking about
@@ -174,6 +178,66 @@ if branch:
         problems.append("the two arms of `addressBookUse` show the same string, so the phone makes no difference")
 elif DECIDER in screen:
     problems.append("`addressBookUse` is asked but not in a `when` that chooses a string")
+
+# The way out that needs no permission, which is what the writing half of the
+# sentence now offers: switch that setting off and what it wrote goes. Measured
+# on a device (#280) - account removed, address book at 0 rows, permission
+# still revoked. Four links, and any one of them alone turns the sentence into
+# the false one it replaced, on a screen that does not say it.
+mirror_switch = {
+    "canMirrorContacts": "the switch is drawn on any phone that can mirror",
+    "platform.mirrorContacts": "its state is the saved setting",
+    "MirrorAccount.disable": "switching it off removes the account",
+    "removeAccountExplicitly": "and the system takes the rows with it",
+}
+sync = (ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt").read_text(encoding="utf-8")
+activity = (ROOT / "composeApp/src/androidMain/kotlin/club/cloudless/allo/app/MainActivity.kt").read_text(encoding="utf-8")
+account_file = ROOT / "composeApp/src/androidMain/kotlin/club/cloudless/allo/app/MirrorAccount.kt"
+account = account_file.read_text(encoding="utf-8") if account_file.exists() else ""
+
+# Only the screen that has the switch, not every screen in that file.
+screen_body = sync.split("fun SyncScreen", 1)[-1].split("\n@Composable", 1)[0]
+at = screen_body.find("Res.string.mirror_setting)")
+if at == -1:
+    problems.append(
+        "`SyncScreen` no longer shows the mirror setting, so the sentence on the refusal screen "
+        "offers a way out that is not there (#280)"
+    )
+else:
+    guards = re.findall(r"if \(([^)]*)\) \{", screen_body[:at])
+    guard = guards[-1] if guards else ""
+    if "canMirrorContacts" not in guard:
+        problems.append(
+            f"the mirror switch is drawn under `{guard.strip()[:60]}` rather than what the phone "
+            f"can do: the refusal screen tells somebody to switch it off (#280)"
+        )
+    if "mirrorAllowed" in guard or "mirrorAllowed" in screen_body[max(0, at - 400):at]:
+        problems.append(
+            "the mirror switch is drawn only where the permission is granted, and the one screen "
+            "that points at it is the one shown when it is refused: the way out would be hidden "
+            "exactly when it is needed (#280)"
+        )
+    state = re.search(r"var mirror by remember \{ mutableStateOf\((.*?)\) \}", screen_body)
+    if not state:
+        problems.append("`SyncScreen` no longer keeps the mirror switch's state, so what it shows cannot be checked (#280)")
+    elif "mirrorAllowed" in state.group(1) or "platform.mirrorContacts" not in state.group(1):
+        problems.append(
+            f"the mirror switch reads `{state.group(1)}`: with the permission revoked it would say "
+            f"OFF while rows this app wrote sit in the address book, and switching an off switch "
+            f"off takes nothing back (#280)"
+        )
+    setter = activity.split("override var mirrorContacts", 1)[-1].split("\n        override", 1)[0]
+    if "MirrorAccount.disable" not in setter:
+        problems.append(
+            "switching the mirror off no longer removes the account, which is the thing that takes "
+            "the written rows away without any permission (#280)"
+        )
+    if "removeAccountExplicitly" not in account:
+        problems.append(
+            "`MirrorAccount.disable` no longer removes the account explicitly, so the rows it wrote "
+            "stay in the phone's address book - which is what the refusal screen used to say, "
+            "wrongly, and would start saying rightly (#280)"
+        )
 
 if problems:
     print("check-what-the-app-promises-about-the-address-book: FAIL")
