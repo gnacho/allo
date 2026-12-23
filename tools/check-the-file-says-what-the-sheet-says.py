@@ -42,6 +42,17 @@ MODEL = pathlib.Path("shared/src/commonMain/kotlin/club/cloudless/allo/core/Mode
 
 # Read off a row's `data` in either file: `d.string("mood")`, `i.data.long("amount")`.
 FIELD = re.compile(r'\b(?:d|data|i\.data)\.(?:string|long|obj|array)\("([a-z_]+)"\)')
+# Fields read through a helper instead of off the row: `participantsOf(d)` is
+# `participants`, read that way because the shape needs unpacking. Named one by
+# one rather than guessed from the call, so adding a helper means saying here
+# which field it reads.
+HELPERS = {
+    "LifeEvents.participantsOf": "participants",
+    "Journal.mentionsOf": "mentions",
+    "Journal.writtenAbout": "written_about",
+    "Feed.nextAt": "next_at",
+    "Relationships.otherEnd": "other",
+}
 # `Kind.JOURNAL_ENTRY ->`, including the two-kind arms (`Kind.PET, Kind.GIFT ->`).
 ARM = re.compile(r"^(?P<indent>\s*)Kind\.(?P<kinds>[A-Z_]+(?:\s*,\s*Kind\.[A-Z_]+)*)\s*->", re.M)
 
@@ -53,6 +64,7 @@ EVERYWHERE = {
     # The heading also carries the date, from `when_` / `Feed.ownDate`, so a
     # field repeated underneath reads as a second, different date.
     "due_at", "next_at", "happened_at", "created_at", "date", "year", "month", "day",
+    "written_about",
     # Written as part of the amount it belongs to, never on its own.
     "currency",
     # The book a row is in is not something written about a person.
@@ -88,6 +100,7 @@ def arms(text: str, start: int, end: int) -> dict[str, set[str]]:
                     break
         body = text[m.end():stop]
         names = set(FIELD.findall(body))
+        names |= {field for call, field in HELPERS.items() if call + "(" in body}
         # The first name arrives without its `Kind.`, which the pattern ate.
         for kind in re.findall(r"[A-Z_]+", m.group("kinds")):
             if kind == "Kind":

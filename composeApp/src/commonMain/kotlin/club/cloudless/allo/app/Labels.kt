@@ -345,6 +345,8 @@ fun exportWords(): Export.Words {
         mood = stringResource(Res.string.export_mood),
         place = stringResource(Res.string.export_place),
         breed = stringResource(Res.string.export_breed),
+        whoWasThere = stringResource(Res.string.ev_who_was_there),
+        mentions = stringResource(Res.string.jr_mentions),
         every = { slug, n -> everyOf[slug]?.replace("%1${'$'}d", n.toString()) },
         slug = { slugs[it] ?: it },
     )

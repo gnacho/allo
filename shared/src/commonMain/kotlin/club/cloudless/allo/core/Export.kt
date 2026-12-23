@@ -188,6 +188,9 @@ object Export {
         val mood: String = "",
         val place: String = "",
         val breed: String = "",
+        /** "Who was there" and "People in it", the forms' own words. */
+        val whoWasThere: String = "",
+        val mentions: String = "",
         /**
          * A repeat of more than one period, as a sentence: "every 2 weeks".
          *
@@ -328,7 +331,7 @@ object Export {
             .ifBlank { w.kinds[i.kind] ?: i.kind.wire }
         append("#### ").append(heading).append("\n\n")
 
-        val facts = details(i, w)
+        val facts = details(i, w, nameOf)
         if (facts.isNotEmpty()) {
             for ((label, value) in facts) append("- ").append(label).append(": ").append(oneLine(value)).append('\n')
             append('\n')
@@ -358,7 +361,7 @@ object Export {
     )
 
     /** The short fields worth naming, in the order they are worth reading. */
-    private fun details(i: Item, w: Words): List<Pair<String, String>> = buildList {
+    private fun details(i: Item, w: Words, nameOf: (String) -> String?): List<Pair<String, String>> = buildList {
         val d = i.data
         fun type(slug: String?) = slug?.takeIf { it.isNotBlank() }?.let { add(w.type to w.slug(it)) }
         when (i.kind) {
@@ -407,13 +410,35 @@ object Export {
             Kind.LIFE_EVENT -> {
                 type(d.string("type"))
                 d.string("place")?.takeIf { it.isNotBlank() }?.let { add(w.place to it) }
+                // The row's own reason, which the file needs more than the
+                // row does: an event is written once under each person who
+                // was at it, and a copy that names nobody else reads as
+                // something that happened alone.
+                LifeEvents.participantsOf(d)
+                    .mapNotNull { p ->
+                        val name = p.contact?.let(nameOf) ?: p.name
+                        name?.takeIf { it.isNotBlank() }?.let { n ->
+                            val role = p.role?.trim().orEmpty()
+                            if (role.isEmpty()) n else "$n ($role)"
+                        }
+                    }
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { add(w.whoWasThere to it.joinToString(", ")) }
             }
             // How the day felt, which is an answer somebody gave: `Journal`
             // refuses to file an entry written without a mood as "ok" because
             // that would be an answer they did not give, and then the file
             // gave no answer at all for the entries that had one.
-            Kind.JOURNAL_ENTRY -> d.string("mood")?.takeIf { it.isNotBlank() }
-                ?.let { add(w.mood to (w.moods[it] ?: w.slug(it))) }
+            Kind.JOURNAL_ENTRY -> {
+                d.string("mood")?.takeIf { it.isNotBlank() }
+                    ?.let { add(w.mood to (w.moods[it] ?: w.slug(it))) }
+                // Same again: the Journal screen names everybody an entry is
+                // about, and the file filed a copy under each of them naming
+                // none.
+                Journal.mentionsOf(d).mapNotNull(nameOf).filter { it.isNotBlank() }
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { add(w.mentions to it.joinToString(", ")) }
+            }
             else -> {}
         }
     }

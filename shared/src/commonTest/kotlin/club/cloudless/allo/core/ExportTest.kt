@@ -43,6 +43,8 @@ class ExportTest {
         kinds = Kind.entries.associateWith { it.wire },
         moods = Journal.moods.associateWith { "[$it]" },
         mood = "Ánimo",
+        whoWasThere = "Quién estaba",
+        mentions = "Quién sale",
         place = "Dónde",
         breed = "Raza",
         every = { slug, n -> if (slug == "weekly") "cada $n semanas" else null },
@@ -139,6 +141,31 @@ class ExportTest {
             words,
         )
         assertContains(md, "Repetición: <monthly>")
+    }
+
+    @Test
+    fun `a row written under two people names them both`() {
+        // An event and an entry are each written out once under everybody
+        // they are about. A copy that names nobody else reads as something
+        // that happened alone, which is the row's own reason on a sheet and a
+        // stronger one here: the file outlives the app that could join them
+        // back up (#286).
+        val md = Export.markdown(
+            listOf(ana, luis),
+            listOf(
+                item("e", Kind.LIFE_EVENT, null, "title" to "Boda", "type" to "married",
+                    "participants" to listOf(
+                        jsonObj("contact" to "ana"),
+                        jsonObj("contact" to "luis", "role" to "testigo"),
+                    )),
+                item("j", Kind.JOURNAL_ENTRY, null, "title" to "El dia", "mentions" to listOf("ana", "luis")),
+            ),
+            today,
+            words,
+        )
+        // Under each of them, and in both copies.
+        assertEquals(2, md.split("Quién estaba: Ana Ruiz, luis bravo (testigo)").size - 1, md)
+        assertEquals(2, md.split("Quién sale: Ana Ruiz, luis bravo").size - 1, md)
     }
 
     @Test
