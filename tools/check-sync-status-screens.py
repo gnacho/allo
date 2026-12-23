@@ -98,6 +98,84 @@ def main() -> int:
                     f"      Said in one language only is said to half the people it happens to."
                 )
 
+    # --- and what a failure about one book does to the others (#262) ---------
+    #
+    # Measured on the real `syncNow` against a server answering 404 for one
+    # collection and normally for the other. With the missing book named first
+    # in the pairing code, the sync left the loop over the books and the
+    # healthy one was not asked a single question - not its cards, not the
+    # module, not the files:
+    #
+    #     pairing names        requests made
+    #     gone, work           REPORT /carddav/u/gone/
+    #     work, gone           REPORT /carddav/u/work/, the module, the files,
+    #                          then REPORT /carddav/u/gone/
+    #
+    # Same server, same fault, and whether a book that is there got synced
+    # depended on the order the pairing code listed them in. It did not heal
+    # either: every run started at the same book and stopped in the same place.
+    #
+    # So leaving the loop is only for the failures that are about the whole
+    # run - there is nothing to ask the next book when there is no network, no
+    # accepted token, or a gateway answering instead of the server. Anything
+    # that is about *one* book carries on to the next.
+    WHOLE_RUN = ("OfflineException", "offline", "401", "unauthorized", "unreadable")
+    sync = re.search(r"\n    suspend fun syncNow\(\): SyncState = syncLock\.withLock \{(.*?)\n        changed\(\)", OCRM.read_text(), re.S)
+    if not sync:
+        problems.append("  `syncNow` cannot be read, so what a failure does to the other books cannot be checked (#262).")
+    else:
+        lines = sync.group(1).splitlines()
+        for i, line in enumerate(lines):
+            if not re.search(r"(?:^|\W)break\s*$", line):
+                continue
+            # What this break is about has to be *next to it*: its own line, or
+            # the two above - and not a line holding another `break`, because
+            # then the reason being read is that other break's. Written with a
+            # wide window first, which made the check blind in exactly the way
+            # it is here to catch: a bare `if (conflicts > 3) break` dropped in
+            # next to `if (pr.offline) break` read as being about `offline`.
+            window = [l for l in lines[max(0, i - 2):i] if not re.search(r"(?:^|\W)break\s*$", l)]
+            why = "\n".join(window + [line])
+            if not any(w in why for w in WHOLE_RUN):
+                problems.append(
+                    f"  a `break` on line {i + 1} of `syncNow` leaves the loop over the books for\n"
+                    f"      something that is not about the whole run. A fault in one address book\n"
+                    f"      left every book after it unasked, and which ones those were depended on\n"
+                    f"      the order the pairing code listed them in (#262). Carry on to the next\n"
+                    f"      book and remember the failure, as `missingBooks` does."
+                )
+        if re.search(r"missingBook[^}]{0,200}?\bbreak\b", sync.group(1)):
+            problems.append(
+                "  a missing address book leaves the loop over the books again: that is the\n"
+                "      measured failure of #262, where a book deleted in the web app froze every\n"
+                "      other book's sync until somebody re-paired the phone."
+            )
+        if "missingBooks = missing" not in sync.group(1):
+            problems.append(
+                "  `syncNow` no longer hands over which books were missing: the screen then has\n"
+                "      to say `that address book` about one it cannot name, which with more than\n"
+                "      one book paired tells nobody which one to go and look at (#262)."
+            )
+
+    # And the sentence has to have somewhere to put the name.
+    for lang, path in STRINGS.items():
+        if not path.is_file():
+            continue
+        said = re.search(r'name="sync_missing_book">([^<]*)<', path.read_text(encoding="utf-8"))
+        if said and "%1$s" not in said.group(1):
+            problems.append(
+                f"  sync_missing_book ({lang}) names no book: it is the one sentence somebody\n"
+                f"      gets about a book that is not on the server, and `that address book`\n"
+                f"      identifies nothing when two are paired (#262)."
+            )
+    screen_says = "\n".join(screens.values())
+    if "Res.string.sync_missing_book, sync.missingBooks" not in screen_says.replace("\n", " ").replace("  ", " "):
+        if not re.search(r"sync_missing_book,\s*sync\.missingBooks", screen_says):
+            problems.append(
+                "  no screen passes `sync.missingBooks` to `sync_missing_book`: the name is known\n"
+                "      by then, and a sentence with a hole in it is worse than one without (#262)."
+            )
+
     if problems:
         print("Screens and sync failures that do not meet:\n")
         print("\n".join(problems))
@@ -105,7 +183,8 @@ def main() -> int:
 
     print(
         f"check-sync-status-screens: OK ({len(telling)} screens telling, "
-        f"{len(named)} named failures, all said in both languages)"
+        f"{len(named)} named failures, all said in both languages; every `break` in the "
+        f"run is about the whole run, and the book that is missing is named)"
     )
     return 0
 
