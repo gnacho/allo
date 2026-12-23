@@ -127,6 +127,63 @@ if re.search(r'setStructured\("ADR"', imp):
         "card: importing a work address would drop where somebody lives (#202)"
     )
 
+# 6. The maybe section names what it looked at, in both languages (#278).
+#
+#    `import_section_maybe_hint` is the one sentence somebody has while
+#    deciding whether two people are the same person. It used to say "no number
+#    and no address" in English and "ningún teléfono ni correo" in Spanish,
+#    while the filter checked phones and emails - so a card holding an address
+#    was offered as having nothing to check the name against, with the address
+#    sitting right there, and the two languages did not even agree on the
+#    claim. The fields are read from the filter rather than listed here: one
+#    added there has to be said on screen rather than forgotten.
+FIELD_WORDS = {
+    "phones": {"en": ("number",), "es": ("teléfono",)},
+    "emails": {"en": ("email",), "es": ("correo",)},
+    "addresses": {"en": ("address",), "es": ("dirección",)},
+}
+STRINGS = {
+    "en": ROOT / "composeApp/src/commonMain/composeResources/values/strings.xml",
+    "es": ROOT / "composeApp/src/commonMain/composeResources/values-es/strings.xml",
+}
+
+name_only = no_comments(imp).split("private fun nameOnly", 1)
+if len(name_only) == 1:
+    problems.append(
+        "`Import.nameOnly` is gone: the maybe section's sentence is about what it filters on, "
+        "so this check cannot tell whether the sentence is still true (#278)"
+    )
+else:
+    body = name_only[1].split("\n    private fun ", 1)[0].split("\n    fun ", 1)[0]
+    checked = set(re.findall(r"it\.card\.(\w+)\.isEmpty\(\)", body))
+    unknown = checked - set(FIELD_WORDS)
+    if unknown:
+        problems.append(
+            f"`Import.nameOnly` now also checks {sorted(unknown)}, which this gate has no word "
+            f"for: add it to FIELD_WORDS and say it in both languages (#278)"
+        )
+    for lang, path in STRINGS.items():
+        hint = re.search(
+            r'<string name="import_section_maybe_hint">(.*?)</string>', path.read_text(), re.S
+        )
+        if not hint:
+            problems.append(f"`import_section_maybe_hint` is missing from the {lang} strings (#278)")
+            continue
+        said = hint.group(1).lower()
+        for field in checked & set(FIELD_WORDS):
+            if not any(w in said for w in FIELD_WORDS[field][lang]):
+                problems.append(
+                    f"the {lang} `import_section_maybe_hint` does not say it looked at `{field}`, "
+                    f"which `Import.nameOnly` checks - somebody decides whether two people are the "
+                    f"same person on that sentence (#278)"
+                )
+        for field in set(FIELD_WORDS) - checked:
+            if any(w in said for w in FIELD_WORDS[field][lang]):
+                problems.append(
+                    f"the {lang} `import_section_maybe_hint` claims `{field}` was checked and "
+                    f"`Import.nameOnly` does not check it (#278)"
+                )
+
 if problems:
     print("check-import-reads-what-the-phone-knows: FAIL")
     for p in problems:

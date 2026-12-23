@@ -650,7 +650,7 @@
         <item quantity="other">%1$d contactos copiados</item>
     </plurals>
     <string name="import_section_maybe">Puede que sea la misma persona</string>
-    <string name="import_section_maybe_hint">Mismo nombre, y la ficha que ya hay no tiene ningún teléfono ni correo con el que comprobarlo. Si marcas a alguien, se completa esa ficha en vez de copiarla otra vez.</string>
+    <string name="import_section_maybe_hint">Mismo nombre, y la ficha que ya hay no tiene ningún teléfono, correo ni dirección con los que comprobarlo. Si marcas a alguien, se completa esa ficha en vez de copiarla otra vez.</string>
     <string name="share_title">Guardar en Allo</string>
     <string name="share_who">¿De quién es esto?</string>
     <string name="share_search">Busca personas</string>
