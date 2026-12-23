@@ -76,6 +76,19 @@ object Import {
         val websites: List<Entry> = emptyList(),
         val nickname: String? = null,
         /**
+         * The name, when the card here is still called after its own number.
+         *
+         * [card] names somebody with no name in the phone after their first
+         * number, deliberately, because a blank row is worse. Nothing took it
+         * back when the phone later learnt who they are, and the screen said
+         * that card already had everything the phone knows - about the one
+         * field every screen shows (#292).
+         *
+         * Only ever that case. A name typed into this app is theirs, and the
+         * phone spelling it differently is not a reason to take it.
+         */
+        val name: String? = null,
+        /**
          * The match is a guess from the name alone, to be shown and not acted
          * on. See [plan] for when this happens and why it is not a merge.
          */
@@ -89,7 +102,8 @@ object Import {
                 (if (birthday != null) 1 else 0) +
                 (if (organization != null) 1 else 0) +
                 (if (note != null) 1 else 0) +
-                (if (nickname != null) 1 else 0)
+                (if (nickname != null) 1 else 0) +
+                (if (name != null) 1 else 0)
 
         /** Already here with nothing to add: importing would do nothing at all. */
         val isNoop: Boolean get() = !isNew && additions == 0
@@ -255,6 +269,22 @@ object Import {
         return same.singleOrNull()
     }
 
+    /**
+     * Whether the card is still going by the name [card] gave it for want of
+     * one: that person's own number or email, written into `FN`.
+     *
+     * Deliberately only that. Compared the same way the match was made, so a
+     * card called `600 999 888` is recognised as the placeholder for somebody
+     * the phone lists as `+34600999888`, and a card somebody named themselves
+     * is left exactly as it is.
+     */
+    private fun isPlaceholderName(card: VCard, person: Person): Boolean {
+        val here = card.formattedName.trim()
+        if (here.isBlank() || here == person.name.trim()) return false
+        return person.phones.any { sameNumber(here, it.value) } ||
+            person.emails.any { sameEmail(here, it.value) }
+    }
+
     private fun fill(person: Person, card: Known, uncertain: Boolean): Plan {
         return Plan(
             person = person,
@@ -274,6 +304,7 @@ object Import {
             addresses = person.addresses.filter { a -> card.card.addresses.none { sameAddress(it, a.readable) } },
             websites = person.websites.filter { w -> card.card.websites.none { sameWebsite(it, w.value) } },
             nickname = person.nickname?.takeIf { card.card.nickname == null },
+            name = person.name.trim().takeIf { it.isNotBlank() && isPlaceholderName(card.card, person) },
             uncertain = uncertain,
         )
     }
@@ -303,6 +334,11 @@ object Import {
         }
         for (w in plan.websites) if (card.websites.none { sameWebsite(it, w.value) }) card.add("URL", w.value)
         plan.nickname?.let { if (card.nickname == null) card.set("NICKNAME", it) }
+        // Checked again here, like every one-line field above: a card is only
+        // renamed while it is still going by its own number, and `rename`
+        // carries `N` along so the structured name does not keep pointing at
+        // the number afterwards (#47, #292).
+        plan.name?.let { if (isPlaceholderName(card, plan.person)) return card.rename(it) }
         return card
     }
 

@@ -39,12 +39,19 @@ FROM_PHONE = {
     "addresses": ("CommonDataKinds.StructuredPostal", r'card\.addStructured\("ADR"'),
     "websites": ("CommonDataKinds.Website", r'card\.add\("URL"'),
     "nickname": ("CommonDataKinds.Nickname", r'card\.set\("NICKNAME"'),
+    # The name was exempt here until a card kept the number `Import.card` had
+    # named it after, while the phone had learnt who they were and the screen
+    # said the card already had everything the phone knows (#292). Written
+    # through `rename` rather than `set`, so `N` follows `FN` instead of being
+    # left spelling out the number (#47).
+    "name": ("CommonDataKinds.StructuredName", r"\.rename\("),
 }
-# Not things the phone's address book has an idea of. The name is the person
-# rather than something about them, the uid is this app's own key, and a rhythm
-# of keeping in touch is this app's whole reason to exist - no other address
-# book has one to copy.
-NOT_ON_A_PHONE = {"uid", "name", "cadence"}
+# Not things the phone's address book has an idea of. The uid is this app's own
+# key, and a rhythm of keeping in touch is this app's whole reason to exist - no
+# other address book has one to copy. The name used to be here too, as the
+# person rather than something about them, which held right up until a card went
+# on being called `+34600999888` with the phone knowing better (#292).
+NOT_ON_A_PHONE = {"uid", "cadence"}
 
 problems = []
 
@@ -91,6 +98,18 @@ for field, (kind, _) in FROM_PHONE.items():
         problems.append(
             f"the reader does not ask the phone for `{kind}`, so `{field}` arrives empty from "
             f"every contact and nobody is told why (#202)"
+        )
+
+# 2b. The plan has somewhere to carry it. Found by breaking the gate: taking
+#    the name out of `Plan` altogether passed every check here, because the
+#    count is read against the plan's own fields and a field that is not there
+#    is a field nothing asks about. A field the phone is asked for and the card
+#    can receive has to survive the plan, or the reading of it is for nothing.
+for field in FROM_PHONE:
+    if field in imported and field not in planned:
+        problems.append(
+            f"`{field}` is read off the phone and `Import.Plan` has nowhere to carry it, so it is "
+            f"asked for, parsed and then dropped before anybody is offered it (#292)"
         )
 
 # 3. The count includes it. This is the sentence itself: "nothing to add" is

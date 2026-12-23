@@ -643,6 +643,58 @@ class ImportTest {
         val out = Import.card("uid-x", person(name = "  ", phones = listOf(Import.Entry("600123456"))))
         assertEquals("600123456", out.formattedName)
     }
+
+    @Test
+    fun aCardNamedAfterItsOwnNumberIsOfferedTheNameThePhoneLearnt() {
+        // Measured on a device: a contact saved with a number and no name,
+        // imported, and then given the name `Olga Tardia` in the phone's own
+        // address book. The row came back under "Already here, nothing to
+        // add", saying the card already had everything the phone knows, while
+        // Contacts went on calling her `+34600999888` (#292).
+        val made = Import.card("uid-x", person(name = "", phones = listOf(Import.Entry("+34600999888"))))
+        assertEquals("+34600999888", made.formattedName, "the placeholder this is about")
+
+        val named = person(name = "Olga Tardia", phones = listOf(Import.Entry("+34600999888")))
+        val plan = Import.plan(named, listOf(Import.Known("uid-x", made)))
+        assertEquals("uid-x", plan.match, "her own number recognises her")
+        assertEquals("Olga Tardia", plan.name, "and the name is what is missing")
+        assertEquals(1, plan.additions)
+        assertFalse(plan.isNoop, "which is the sentence that was false")
+
+        val after = VCard.parse(Import.apply(made, plan).write())
+        assertEquals("Olga Tardia", after.formattedName)
+        assertEquals("Tardia;Olga;;;", after.first("N")?.value, "N follows FN rather than keeping the number (#47)")
+        assertTrue(Import.plan(named, listOf(Import.Known("uid-x", after))).isNoop, "and then there is nothing left")
+    }
+
+    @Test
+    fun aNameSomebodyWroteHereIsNotTakenFromThem() {
+        // The narrow case is the placeholder this app wrote itself. A name
+        // typed into the app is theirs, and the phone spelling it otherwise -
+        // or holding the same person under a nickname, a maiden name, two
+        // words instead of three - is not a reason to take it.
+        val c = card("FN:Olga", "TEL:+34600999888")
+        val plan = Import.plan(
+            person(name = "Olga Tardia", phones = listOf(Import.Entry("+34600999888"))),
+            listOf(Import.Known("uid-x", c)),
+        )
+        assertEquals("uid-x", plan.match)
+        assertNull(plan.name, "nothing here was named by the importer")
+        assertTrue(plan.isNoop)
+        assertEquals("Olga", VCard.parse(Import.apply(c, plan).write()).formattedName)
+    }
+
+    @Test
+    fun aCardNamedAfterItsOwnEmailIsTheSameCase() {
+        val made = Import.card("uid-y", person(name = "", emails = listOf(Import.Entry("ada@example.org"))))
+        assertEquals("ada@example.org", made.formattedName)
+        val plan = Import.plan(
+            person(name = "Ada Lovelace", emails = listOf(Import.Entry("ADA@example.org"))),
+            listOf(Import.Known("uid-y", made)),
+        )
+        assertEquals("Ada Lovelace", plan.name, "the same address, written as somebody shouts it")
+        assertEquals("Ada Lovelace", VCard.parse(Import.apply(made, plan).write()).formattedName)
+    }
 }
 
 class OrphansTest {
