@@ -93,6 +93,19 @@ object Import {
 
         /** Already here with nothing to add: importing would do nothing at all. */
         val isNoop: Boolean get() = !isNew && additions == 0
+
+        /**
+         * Whether importing everything includes this one.
+         *
+         * Said here once because the screen used to answer it twice and
+         * disagree with itself (#290): the list opened with the guesses left
+         * unticked, and the **All** button ticked them, so one tap accepted
+         * every match made from a name alone and wrote onto cards that were
+         * already here. A guess is shown and waits to be agreed with - the
+         * name proposes and the person importing decides - and that rule is
+         * worth exactly as much as the loosest place that applies it.
+         */
+        val offeredByDefault: Boolean get() = !isNoop && !uncertain
     }
 
     /**

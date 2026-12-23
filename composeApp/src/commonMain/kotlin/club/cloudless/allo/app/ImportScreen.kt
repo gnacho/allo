@@ -127,7 +127,7 @@ fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                     // default look tidy. The guesses are the exception - a
                     // match made from a name alone is proposed, not assumed, so
                     // it starts unticked.
-                    picked = made.filterNot { it.isNoop || it.uncertain }.map { it.person.id }.toSet()
+                    picked = made.filter { it.offeredByDefault }.map { it.person.id }.toSet()
                 }
             }
         }
@@ -143,11 +143,18 @@ fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                 }
             },
             actions = {
-                val selectable = all?.filterNot { it.isNoop }.orEmpty()
-                if (selectable.isNotEmpty()) {
-                    val allOn = picked.size == selectable.size
+                // What "all" means is `Plan.offeredByDefault`, the same
+                // answer the list opens with, so the button cannot be a
+                // shortcut past a decision the screen asked somebody to make
+                // (#290).
+                // And it is only a button when it has something to offer: a
+                // list of nothing but guesses is a list ticked one at a time,
+                // and a button that would empty it is not "all".
+                val offered = all?.filter { it.offeredByDefault }.orEmpty()
+                if (offered.isNotEmpty()) {
+                    val allOn = picked.containsAll(offered.map { it.person.id })
                     TextButton(onClick = {
-                        picked = if (allOn) emptySet() else selectable.map { it.person.id }.toSet()
+                        picked = if (allOn) emptySet() else offered.map { it.person.id }.toSet()
                     }) {
                         Text(stringResource(if (allOn) Res.string.import_none else Res.string.import_all))
                     }

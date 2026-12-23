@@ -45,6 +45,46 @@ class MaybeSectionHasNothingToCheckTest {
         Import.plan(fromPhone(), listOf(known("a", "FN:Carmen Ruiz", *lines)))
 
     @Test
+    fun `a guess is not one of the people importing everything includes`() {
+        // Measured on a device before this: a card in the app with nothing on
+        // it but the name `Diego Perez`, the same name with a number in the
+        // phone, and one tap on **All** turned `Import 1` into `Import 2`
+        // with both boxes ticked (#290). The list opens without the guesses
+        // and the button used to tick them, which is the one write on this
+        // screen that cannot fail safely - a stranger's number onto somebody
+        // else's card, with nothing to undo it with.
+        val guess = offer()
+        assertTrue(guess.uncertain, "the scenario is a guess")
+        assertFalse(guess.offeredByDefault, "and a guess waits to be agreed with")
+    }
+
+    @Test
+    fun `everybody else is included, and somebody with nothing to add is not`() {
+        val stranger = Import.plan(fromPhone(), emptyList())
+        assertTrue(stranger.isNew)
+        assertTrue(stranger.offeredByDefault, "nobody has to tap to copy somebody new")
+
+        val evidence = Import.plan(
+            Import.Person(
+                id = "phone-1",
+                name = "Carmen Ruiz",
+                phones = listOf(Import.Entry("+34600111222")),
+                note = "la vecina",
+            ),
+            listOf(known("a", "FN:Carmen Ruiz", "TEL:+34600111222")),
+        )
+        assertFalse(evidence.uncertain, "the number on the card is evidence, not a guess")
+        assertTrue(evidence.offeredByDefault, "and there is a note to add")
+
+        val nothing = Import.plan(
+            Import.Person(id = "phone-1", name = "Carmen Ruiz", phones = listOf(Import.Entry("+34600111222"))),
+            listOf(known("a", "FN:Carmen Ruiz", "TEL:+34600111222")),
+        )
+        assertTrue(nothing.isNoop, "already has everything the phone knows")
+        assertFalse(nothing.offeredByDefault, "importing them would do nothing at all")
+    }
+
+    @Test
     fun `a card with only a name is offered as a maybe`() {
         val p = offer()
         assertEquals("a", p.match)

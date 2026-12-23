@@ -154,6 +154,12 @@ jobs:
       - name: The file says what the sheet says
         run: python3 tools/check-the-file-says-what-the-sheet-says.py
 
+      # One tap on a button called "All" accepted every match made from a name
+      # alone - the people the list itself opens with unticked - and wrote a
+      # stranger's number onto a card that was already here.
+      - name: Ticking everything ticks what the screen opened with
+        run: python3 tools/check-ticking-everything-ticks-what-opened.py
+
       # A favourite is marked by hand, is in no vCard and is never sent, so the
       # backup is the only way it reaches another phone - and it was not in the
       # file at all.
