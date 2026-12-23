@@ -24,6 +24,20 @@ infrastructure in `composeApp`, which is why this is a gate.
    list behind it go through `Feed.openTasks`, for the reason #112 gave for
    notes and #180 for people: a number that disagrees with the list it opens
    is worse than either being wrong on its own.
+
+3. The two counts on "Sync and account" - what the server refused and the
+   cards whose edit lost - are read out of the database and lead to their
+   list. Measured for conflicts (#272), real `412`, real SQLite:
+
+       right after the conflict    count=1  icon in the list=yes  reachable=yes
+       one more sync, nothing new  count=0  icon=yes              reachable=yes
+       looking at the other book   count=0  in no list at all     reachable=NO
+
+   `SyncState.conflicts` is summed by the run that is going, and `syncNow`
+   starts it at zero, so the sentence went away with the conflict still open;
+   and the icon is drawn by the open book's own list, so a card in another
+   book carried it nowhere. This is #138's bug one table over, and #186's
+   point about a number nobody can act on.
 """
 
 import pathlib
@@ -33,6 +47,8 @@ import sys
 HOME = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app/HomeScreen.kt")
 SCREENS = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app")
 FEED = pathlib.Path("shared/src/commonMain/kotlin/club/cloudless/allo/core/Feed.kt")
+SYNC = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt")
+SQL = pathlib.Path("shared/src/commonMain/sqldelight/club/cloudless/allo/db/Ocrm.sq")
 
 # `Kpi(stringResource(…), data.people) { nav.tab(Screen.People) }` - the label,
 # the number and whatever the lambda holds.
@@ -102,12 +118,76 @@ def main() -> int:
                     f"      itself the first time one copy is changed."
                 )
 
+    # The same promise one screen over (#272). "Sync and account" counts two
+    # things somebody is then expected to deal with - what the server refused
+    # and the cards whose edit lost - and both have to be read from the
+    # database and lead to their list.
+    #
+    # The conflict count used to come out of `SyncState.conflicts`, summed by
+    # the run that happened to be going: `syncNow` starts at `var conflicts =
+    # 0`, so one more sync with nothing new in it said there were none while
+    # the edit was still sitting in the column. #138 settled this for refusals
+    # by reading the rows; conflicts got the count and none of the rest, and
+    # the sentence was `Text` with nowhere to go - which on a card in a book
+    # that was not the open one meant no list, no icon and no way in at all.
+    # Only the sync screen's own body: the two lists it counts are also read by
+    # the screens they lead to, which live in this same file, so looking at the
+    # whole of it passes with the count itself reading nothing. Measured - two
+    # breaks that did not bite until this was cut down to one function.
+    whole = strip_comments(SYNC.read_text()) if SYNC.is_file() else ""
+    sync = whole.split("fun SyncScreen", 1)[-1].split("\n@Composable", 1)[0]
+    for call, screen, what in (
+        ("ocrm.rejectedRows()", "Screen.Refused", "what the server refused (#138)"),
+        ("ocrm.conflictedCards()", "Screen.Conflicts", "the cards whose edit lost (#272)"),
+    ):
+        if call not in sync:
+            problems.append(
+                f"  the sync screen does not read {what} from the database.\n"
+                f"      `{call}` is the read that outlives the run. A count taken from the\n"
+                f"      last sync's report is zero again the next time anything syncs, with\n"
+                f"      the rows still sitting there."
+            )
+        if f"nav.go({screen})" not in sync:
+            problems.append(
+                f"  nothing on the sync screen leads to {screen}.\n"
+                f"      Telling somebody there are {what} and leaving them nowhere to go is\n"
+                f"      the half of this that #186 is about: a number shown is a number\n"
+                f"      somebody then goes looking for."
+            )
+    # And the number and its list have to be the same read, for #112's reason.
+    if "ocrm.conflictedCards()" not in whole.split("fun ConflictsScreen", 1)[-1]:
+        problems.append(
+            "  the conflicts screen does not read `conflictedCards()`.\n"
+            "      The number and the list behind it go through one answer, or they\n"
+            "      disagree the first time either is changed (#112, #180)."
+        )
+    # Every book, because which book is open is not what makes a conflict worth
+    # showing: filtering by it is how the card became invisible in the first
+    # place.
+    sql = SQL.read_text() if SQL.is_file() else ""
+    query = sql.split("contactsInConflict:", 1)[-1].split(";", 1)[0] if "contactsInConflict:" in sql else ""
+    if not query:
+        problems.append(
+            "  `contactsInConflict` is gone from Ocrm.sq.\n"
+            "      It is the one read of the column that outlives a sync run (#272)."
+        )
+    elif "book" in query:
+        problems.append(
+            f"  `contactsInConflict` filters by book: `{' '.join(query.split())[:70]}…`\n"
+            f"      A conflict on a card in the book nobody is looking at is exactly the\n"
+            f"      one that was invisible before this existed (#272)."
+        )
+
     if problems:
         print("Numbers on the home screen that do not keep their promise:\n")
         print("\n".join(problems))
         return 1
 
-    print(f"check-home-counters-lead-somewhere: OK ({len(kpis)} counters, all of them doors, one answer about open tasks)")
+    print(
+        f"check-home-counters-lead-somewhere: OK ({len(kpis)} counters on the home screen, all of "
+        f"them doors, one answer about open tasks; both of the sync screen's counts read from the "
+        f"database and leading to their list)"
+    )
     return 0
 
 

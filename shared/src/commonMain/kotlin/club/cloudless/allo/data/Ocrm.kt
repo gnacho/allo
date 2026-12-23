@@ -560,6 +560,32 @@ class Ocrm(
 
     fun contactList(query: String = ""): List<ContactRow> = inBook(_book.value, query).map { it.row() }
 
+    /**
+     * The cards holding an edit the server would not take, from every book.
+     *
+     * The same read `rejectedRows` is, and for the same reason (#138, #272):
+     * the count of conflicts came out of the run's report, so one more sync
+     * with nothing new in it said there were none while the edit was still
+     * sitting there. Measured, with the card in a book that was not the open
+     * one: no list had it, no icon was drawn anywhere, the count said zero, and
+     * `contact.conflict` was holding the only copy of what somebody typed.
+     *
+     * Every book on purpose. Which book a card is in is not what makes a
+     * conflict worth showing, and the screens that reach across books already
+     * do it this way (#127, #192).
+     */
+    fun conflictedCards(): List<ContactRow> =
+        // Mapped by hand into the table's own type so `row()` stays the one
+        // place a card becomes a row: `conflict IS NOT NULL` tells SQLDelight
+        // the column cannot be null here, so the query gets a type of its own
+        // rather than `Contact`, and `row()` does not take it.
+        q.contactsInConflict { href, book, etag, vcard, uid, name, sortKey, isGroup, dirty, isNew, deleted, conflict, favorite, lastViewedAt, searchText ->
+            club.cloudless.allo.db.Contact(
+                href, book, etag, vcard, uid, name, sortKey, isGroup, dirty, isNew, deleted,
+                conflict, favorite, lastViewedAt, searchText,
+            ).row()
+        }.executeAsList()
+
     private fun inBook(book: String, query: String): List<club.cloudless.allo.db.Contact> =
         if (query.isBlank()) {
             q.visibleContacts(book).executeAsList()

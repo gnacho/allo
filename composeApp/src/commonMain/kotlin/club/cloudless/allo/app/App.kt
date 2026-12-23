@@ -48,6 +48,13 @@ sealed interface Screen {
      *  sync screen, because that is where somebody is told it happened. */
     data object Refused : Screen
 
+    /** The cards whose edit lost to the server, which are still here (#272).
+     *  Reached from the sync screen for the reason [Refused] is: that is where
+     *  somebody is told it happened, and before this there was nowhere to go
+     *  from being told - a conflict in a book that was not the open one was in
+     *  no list and carried no icon anywhere. */
+    data object Conflicts : Screen
+
     /** Copying people out of the phone's own address book. */
     data object Import : Screen
 
@@ -163,6 +170,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                 Screen.Journal -> JournalScreen(ocrm, nav, notify, m)
                 Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
                 Screen.Refused -> RefusedScreen(ocrm, nav, notify, m)
+                Screen.Conflicts -> ConflictsScreen(ocrm, nav, m)
                 Screen.Import -> ImportScreen(ocrm, nav, platform, notify, m)
                 // Connecting after the fact: the same screen, without the
                 // offer to carry on without an account, since the person is

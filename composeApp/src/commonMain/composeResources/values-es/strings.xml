@@ -284,6 +284,11 @@
     <string name="refused_why">Error %1$d · %2$s</string>
     <string name="refused_why_plain">Error %1$d · el servidor no dio ninguna razón que enseñar</string>
 
+    <!-- #272: las tarjetas cuya edición perdió contra el servidor. La cuenta
+         salía del informe de la ejecución, así que al sync siguiente decía que no había ninguna. -->
+    <string name="conflicts_title">Cambiado en dos sitios</string>
+    <string name="conflicts_hint">En la tarjeta está la versión del servidor, y la edición hecha en este móvil se conserva. Abre una para elegir con cuál quedarte.</string>
+
     <!-- Recordatorios (OtherScreens.kt) -->
     <string name="upcoming_title">Qué viene</string>
     <string name="upcoming_empty">No viene nada</string>

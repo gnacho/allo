@@ -172,6 +172,22 @@ SELECT * FROM contact WHERE deleted = 0 ORDER BY book, href;
 visibleContacts:
 SELECT * FROM contact WHERE book = ? AND deleted = 0 AND is_group = 0 ORDER BY sort_key;
 
+-- The cards holding an edit that lost to the server, from every book (#272).
+--
+-- Read from here and not from the sync's report, which is #138's lesson one
+-- table over: the report is in memory and the next run starts it at zero, so a
+-- background sync could store a conflict and leave the count saying none by
+-- the time anybody looked. The column outlives the run; this is what reads it.
+--
+-- Every book, because the conflict is not about which book is open. Measured:
+-- a conflict on a card in another book was in no list, carried no icon and was
+-- counted nowhere, while the phone held the only copy of what was typed.
+--
+-- Groups are in, unlike `visibleContacts`: a group whose edit lost is still an
+-- edit of somebody's that has nowhere to go.
+contactsInConflict:
+SELECT * FROM contact WHERE conflict IS NOT NULL AND deleted = 0 ORDER BY sort_key, href;
+
 searchContacts:
 SELECT * FROM contact
  WHERE book = :book AND deleted = 0 AND is_group = 0

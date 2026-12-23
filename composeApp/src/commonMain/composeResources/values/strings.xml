@@ -287,6 +287,11 @@
     <string name="refused_why">Error %1$d · %2$s</string>
     <string name="refused_why_plain">Error %1$d · the server gave no reason it could show</string>
 
+    <!-- #272: the cards whose edit lost to the server. The count used to come
+         from the run's report, so one more sync said there were none. -->
+    <string name="conflicts_title">Changed in two places</string>
+    <string name="conflicts_hint">The server's version is on the card, and the edit made on this phone is kept. Open one to choose which to keep.</string>
+
     <!-- Reminders (OtherScreens.kt) -->
     <string name="upcoming_title">Upcoming</string>
     <string name="upcoming_empty">Nothing coming up</string>
