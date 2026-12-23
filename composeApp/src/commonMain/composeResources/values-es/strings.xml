@@ -248,7 +248,7 @@
     <string name="contact_message">Mensaje</string>
     <string name="contact_email">Correo</string>
     <string name="contact_conflict_body">Este contacto cambió en el servidor mientras lo editabas aquí.</string>
-    <string name="contact_conflict_hint">Ves la versión del servidor. Tu edición del teléfono está guardada.</string>
+    <string name="contact_conflict_hint">Ves la versión del servidor. La edición hecha en este móvil se conserva.</string>
     <string name="contact_keep_mine">Usar la mía</string>
     <string name="contact_keep_server">Quedarme con la del servidor</string>
     <string name="contact_send_mine">Se enviará tu versión</string>
