@@ -8,13 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,9 +27,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.CivilDate
+import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.JsonValue
 import club.cloudless.allo.core.Kind
+import club.cloudless.allo.core.Names
+import club.cloudless.allo.core.Participants
 import club.cloudless.allo.core.Tasks
 import club.cloudless.allo.core.jsonObj
 import kotlin.time.Clock
@@ -53,6 +59,16 @@ fun ItemForm(
      * was never written.
      */
     prefill: JsonValue.Obj? = null,
+    /**
+     * The address book, so an activity's "with" picker can name people. Empty
+     * for kinds and callers that never need it.
+     */
+    book: List<Feed.Person> = emptyList(),
+    /**
+     * The contact the row is filed under, for an activity: the owner, who is
+     * always one of the participants and is not offered again by the picker.
+     */
+    owner: String? = null,
     onSave: (JsonValue.Obj) -> Unit,
 ) {
     // `asWritten`, not `data`: for an edit the server refused, the row holds
@@ -89,6 +105,20 @@ fun ItemForm(
         else -> "" }) }
     var settled by remember { mutableStateOf(s("status") == "settled") }
 
+    // Who else was at an activity, besides the sheet's person (#59). The list
+    // the server replaces wholesale on a PUT, so an edit offers the same
+    // choices a new activity does.
+    val ownerUid = owner ?: d?.string("contact")
+    val guests = remember(existing) {
+        mutableStateListOf<String>().also { list -> list.addAll(d?.let { Participants.guests(it, ownerUid) }.orEmpty()) }
+    }
+    var withQuery by remember { mutableStateOf("") }
+
+    val withMatches = remember(withQuery, book, guests.size) {
+        val already = guests.toSet() + listOfNotNull(ownerUid)
+        Names.search(withQuery, book.filter { it.uid !in already }, limit = 6) { it.name }
+    }
+
     val parsedDate = if (date.isBlank()) null else parseDayInput(date)
     val dateBad = date.isNotBlank() && parsedDate == null
     val currency = s("currency").ifEmpty { "EUR" }
@@ -106,7 +136,8 @@ fun ItemForm(
         val now = Clock.System.now().epochSeconds
         fun put(vararg p: Pair<String, Any?>) = JsonValue.Obj(LinkedHashMap(base.fields).also { m -> p.forEach { (k, v) -> m[k] = club.cloudless.allo.core.toJson(v) } })
         return when (kind) {
-            Kind.ACTIVITY -> put("kind" to choice, "summary" to text1.trim(), "description" to text2.trim(), "happened_at" to (d?.long("happened_at") ?: now))
+            Kind.ACTIVITY -> put("kind" to choice, "summary" to text1.trim(), "description" to text2.trim(), "happened_at" to (d?.long("happened_at") ?: now),
+                "participants" to Participants.list(ownerUid, guests))
             Kind.NOTE -> put("title" to text1.trim(), "body" to text2.trim())
             Kind.TASK -> put("title" to text1.trim(), "description" to text2.trim(),
                 "due_at" to parsedDate?.let { (y, m, dd) -> Tasks.dueAt(y, m, dd, today) },
@@ -170,6 +201,23 @@ fun ItemForm(
                     Kind.REMINDER, Kind.DATE -> {}
                     else -> OutlinedTextField(text2, { text2 = it }, label = { Text(if (kind == Kind.NOTE) stringResource(Res.string.form_text) else stringResource(Res.string.form_details)) },
                         minLines = 3, modifier = Modifier.fillMaxWidth())
+                }
+                if (kind == Kind.ACTIVITY && book.isNotEmpty()) {
+                    Text(stringResource(Res.string.act_with), style = MaterialTheme.typography.labelLarge)
+                    for ((index, uid) in guests.withIndex()) {
+                        ListItem(
+                            headlineContent = { Text(book.firstOrNull { it.uid == uid }?.name ?: uid) },
+                            trailingContent = {
+                                TextButton(onClick = { guests.removeAt(index) }) { Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error) }
+                            },
+                        )
+                    }
+                    OutlinedTextField(withQuery, { withQuery = it }, label = { Text(stringResource(Res.string.rel_search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (p in withMatches) {
+                            AssistChip(onClick = { guests.add(p.uid); withQuery = "" }, label = { Text(p.name) })
+                        }
+                    }
                 }
                 SendStateNote(existing)
             }

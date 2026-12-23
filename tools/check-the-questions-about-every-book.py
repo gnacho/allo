@@ -510,10 +510,15 @@ else:
 
 # And while a life event can be left behind - which is what `nobodyLeftAt` is
 # for - every confirmation that promises everything goes has to say so, and the
-# review must not put it down to a sync.
-LEAVES_AN_EVENT = "nobodyLeftAt" in ORPHANS.read_text() if ORPHANS.is_file() else False
+# review must not put it down to a sync. A shared activity is the same promise
+# kept for a different reason (#59): it stays on the guests' sheets, so the
+# confirmation has to say that too.
+_ORPHANS_SRC = ORPHANS.read_text() if ORPHANS.is_file() else ""
+LEAVES_AN_EVENT = bool(re.search(r"\bnobodyLeftAt\b", _ORPHANS_SRC))
+LEAVES_AN_ACTIVITY = bool(re.search(r"\bnobodyLeftAtActivity\b", _ORPHANS_SRC))
 PROMISES = ("people_delete_hint_local", "people_delete_hint_account")
 SAYS_IT = {"en": "life event", "es": "hito vital"}
+SAYS_ACTIVITY = {"en": "interaction", "es": "interacción"}
 BLAMES_SYNC = {"en": "this phone", "es": "este teléfono"}
 A_SERVER = {"en": ("the server",), "es": ("del servidor", "al servidor")}
 THIS_BOOK = {"en": ("this address book",), "es": ("esta libreta", "esta agenda")}
@@ -530,12 +535,20 @@ for lang, path in STRINGS.items():
         said = re.search(r"(.*)", block.group(1), re.S) if block else None
         if not said:
             problems.append(f"  {key} is missing from strings.xml ({lang}), and it is a promise about a deletion (#264).")
-        elif LEAVES_AN_EVENT and SAYS_IT[lang] not in said.group(1).lower():
-            problems.append(
-                f"{key} ({lang}) promises everything stored against somebody goes, and a life event "
-                f"nobody else was at does not go: `Orphans` still has `nobodyLeftAt`, which is the "
-                f"row being kept back for the review. Say so, or take it (#264)."
-            )
+        else:
+            if LEAVES_AN_EVENT and SAYS_IT[lang] not in said.group(1).lower():
+                problems.append(
+                    f"{key} ({lang}) promises everything stored against somebody goes, and a life event "
+                    f"nobody else was at does not go: `Orphans` still has `nobodyLeftAt`, which is the "
+                    f"row being kept back for the review. Say so, or take it (#264)."
+                )
+            if LEAVES_AN_ACTIVITY and SAYS_ACTIVITY[lang] not in said.group(1).lower():
+                problems.append(
+                    f"{key} ({lang}) promises everything stored against somebody goes, and a shared "
+                    f"activity somebody else was at does not go: `Orphans` still has "
+                    f"`nobodyLeftAtActivity`, which is the row kept on the guests' sheets. Say so, or "
+                    f"take it (#59)."
+                )
     # And no deletion confirmation names a server on every phone (#300).
     #
     # The sheet's own delete used to have a sentence of its own - "Both are
@@ -645,6 +658,27 @@ for who, path, arg in (
                 f"{who} reads `{key}` itself rather than through `deleteHint`, which is how the two "
                 f"screens came to answer the same question differently (#300)."
             )
+
+# --- a shared activity is read from every participant's sheet (#59) ---------
+#
+# `itemsOf` reads a person's own rows by their `contact` column, which is right
+# for every kind that belongs to one person. An activity belongs to every
+# participant, so the sheet also has to read it by the participant list; a read
+# that narrowed back to the column alone would show a three-person lunch on the
+# owner's sheet and nowhere else, quietly.
+items_of = bodies.get("itemsOf")
+if items_of is None:
+    print(
+        "check-the-questions-about-every-book: CANNOT CHECK\n"
+        "  - `itemsOf` cannot be found in Ocrm.kt, so whether a guest's sheet still reads a "
+        "shared activity cannot be checked (#59)"
+    )
+    sys.exit(2)
+if "Participants.involves" not in items_of:
+    problems.append(
+        "`itemsOf` no longer reads an activity's participants with `Participants.involves`: a shared "
+        "activity would go back to owner-only, and a guest's sheet would not show it (#59)"
+    )
 
 if problems:
     print("check-the-questions-about-every-book: FAIL")

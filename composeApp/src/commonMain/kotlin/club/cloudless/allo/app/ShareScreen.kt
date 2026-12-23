@@ -207,6 +207,7 @@ fun ShareScreen(ocrm: Ocrm, nav: Navigator, shared: Share.Text, notify: (String)
             prefill = prefill,
             today = ocrm.today(),
             onDismiss = { picked = null },
+            owner = who.uid,
         ) { data ->
             // Filed in their book, which is opened if it is not the one on
             // screen: a row in one book about a card in another is an orphan,

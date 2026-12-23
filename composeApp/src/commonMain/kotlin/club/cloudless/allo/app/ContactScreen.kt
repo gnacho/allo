@@ -59,6 +59,7 @@ import club.cloudless.allo.core.JsonValue
 import club.cloudless.allo.core.Journal
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LifeEvents
+import club.cloudless.allo.core.Participants
 import club.cloudless.allo.core.Relationships
 import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.data.Ocrm
@@ -291,7 +292,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                             { done -> ocrm.edit(i.localId, jsonObj("completed" to done)) }
                         } else null, onDismiss = if (i.kind == Kind.REMINDER && Feed.nextAt(i) != null) {
                             { ocrm.dismiss(i.localId); notify(doneMsg) }
-                        } else null, nameOf = nameOf)
+                        } else null, nameOf = nameOf, viewer = c.uid)
                     }
                 }
             }
@@ -336,7 +337,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
         when (k) {
             Kind.RELATIONSHIP -> RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = null, onDismiss = { form = null }, onSave = save)
             Kind.LIFE_EVENT -> LifeEventForm(book = book, writtenFrom = c.uid, item = null, onDismiss = { form = null }, onSave = save)
-            else -> ItemForm(kind = k, existing = null, today = today, onDismiss = { form = null }, onSave = save)
+            else -> ItemForm(kind = k, existing = null, today = today, onDismiss = { form = null }, onSave = save, book = book, owner = c.uid)
         }
     }
     editing?.let { i ->
@@ -346,7 +347,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             Kind.RELATIONSHIP -> RelationshipForm(contactUid = c.uid, contactName = c.name, book = book, existing = related, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
             Kind.LIFE_EVENT -> LifeEventForm(book = book, writtenFrom = c.uid, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
             Kind.JOURNAL_ENTRY -> JournalForm(people = book, today = today, item = i, onDismiss = { editing = null }, onDelete = remove, onSave = save)
-            else -> ItemForm(kind = i.kind, existing = i, today = today, onDismiss = { editing = null }, onDelete = remove, onSave = save)
+            else -> ItemForm(kind = i.kind, existing = i, today = today, onDismiss = { editing = null }, onDelete = remove, onSave = save, book = book, owner = i.contact)
         }
     }
     if (renaming) {
@@ -401,13 +402,17 @@ private fun QuickAction(label: String, button: @Composable () -> Unit) {
  * list has to say whose task this is - and goes after whatever the kind puts
  * in the supporting line.
  */
-fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onClick: () -> Unit, onToggle: ((Boolean) -> Unit)? = null, onDismiss: (() -> Unit)? = null, nameOf: (String) -> String? = { null }, extra: String? = null) {
+fun ItemRow(i: Item, now: Long, today: club.cloudless.allo.core.CivilDate, onClick: () -> Unit, onToggle: ((Boolean) -> Unit)? = null, onDismiss: (() -> Unit)? = null, nameOf: (String) -> String? = { null }, extra: String? = null, viewer: String? = null) {
     val d = i.data
     val sub = when (i.kind) {
         Kind.ACTIVITY -> {
             val at = d.long("happened_at")
             val agoText = if (at != null) ago(at, now) else ""
-            listOf(activityLabel(d.string("kind")), agoText).filter { it.isNotEmpty() }.joinToString(" · ")
+            // Who else was there: the participants besides whoever's sheet this
+            // row is on, named, with UIDs that no longer resolve dropped (#59).
+            val self = viewer ?: i.contact
+            val others = Participants.of(i.data, i.contact).filter { it != self }.mapNotNull(nameOf).filter { it.isNotBlank() }
+            listOf(activityLabel(d.string("kind")), others.joinToString(", "), agoText).filter { it.isNotEmpty() }.joinToString(" · ")
         }
         Kind.NOTE -> d.string("body").orEmpty().takeIf { d.string("title")?.isNotBlank() == true }.orEmpty()
         Kind.TASK -> {

@@ -209,12 +209,12 @@
     <string name="people_new_contact">New contact</string>
     <string name="people_select_all">Select all</string>
     <plurals name="people_delete_hint_local">
-        <item quantity="one">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are only on this phone, so nothing leaves it.</item>
-        <item quantity="other">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are only on this phone, so nothing leaves it.</item>
+        <item quantity="one">Everything stored against them goes too, apart from a life event nobody else was at, which the app asks about afterwards rather than taking, and an interaction somebody else was at, which stays on the other people's sheets. They are only on this phone, so nothing leaves it.</item>
+        <item quantity="other">Everything stored against them goes too, apart from a life event nobody else was at, which the app asks about afterwards rather than taking, and an interaction somebody else was at, which stays on the other people's sheets. They are only on this phone, so nothing leaves it.</item>
     </plurals>
     <plurals name="people_delete_hint_account">
-        <item quantity="one">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</item>
-        <item quantity="other">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</item>
+        <item quantity="one">Everything stored against them goes too, apart from a life event nobody else was at, which the app asks about afterwards rather than taking, and an interaction somebody else was at, which stays on the other people's sheets. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</item>
+        <item quantity="other">Everything stored against them goes too, apart from a life event nobody else was at, which the app asks about afterwards rather than taking, and an interaction somebody else was at, which stays on the other people's sheets. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</item>
     </plurals>
     <plurals name="people_selected">
         <item quantity="one">1 selected</item>
@@ -458,6 +458,7 @@
     <string name="date_kind_deceased">Passed away</string>
     <string name="date_kind_other">Other</string>
     <string name="form_what_happened">What happened</string>
+    <string name="act_with">With</string>
     <string name="form_title">Title</string>
     <string name="form_remind_me">Remind me…</string>
     <string name="form_date_name">Date name</string>
