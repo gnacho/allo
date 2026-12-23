@@ -79,6 +79,7 @@ ASKS_NO_BOOKS = {
 DELEGATES_TO = {
     "allItemsEverywhere": "itemsOfKindEverywhere",
     "knownAnywhere": "personAnywhere",
+    "sharedAnywhere": "itemsOfKindEverywhere",
 }
 
 # About a person, whatever their name says. #219 widened the reads whose names
@@ -678,6 +679,31 @@ if "Participants.involves" not in items_of:
     problems.append(
         "`itemsOf` no longer reads an activity's participants with `Participants.involves`: a shared "
         "activity would go back to owner-only, and a guest's sheet would not show it (#59)"
+    )
+
+# The call briefing reads every book and says how long since the last
+# interaction with whoever is ringing (#326). It has to count the same lunches
+# the sheet does, or the screen seen while the phone rings says "months" about
+# somebody who was at lunch yesterday. `itemsOfAnywhere` adds them through
+# `sharedAnywhere`, and that one reads the participant list.
+anywhere = bodies.get("itemsOfAnywhere")
+shared_anywhere = bodies.get("sharedAnywhere")
+if anywhere is None:
+    print(
+        "check-the-questions-about-every-book: CANNOT CHECK\n"
+        "  - `itemsOfAnywhere` cannot be found in Ocrm.kt, so whether the call briefing still "
+        "counts an interaction the caller was a guest at cannot be checked (#326)"
+    )
+    sys.exit(2)
+if not re.search(r"\bsharedAnywhere\s*\(", strip_comments(anywhere)):
+    problems.append(
+        "`itemsOfAnywhere` no longer adds `sharedAnywhere`: the call briefing would leave out a lunch "
+        "the caller was a guest at and count the days from an older one (#326)"
+    )
+elif shared_anywhere is None or "Participants.involves" not in strip_comments(shared_anywhere):
+    problems.append(
+        "`sharedAnywhere` no longer reads an activity's participants with `Participants.involves`, "
+        "so the call briefing is owner-only again (#326)"
     )
 
 if problems:

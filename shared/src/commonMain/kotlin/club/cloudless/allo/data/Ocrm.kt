@@ -1305,8 +1305,19 @@ class Ocrm(
             everyBookHere().flatMap { b -> q.itemsOfContact(b, uid).executeAsList().mapNotNull { it.toItem() } },
             alive,
             alive,
-        )
+        ) + sharedAnywhere(uid)
     }
+
+    /**
+     * Interactions filed under somebody else that [uid] was a guest at, in
+     * every book (#326). The briefing says how long since the last interaction
+     * with whoever is ringing, and the sheet and the cadence both count a lunch
+     * they were a guest at (#59): leaving it out here made the one screen seen
+     * while the phone rings say "months" about somebody seen yesterday.
+     * Only rows filed under somebody else, so the caller's own are not doubled.
+     */
+    private fun sharedAnywhere(uid: String): List<Item> =
+        itemsOfKindEverywhere(Kind.ACTIVITY).filter { it.contact != uid && Participants.involves(it.data, it.contact, uid) }
 
     /**
      * The civil day it is where the phone is, which is what every screen that

@@ -49,6 +49,29 @@ class SharedActivityTest {
 
     private fun summaries(uid: String) = o.itemsOf(uid).map { it.data.string("summary") }
 
+    // The call briefing reads every book, because a ringing phone has no open
+    // book, and it says how long since the last interaction (#326). A lunch the
+    // caller was a guest at is contact with them on the sheet and in cadence,
+    // so the briefing has to count it too - once, and from any open book.
+    @Test
+    fun `the call briefing counts an interaction the caller was a guest at`() {
+        card("uid-ada", "Ada Lovelace")
+        card("uid-bob", "Bob")
+        o.selectBook(account)
+        activity("uid-ada", "uid-bob")
+        o.add(Kind.NOTE, "uid-bob", jsonObj("body" to "likes tea"))
+        o.selectBook("local:default/")
+
+        val bob = o.itemsOfAnywhere("uid-bob")
+        assertEquals(listOf("lunch"), bob.filter { it.kind == Kind.ACTIVITY }.map { it.data.string("summary") }, "the shared lunch, once")
+        assertEquals(1, bob.count { it.kind == Kind.NOTE }, "his own rows are still there")
+        assertEquals(1, o.itemsOfAnywhere("uid-ada").count { it.kind == Kind.ACTIVITY }, "the owner's copy is not doubled")
+
+        val brief = club.cloudless.allo.core.Calls.brief(bob, null, club.cloudless.allo.core.CivilDate.ofEpochSecond(1000L + 86_400L * 3))
+        assertEquals(3L, brief.daysSinceLast, "three days since the lunch, not \"never\"")
+        assertEquals("lunch", brief.lastSummary)
+    }
+
     @Test
     fun `a guest's sheet shows the shared activity once`() {
         card("uid-ada", "Ada Lovelace")
