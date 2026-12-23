@@ -95,7 +95,7 @@ object TransportMove {
         conflicts: Boolean,
     ): Result {
         localRefusal(
-            pendingOps = store.pendingOps().isNotEmpty(),
+            pendingOps = store.pendingOps().any { opBook(store, it) == book },
             conflicts = conflicts,
             unknownRows = store.unknown(book)?.kinds?.isNotEmpty() == true,
         )?.let { return Result.Refused(it) }
@@ -178,6 +178,21 @@ object TransportMove {
             store.clearUnknown(book)
         }
         return Result.Moved(written.size)
+    }
+
+    /**
+     * Which book a queued op is about (#328). Only this book's ops can make its
+     * local rows differ from what its source holds. An op for the phone's own
+     * book is waiting to be moved into an account and is never sent, so
+     * counting it asked for a sync that could not clear it, under a Sync
+     * screen saying nothing was pending. A create or a delete carries its
+     * book. An update or a dismiss does not, and the row's book decides - the
+     * same rule `pendingCount` uses.
+     */
+    private fun opBook(store: LocalStore, op: PendingOp): String? = when (op) {
+        is PendingOp.Create -> op.book
+        is PendingOp.Delete -> op.book
+        else -> store.item(op.localId)?.book
     }
 
     /**

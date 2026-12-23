@@ -58,6 +58,36 @@ class TransportMoveTest {
         assertEquals(TransportMove.Result.Refused(TransportMove.Reason.PENDING), r)
     }
 
+    // Only this book's ops can make its local rows differ from its source
+    // (#328). A row waiting in the phone's own book is waiting to be moved into
+    // an account, not to be sent - the Sync screen says "0 changes pending" - so
+    // refusing for it asked for a sync that could never clear it.
+    @Test
+    fun anOpForAnotherBookDoesNotHoldTheMoveBack() {
+        val store = MemoryStore()
+        store.upsertItem(row("L1", Kind.NOTE, "ada", "ada/note-L1.json", jsonObj("body" to "mine")))
+        store.upsertItem(Item("P1", null, Kind.ACTIVITY, "local:default/", "marta", jsonObj("summary" to "lunch"), 0L))
+        store.enqueue(PendingOp.Create(1, "P1", Kind.ACTIVITY, "local:default/", "marta", jsonObj("summary" to "lunch")))
+        store.upsertItem(Item("O1", "7", Kind.NOTE, "/carddav/marta/other/", "bob", jsonObj("body" to "x"), 0L))
+        store.enqueue(PendingOp.Update(2, "O1", Kind.NOTE, jsonObj("body" to "y")))
+
+        val r = runSync { TransportMove.move(store, FakePrm(), FakeFiles(), null, BOOK, Transport.MODULE, conflicts = false) }
+
+        assertEquals(TransportMove.Result.Moved(1), r)
+    }
+
+    @Test
+    fun anUpdateToARowOfThisBookStillHoldsTheMoveBack() {
+        val store = MemoryStore()
+        store.upsertItem(row("L1", Kind.NOTE, "ada", "ada/note-L1.json", jsonObj("body" to "mine")))
+        // An update carries no book of its own: the row's book decides.
+        store.enqueue(PendingOp.Update(1, "L1", Kind.NOTE, jsonObj("body" to "edited")))
+
+        val r = runSync { TransportMove.move(store, FakePrm(), FakeFiles(), null, BOOK, Transport.MODULE, conflicts = false) }
+
+        assertEquals(TransportMove.Result.Refused(TransportMove.Reason.PENDING), r)
+    }
+
     @Test
     fun moveRefusesWhileACardHasAnUnsettledEdit() {
         val store = MemoryStore()

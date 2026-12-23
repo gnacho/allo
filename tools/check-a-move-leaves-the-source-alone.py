@@ -84,6 +84,24 @@ if re.search(r"\bdeleteItem\s*\(", text):
         "the phone's rows keep their old names until every write has landed."
     )
 
+# The pending-changes refusal counts only this book's ops (#328). The whole
+# outbox includes rows in the phone's own book, which wait to be moved into an
+# account and are never sent: refusing for them asked for a sync that could not
+# clear it, under a Sync screen saying "0 changes pending".
+if not re.search(r"\bpendingOps\s*\(\s*\)", text):
+    print("CANNOT CHECK: TransportMove.kt no longer reads the outbox, so the pending refusal cannot be checked (#328).")
+    sys.exit(2)
+if re.search(r"\bpendingOps\s*\(\s*\)\s*\.\s*(isNotEmpty|isEmpty|size|count)\b", text):
+    problems.append(
+        "The move asks the whole outbox whether anything is pending. Rows in the phone's own\n"
+        "book wait there for good, so any of them blocks every move with \"sync first\" (#328)."
+    )
+elif not re.search(r"\bopBook\s*\(", text):
+    problems.append(
+        "The move no longer works out which book a pending op is about (`opBook`): only this\n"
+        "book's ops can make its rows differ from the source (#328)."
+    )
+
 # The Sync screen shows two moves one under the other (#324): this book's rows
 # between the module and files, and the contacts kept only on this phone into
 # the account. Both headings used to start with "Move" and neither said which
