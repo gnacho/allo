@@ -45,6 +45,7 @@ object SystemContacts {
         val addresses = mutableListOf<Import.Address>()
         val websites = mutableListOf<Import.Entry>()
         var nickname: String? = null
+        val occasions = mutableListOf<Import.Occasion>()
     }
 
     fun read(context: Context): List<Import.Person> {
@@ -81,6 +82,9 @@ object SystemContacts {
             val nameAt = c.getColumnIndexOrThrow(ContactsContract.Data.DISPLAY_NAME_PRIMARY)
             val d1At = c.getColumnIndexOrThrow(ContactsContract.Data.DATA1)
             val d2At = c.getColumnIndexOrThrow(ContactsContract.Data.DATA2)
+            // What somebody called a date of their own, which the phone keeps
+            // only for `TYPE_CUSTOM`. Every other kind is named by its type.
+            val d3At = c.getColumnIndexOrThrow(ContactsContract.Data.DATA3)
             fun col(name: String): Int = c.getColumnIndexOrThrow(name)
             val postal = listOf(
                 CommonDataKinds.StructuredPostal.POBOX,
@@ -108,8 +112,28 @@ object SystemContacts {
                     // table holds anniversaries and whatever somebody typed as
                     // a custom date, and importing those as a birthday would
                     // tell the app to congratulate people on the wrong day.
-                    "event" -> if (type == CommonDataKinds.Event.TYPE_BIRTHDAY && draft.birthday == null) {
-                        draft.birthday = VCard.parseDate(value)
+                    //
+                    // The rest are not dropped any more (#304). They were, in
+                    // silence, while the screen said the card already had
+                    // everything the phone knew - about a wedding date, in an
+                    // app whose reason to exist is saying so before the day
+                    // arrives. They come in as what they are instead: rows of
+                    // their own, of the kind this app already keeps.
+                    "event" -> VCard.parseDate(value)?.let { (y, m, d) ->
+                        if (type == CommonDataKinds.Event.TYPE_BIRTHDAY) {
+                            if (draft.birthday == null) draft.birthday = Triple(y, m, d)
+                        } else {
+                            val occasion = Import.Occasion(
+                                kind = eventKind(type),
+                                year = y,
+                                month = m,
+                                day = d,
+                                label = c.getString(d3At)?.trim().orEmpty(),
+                            )
+                            if (draft.occasions.none { Import.sameOccasion(it, occasion) }) {
+                                draft.occasions += occasion
+                            }
+                        }
                     }
                     "org" -> if (value.isNotBlank() && draft.organization == null) draft.organization = value
                     "note" -> if (value.isNotBlank() && draft.note == null) draft.note = value
@@ -150,6 +174,7 @@ object SystemContacts {
                     addresses = it.addresses.toList(),
                     websites = it.websites.toList(),
                     nickname = it.nickname,
+                    occasions = it.occasions.toList(),
                 )
             }
     }
@@ -174,5 +199,24 @@ object SystemContacts {
         CommonDataKinds.Email.TYPE_HOME -> "home"
         CommonDataKinds.Email.TYPE_WORK -> "work"
         else -> null
+    }
+
+    /**
+     * Android's date kinds as this app's own slugs, for everything that is not
+     * a birthday.
+     *
+     * There are three of them there and three used here. `TYPE_OTHER` and
+     * `TYPE_CUSTOM` both arrive as `custom`, which is the app's word for a
+     * date somebody keeps for their own reasons - the difference between them
+     * on the phone is only whether it was given a name, and that name comes
+     * through as the label.
+     *
+     * `deceased` is the app's fourth kind and has no counterpart on the phone,
+     * so nothing is ever imported as one: guessing that from `TYPE_OTHER`
+     * would put the worst possible wrong word on somebody's card.
+     */
+    private fun eventKind(type: Int?): String = when (type) {
+        CommonDataKinds.Event.TYPE_ANNIVERSARY -> "anniversary"
+        else -> "custom"
     }
 }

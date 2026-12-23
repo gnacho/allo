@@ -261,6 +261,103 @@ else:
             "completed, which is who it is wrong about (#294)"
         )
 
+# 8. A date that is not a birthday arrives as what it is (#304).
+#
+#    The phone keeps every date in one table and tells them apart by a type.
+#    The reader asked for that table from the start and kept only
+#    `TYPE_BIRTHDAY`, which is right - importing a wedding as a birthday has
+#    the app congratulate somebody on the wrong day - and dropped the rest in
+#    silence, while the row said "Already has everything the phone knows" and
+#    had no checkbox at all. Measured with one `contact_event` row and nothing
+#    else changed between the two runs: `data2 = 1` was nothing to add,
+#    `data2 = 3` was "Adds birthday".
+#
+#    Checks 1 to 7 all passed on that, because the field they follow is
+#    `birthday` and `birthday` was read. What is followed here is the other
+#    half: the kinds of date, from the phone's type to the app's own slug, and
+#    the one field of a plan that is written beside the card rather than into
+#    it.
+OCRM = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/data/Ocrm.kt"
+LABELS = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/Labels.kt"
+
+event_kind = re.search(r"private fun eventKind\(type: Int\?\): String = when \(type\) \{(.*?)\n    \}", reader, re.S)
+known_slugs = re.search(r"fun dateKindLabel\(slug: String\?\): String = when \(slug\) \{(.*?)\n\}", LABELS.read_text(encoding="utf-8"), re.S)
+ocrm = no_comments(OCRM.read_text(encoding="utf-8"))
+written_people = re.search(r"fun importPeople\(plans: List<Import\.Plan>\): Import\.Written \{(.*?)\n    \}\n", ocrm, re.S)
+
+if not event_kind or not known_slugs or not written_people:
+    print(
+        "check-import-reads-what-the-phone-knows: CANNOT CHECK\n"
+        "  - `SystemContacts.eventKind`, `dateKindLabel` or `Ocrm.importPeople` cannot be read, and\n"
+        "    they are the three ends of what #304 was about: the phone's kinds of date, the app's\n"
+        "    own, and the one field of a plan that is not written onto the card"
+    )
+    sys.exit(2)
+
+kinds = event_kind.group(1)
+slugs = set(re.findall(r'"(\w+)" ->', known_slugs.group(1)))
+produced = set(re.findall(r'-> "(\w+)"', kinds))
+
+# 8a. A row is only a birthday when the phone says so. Without the type being
+#     named, every anniversary in the address book becomes a birthday.
+if "TYPE_BIRTHDAY" not in reader:
+    problems.append(
+        "the reader no longer asks whether an event row is a birthday, so every wedding and "
+        "every date somebody keeps for their own reasons would be imported as one and announced "
+        "on the wrong day (#304)"
+    )
+
+# 8b. And nothing else becomes one by the back door: an `else` falling through
+#     to `birthday` is the same mistake written in the other file.
+if "birthday" in produced:
+    problems.append(
+        "`eventKind` turns a date that is not a birthday into one, which is the thing the reader "
+        "refuses to do two lines above it (#304)"
+    )
+
+# 8c. `deceased` is the app's fourth kind and the phone has no counterpart for
+#     it, so nothing may be guessed into it.
+if "deceased" in produced:
+    problems.append(
+        "`eventKind` imports a date as `deceased`, which no phone says: it would put the worst "
+        "possible wrong word on somebody's card (#304)"
+    )
+
+# 8d. Every slug it does produce is one the app knows. An unknown one is drawn
+#     as a birthday wherever it is shown, which is how this would come back.
+for slug in sorted(produced - slugs):
+    problems.append(
+        f"`eventKind` imports a date as `{slug}`, which `dateKindLabel` has no name for: the row "
+        f"would be shown as a birthday, which is what reading it as a birthday was avoiding (#304)"
+    )
+
+# 8e. The plan's dates are written. Check 4 follows the fields `Import.apply`
+#     writes onto the card, and this one cannot be there - a date is a row of
+#     its own. Both halves of the import, because the break that passes
+#     everything else is writing them for the people arriving and not for the
+#     people already here, who are exactly the ones the false sentence was
+#     about.
+if "occasions" in planned:
+    halves = re.split(r"\n\s*\} else \{\n", written_people.group(1), maxsplit=1)
+    if len(halves) != 2:
+        print(
+            "check-import-reads-what-the-phone-knows: CANNOT CHECK\n"
+            "  - `importPeople` no longer has the two halves #304 is about, so this cannot tell\n"
+            "    whether a date is written for the people already here as well as the arrivals"
+        )
+        sys.exit(2)
+    for half, who in zip(halves, ("somebody arriving from the phone", "somebody already here")):
+        if "occasions" not in half:
+            problems.append(
+                f"`importPeople` does not write the plan's dates for {who}: they would be read off "
+                f"the phone, counted, offered, ticked and then dropped (#304)"
+            )
+    if "occasions" not in screen:
+        problems.append(
+            "the import row does not say what date it is adding, so a wedding would be offered as "
+            "an unexplained tick on a row with nothing else to add (#304)"
+        )
+
 if problems:
     print("check-import-reads-what-the-phone-knows: FAIL")
     for p in problems:

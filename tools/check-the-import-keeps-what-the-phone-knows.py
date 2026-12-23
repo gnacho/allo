@@ -34,6 +34,25 @@ NOT_CARRIED = {
             "person who has no name at all, so it cannot go through the plan.",
 }
 
+# Fields that are imported, but as a row beside the card rather than a line in
+# it, and who writes them.
+#
+# Not the same thing as NOT_CARRIED, and kept apart on purpose: these are read,
+# counted and shown, so asking whether `apply` writes them is asking the wrong
+# question - a vCard has nowhere to put them. Excusing them from that check and
+# stopping there is how #214 comes back one file over, so the writer is named
+# here and looked for, and the count is not excused at all.
+BESIDE_THE_CARD = {
+    "occasions": (
+        "shared/src/commonMain/kotlin/club/cloudless/allo/data/Ocrm.kt",
+        "fileDates",
+        "a date that is not a birthday is a row of kind `DATE` - the same row the form "
+        "writes, `Titles` names and the reminders announce. There is no `ANNIVERSARY` "
+        "line in what this app writes onto a card, so the import files it beside one "
+        "(#304).",
+    ),
+}
+
 problems = []
 src = IMPORT.read_text()
 
@@ -75,6 +94,8 @@ for field in fields:
         if not NOT_CARRIED[field].strip():
             problems.append(f"`Person.{field}` is listed as not carried, with no reason given (#214)")
         continue
+    if field in BESIDE_THE_CARD:
+        continue
     if f"{field} = person.{field}" not in card_src:
         problems.append(
             f"`Import.card` does not pass `{field}`: somebody new would arrive without it, and "
@@ -90,6 +111,39 @@ if not apply_fn:
 else:
     for field in fields:
         if field in NOT_CARRIED:
+            continue
+        if field in BESIDE_THE_CARD:
+            where, writer, why = BESIDE_THE_CARD[field]
+            path = ROOT / where
+            if not why.strip():
+                problems.append(
+                    f"`Person.{field}` is listed as written beside the card, with no reason "
+                    f"given (#304)"
+                )
+            if not path.exists():
+                print(
+                    "check-the-import-keeps-what-the-phone-knows: CANNOT CHECK\n"
+                    f"  - `{where}` is gone, and it is where `{field}` is supposed to be written:\n"
+                    f"    this check cannot tell whether the import still keeps it"
+                )
+                sys.exit(2)
+            beside = path.read_text()
+            if f"fun {writer}" not in beside:
+                problems.append(
+                    f"`{writer}` is gone from `{where}`, so `{field}` is read off the phone, "
+                    f"counted and offered, and nothing writes it anywhere (#304)"
+                )
+            elif field not in beside:
+                problems.append(
+                    f"`{where}` no longer mentions `{field}` at all, so whatever `{writer}` "
+                    f"writes now, it is not what the import read off the phone (#304)"
+                )
+            if f"plan.{field}" in apply_fn.group(1):
+                problems.append(
+                    f"`Import.apply` writes `{field}` onto the card after all: either the card "
+                    f"has a field for it and this list is wrong, or something is being written "
+                    f"into a vCard line that does not mean that (#304)"
+                )
             continue
         if f"plan.{field}" not in apply_fn.group(1):
             problems.append(

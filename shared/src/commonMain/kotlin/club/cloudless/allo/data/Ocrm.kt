@@ -20,6 +20,7 @@ import club.cloudless.allo.core.Import
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.Json
 import club.cloudless.allo.core.JsonValue
+import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.core.Journal
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LifeEvents
@@ -1406,10 +1407,37 @@ class Ocrm(
         // answer as #218 above, for the other half of the same question.
         everyBookHere().flatMap { b -> q.visibleContacts(b).executeAsList() }
             .groupBy { it.uid }
-            .mapNotNull { (uid, rows) ->
-                val cards = rows.mapNotNull { runCatching { VCard.parse(it.vcard) }.getOrNull() }
-                if (cards.isEmpty()) null else Import.Known(uid, Cards.fold(cards))
+            .let { byUid ->
+                // The dates already filed against each of them, so a wedding
+                // read off the phone is offered once and not again on every
+                // import after that (#304). Read here rather than per person
+                // because this is asked once for a whole address book, and a
+                // query per card is a query per card.
+                val datesByUid = itemsOfKindEverywhere(Kind.DATE).groupBy { it.contact }
+                byUid.mapNotNull { (uid, rows) ->
+                    val cards = rows.mapNotNull { runCatching { VCard.parse(it.vcard) }.getOrNull() }
+                    if (cards.isEmpty()) {
+                        null
+                    } else {
+                        Import.Known(uid, Cards.fold(cards), datesByUid[uid].orEmpty().map { it.asOccasion() })
+                    }
+                }
             }
+
+    /**
+     * A date already filed against somebody, in the shape the importer
+     * compares against.
+     *
+     * An unnamed kind reads as a birthday, which is what `Titles` and the form
+     * both do with one: the server's default, and the overwhelming majority.
+     */
+    private fun Item.asOccasion(): Import.Occasion = Import.Occasion(
+        kind = data.string("kind")?.ifBlank { null } ?: "birthday",
+        year = data.long("year")?.toInt(),
+        month = data.long("month")?.toInt() ?: 0,
+        day = data.long("day")?.toInt() ?: 0,
+        label = data.string("label").orEmpty(),
+    )
 
     /**
      * Carries out [plans]: a new card for each person this app did not have,
@@ -1429,10 +1457,17 @@ class Ocrm(
         //
         // The open book first, so somebody who is in two books is completed
         // where the app already is.
-        val hrefByUid = everyBookHere()
+        val found = everyBookHere()
             .flatMap { b -> q.visibleContacts(b).executeAsList() }
             .distinctBy { it.uid }
-            .associate { it.uid to it.href }
+        val hrefByUid = found.associate { it.uid to it.href }
+        // Which book each of them is in, because a date read off the phone is
+        // filed beside the card and a row in one book about a card in another
+        // is an orphan the moment it is written (#121, and #304 brought the
+        // first rows an import writes that are not the card). Read off the row
+        // rather than from the book it was asked for, so the line above stays
+        // the one `check-the-questions-about-every-book` reads.
+        val bookByUid = found.associate { it.uid to it.book }
         // Two tallies, not one: a card completed in place is not a contact
         // copied, and saying so was false in the only sense that matters to
         // somebody who then goes looking for a new name (#288).
@@ -1441,12 +1476,23 @@ class Ocrm(
         store.transaction {
             for (p in plans) {
                 if (p.isNew) {
-                    contacts.create(_book.value, p.person)
+                    val made = contacts.create(_book.value, p.person)
+                    // Read back off the card, the way everything else here
+                    // gets a uid out of a stored contact: the href's shape is
+                    // the store's business, and `UID` is written by the same
+                    // call that just made this one.
+                    VCard.parse(made.vcard).uid?.let { fileDates(_book.value, it, p.occasions) }
                     created++
                 } else {
                     if (p.additions == 0) continue
-                    val href = hrefByUid[p.match] ?: continue
-                    contacts.edit(href) { card -> Import.apply(card, p) }
+                    val uid = p.match ?: continue
+                    val href = hrefByUid[uid] ?: continue
+                    // Only when there is something for the card. A plan can now
+                    // have nothing but a date to add, and editing a card to
+                    // write nothing into it would queue an unchanged card for
+                    // the server (#304).
+                    if (p.cardAdditions > 0) contacts.edit(href) { card -> Import.apply(card, p) }
+                    fileDates(bookByUid[uid] ?: _book.value, uid, p.occasions)
                     completed++
                 }
             }
@@ -1454,6 +1500,28 @@ class Ocrm(
         changed()
         return Import.Written(created, completed)
     }
+    /**
+     * Writes the dates an import brought in, as rows beside the card.
+     *
+     * The only part of a plan that is not a card field: this app has no
+     * `ANNIVERSARY` line, it has a row of kind [Kind.DATE], which is the same
+     * row the form writes and the reminders read. The label is the phone's
+     * own, kept only when somebody typed one - a blank label is a date named
+     * by its kind, everywhere it is shown.
+     *
+     * Inside the caller's transaction, so an import is still one action.
+     */
+    private fun fileDates(book: String, uid: String, occasions: List<Import.Occasion>) {
+        for (o in occasions) {
+            crm.create(
+                Kind.DATE,
+                book,
+                uid,
+                jsonObj("label" to o.label, "kind" to o.kind, "year" to o.year, "month" to o.month, "day" to o.day),
+            )
+        }
+    }
+
     fun editContact(href: String, change: (VCard) -> Unit) { contacts.edit(href, change); changed() }
     /**
      * Deletes a contact and everything stored against them.
