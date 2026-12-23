@@ -1332,6 +1332,18 @@ class Ocrm(
     fun today(): CivilDate = now().let { CivilDate.ofEpochSecond(it, zone.offsetSeconds(it)) }
     fun nowSeconds() = now()
 
+    /**
+     * The day [i] is dated, for a screen that prints it.
+     *
+     * Two kinds of number are kept in the same field. A journal entry and a
+     * life event carry a civil day, written as its midnight in UTC, and are
+     * read back the same way; everything else carries a moment, and which day
+     * that was depends on where the phone is. Reading both one way puts either
+     * a call made after midnight or a diary page on the day before.
+     */
+    fun dayOf(i: Item, at: Long = Feed.readAt(i)): CivilDate =
+        if (Feed.ownDate(i) != null) CivilDate.ofEpochSecond(at) else CivilDate.ofEpochSecond(at, zone.offsetSeconds(at))
+
     // --- Writes from the screens (local first) ------------------------------
 
     fun add(kind: Kind, contactUid: String?, input: JsonValue.Obj): Item =

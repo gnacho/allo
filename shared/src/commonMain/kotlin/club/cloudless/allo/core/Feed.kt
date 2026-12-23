@@ -150,8 +150,18 @@ object Feed {
         // Int and a branch returning Long type-check happily and then throw
         // when a list contains both - which the Dates tab always does.
         compareBy<Item> { if (it.kind == Kind.REMINDER) nextAt(it)?.toEpochDay() ?: Long.MAX_VALUE else 0L }
-            .thenByDescending { ownDate(it) ?: it.data.long("happened_at") ?: it.data.long("created_at") ?: it.updatedAt },
+            .thenByDescending { readAt(it) },
     )
+
+    /**
+     * The moment a row is filed under when a sheet is read top to bottom.
+     *
+     * Its own function because the sheet also prints it, as the date of the row
+     * and as the month above it, and a heading worked out differently from the
+     * order would put a row under a month it is not in.
+     */
+    fun readAt(i: Item): Long =
+        ownDate(i) ?: i.data.long("happened_at") ?: i.data.long("created_at") ?: i.updatedAt
 
     /**
      * The contacts a row is about: the sheet it belongs to, or, for the two
@@ -289,6 +299,55 @@ object Feed {
         return Reminders.Bucket.entries.filter { it != Reminders.Bucket.DONE }
             .map { b -> b to dated.filter { Reminders.bucket(it.date, today) == b } }
             .filter { it.second.isNotEmpty() }
+    }
+
+    /** The headings of the agenda, in the order they are read. */
+    sealed interface Section {
+        data object Overdue : Section
+        data object Week : Section
+
+        /** Everything past a week, by the month it falls in. The year is part
+         *  of it: a birthday eleven months off is not this month's. */
+        data class Month(val year: Int, val month: Int) : Section
+    }
+
+    /** One line of the agenda: a day, and what falls on it. */
+    data class Planned(val date: CivilDate, val days: Long, val what: Attention)
+
+    /**
+     * Everything with a day on it: reminders, dates, card birthdays, and the
+     * open tasks that are due.
+     *
+     * The tasks are what [reminders] never had. A task due in three weeks was
+     * on the home screen's count and in the task list, and the tab called what
+     * is coming did not know about it. Open means what [openTasks] says it
+     * means, so the two cannot disagree about a task that was ticked off.
+     */
+    fun agenda(items: List<Item>, people: List<Person>, today: CivilDate): List<Pair<Section, List<Planned>>> {
+        val coming = reminders(items, people, today).flatMap { it.second }.map { Planned(it.date, it.days, it) }
+        val due = openTasks(items).mapNotNull { t ->
+            val at = t.data.long("due_at") ?: return@mapNotNull null
+            val date = CivilDate.ofEpochSecond(at)
+            val days = date.toEpochDay() - today.toEpochDay()
+            Planned(date, days, Attention.Task(t, days))
+        }
+        return (coming + due)
+            .sortedWith(compareBy({ it.days }, { plannedKey(it.what) }))
+            .groupBy {
+                when {
+                    it.days < 0 -> Section.Overdue
+                    it.days <= 7 -> Section.Week
+                    else -> Section.Month(it.date.year, it.date.month)
+                }
+            }
+            .toList()
+    }
+
+    /** What identifies a line of the agenda, for the reasons [key] gives. */
+    fun plannedKey(a: Attention): String = when (a) {
+        is Attention.Coming -> key(a)
+        is Attention.Task -> a.item.localId
+        is Attention.Stale -> a.person.uid
     }
 
     /** Each participant's latest logged activity (unix seconds). */

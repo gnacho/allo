@@ -4,5 +4,5 @@
          of the palette lives in core/Palette.kt, in one place, where a test
          can check it reads. These two have to agree with Palette.light.surface
          and Palette.dark.surface. -->
-    <color name="surface">#FAFBFF</color>
+    <color name="surface">#F5F4F9</color>
 </resources>
