@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -321,6 +322,9 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     // takes the line away.
     val refused = remember(version) { ocrm.rejectedRows() }
 
+    // And the cards whose edit lost, read the same way and for the same reason.
+    val conflicted = remember(version) { ocrm.conflictedCards() }
+
     val syncOfflineMsg = stringResource(Res.string.sync_offline)
     val syncFailedMsg = stringResource(Res.string.sync_failed)
     val syncDoneMsg = stringResource(Res.string.sync_done)
@@ -368,7 +372,20 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 }
                 Text(state, style = MaterialTheme.typography.bodyLarge)
                 Text(pluralStringResource(Res.plurals.changes_pending_send, sync.pending.toInt(), sync.pending.toInt()), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (sync.conflicts > 0) Text(pluralStringResource(Res.plurals.contacts_conflict, sync.conflicts, sync.conflicts), color = MaterialTheme.colorScheme.tertiary)
+                // Counted from the database and not from `sync.conflicts`,
+                // which is what the last run happened to see: one more sync
+                // with nothing new in it said there were none, while the edit
+                // was still sitting in the column. The same bug #138 had about
+                // refusals, and the same fix - and now it leads somewhere,
+                // because a conflict on a card in a book that is not the open
+                // one appeared in no list at all (#272).
+                if (conflicted.isNotEmpty()) {
+                    Text(
+                        pluralStringResource(Res.plurals.contacts_conflict, conflicted.size, conflicted.size),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.clickable { nav.go(Screen.Conflicts) },
+                    )
+                }
                 // Read from the database rather than from the last run's
                 // report, which was the bug: the report is in memory and the
                 // next sync starts it at zero, so a refusal that happened
@@ -1014,6 +1031,77 @@ fun RefusedScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier
             // nothing of it ever reached the server. `Crm.update` does that
             // part, and clears the mark.
             ocrm.edit(i.localId, it); editing = null; notify(savedMsg)
+        }
+    }
+}
+
+
+/**
+ * The cards holding an edit the server would not take (#272).
+ *
+ * `contact_conflict_hint` says the edit made here is saved, and it is - in
+ * `contact.conflict`, which until this screen existed nothing listed. Measured
+ * with a real `412`, two paired books and the conflict on a card in the book
+ * that was not open:
+ *
+ * ```
+ * justo despues         la cuenta=1  el icono de la lista=si   alcanzable=si
+ * un sync mas tarde     la cuenta=0  el icono=si               alcanzable=si
+ * mirando el otro libro la cuenta=0  no esta en ninguna lista  alcanzable=NO
+ * ```
+ *
+ * So, every book, like the lists that already reach across them (#127, #192),
+ * and read from the database rather than from the run's report, which is the
+ * half of #138 conflicts never got.
+ *
+ * Nothing is decided here. Choosing a version is the card's own sheet, which
+ * already does it and is the only place that can show both; this is the way of
+ * finding out which card to open.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConflictsScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
+    val rows = load(ocrm, initial = null) { ocrm.conflictedCards() } ?: return
+
+    Column(modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(stringResource(Res.string.conflicts_title)) },
+            navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } },
+        )
+        if (rows.isEmpty()) {
+            // Reachable by leaving this open while the last one is dealt with,
+            // and by nothing else: the way in only appears when there is
+            // something to see.
+            EmptyState(stringResource(Res.string.conflicts_title), stringResource(Res.string.conflicts_hint))
+            return@Column
+        }
+        Text(
+            stringResource(Res.string.conflicts_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(20.dp, 8.dp, 20.dp, 12.dp),
+        )
+        LazyColumn {
+            items(rows, key = { it.href }) { c ->
+                ListItem(
+                    headlineContent = { Text(c.name.ifBlank { stringResource(Res.string.contact_no_name) }) },
+                    // Which book, because this list crosses them and a name on
+                    // its own would not say where the card is (#121).
+                    supportingContent = { Text(bookName(c.book)) },
+                    leadingContent = { Avatar(c.name, c.uid) },
+                    trailingContent = {
+                        Icon(
+                            Icons.Filled.Warning,
+                            stringResource(Res.string.contact_conflict_icon),
+                            tint = MaterialTheme.colorScheme.tertiary,
+                        )
+                    },
+                    // Navigation and nothing else: the sheet opens the book of
+                    // whoever it is showing, for every screen that reaches it
+                    // (#194).
+                    modifier = Modifier.clickable { nav.go(Screen.Contact(c.href)) },
+                )
+            }
         }
     }
 }
