@@ -254,6 +254,110 @@ def main() -> int:
                     f"      server is answering ({issue}). Report it on its own, as {instead} does."
                 )
 
+    # 3. The offline line promises the change goes out when the network comes
+    #    back, so something has to make that happen (#310).
+    #
+    #    Measured on a device: a contact made in airplane mode, the network
+    #    turned back on, and eleven minutes later zero requests and the card
+    #    still unsent - with the screen still reading "Offline. Changes are
+    #    saved here and sent once you're back online" while the phone was
+    #    online. Bringing the app to the front sent nothing either, because the
+    #    sync on open is a `LaunchedEffect(Unit)`. The hourly worker's job was
+    #    waiting on `TIMING_DELAY` with `CONNECTIVITY` already satisfied: what
+    #    the change was waiting for was the clock. Only killing the app and
+    #    opening it again sent it.
+    #
+    #    So the chain, every link of it, because any one missing is the promise
+    #    back: the words, the decision, the platform door, the Android side
+    #    asking the system with a network constraint, and somebody calling it
+    #    after a sync.
+    promise = "sync_offline_full"
+    if f'name="{promise}"' not in STRINGS["en"].read_text():
+        print(
+            f"`{promise}` is gone from the strings, and it is the sentence #310 is about.\n"
+            "  Whatever replaced it: if it promises the change goes out when the network is\n"
+            "  back, this section has to be pointed at it"
+        )
+        return 2
+
+    common = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app/Common.kt").read_text()
+    worker = pathlib.Path("composeApp/src/androidMain/kotlin/club/cloudless/allo/app/SyncWorker.kt").read_text()
+    activity = pathlib.Path("composeApp/src/androidMain/kotlin/club/cloudless/allo/app/MainActivity.kt").read_text()
+
+    if not re.search(r"fun askTheSystemForNetwork\b", common):
+        print(
+            "`askTheSystemForNetwork` is gone, so nothing this can read decides whether a\n"
+            "  finished sync leaves anything waiting for a network (#310). It is a pure\n"
+            "  function on purpose: no test in `composeApp` can reach a `LaunchedEffect`"
+        )
+        return 2
+
+    if not re.search(r"fun syncWhenOnline\b", common):
+        print(
+            "`PlatformActions.syncWhenOnline` is gone, so the common code has no way to ask\n"
+            "  for a network and #310 is back by construction"
+        )
+        return 2
+
+    # The decision itself: offline is the case, a revoked token is not.
+    decision = re.search(r"fun askTheSystemForNetwork\((.*?)\n\n", common, re.S)
+    body = decision.group(1) if decision else ""
+    # The answer and not the signature: `offline: Boolean` in the parameters
+    # would make a check for the word pass while the body ignored it. Splitting
+    # on every `=` is no good either - `!=` is in there.
+    answer = body.split("Boolean =", 1)[-1]
+    if "offline" not in answer:
+        problems.append(
+            "  `askTheSystemForNetwork` decides without reading `offline`, which is the only\n"
+            "      state the sentence on screen is about (#310)."
+        )
+    if "unauthorized" not in body:
+        problems.append(
+            "  `askTheSystemForNetwork` treats a revoked token as something a network fixes.\n"
+            "      It is not: `SyncWorker` answers `failure` to it rather than `retry`, and the\n"
+            "      screen asks for a new code in its own words (#310, #181)."
+        )
+
+    # Called after a sync, in both places a sync is started from the UI. Either
+    # one alone leaves half the promise unkept: the attempt on open is where an
+    # offline run usually happens, and the button is where somebody is looking
+    # at the sentence when they press it.
+    for name, text in (("App.kt", screens.get("App.kt", "")), ("OtherScreens.kt", screens.get("OtherScreens.kt", ""))):
+        if "ocrm.syncNow()" in text and "askTheSystemForNetwork(" not in text:
+            problems.append(
+                f"  {name} starts a sync and never asks whether to leave something waiting for a\n"
+                f"      network. That is #310: the sentence promised it and nothing did it."
+            )
+
+    # `\b` and not a plain `in`: renaming it to `whenOnlineX` leaves the name
+    # in the file as a prefix, so the guard could not fire. Measured here, and
+    # the third gate in a row with that hole (#306, #308).
+    if "OneTimeWorkRequest" not in worker or not re.search(r"fun whenOnline\b", worker):
+        problems.append(
+            "  `SyncWorker` has no one-time request for when the network is back (#310). The\n"
+            "      periodic one waits for its hourly turn with the network constraint already\n"
+            "      satisfied, which is exactly what was measured."
+        )
+    else:
+        online = re.search(r"fun whenOnline\(.*?\n        \}", worker, re.S)
+        inside = online.group(0) if online else ""
+        if "NetworkType.CONNECTED" not in inside:
+            problems.append(
+                "  `SyncWorker.whenOnline` asks for no network constraint, so the system runs it\n"
+                "      at once and the waiting it was for does not happen (#310)."
+            )
+        if "ExistingWorkPolicy.KEEP" not in inside:
+            problems.append(
+                "  `SyncWorker.whenOnline` does not keep an existing request, so a dozen edits\n"
+                "      made on a train enqueue a dozen syncs that all send the same queue (#310)."
+            )
+
+    if "syncWhenOnline()" not in activity:
+        problems.append(
+            "  `MainActivity` does not implement `syncWhenOnline`, so on the one platform that\n"
+            "      has a system to ask, nothing is asked (#310)."
+        )
+
     if problems:
         print("Screens and sync failures that do not meet:\n")
         print("\n".join(problems))
@@ -263,7 +367,8 @@ def main() -> int:
         f"check-sync-status-screens: OK ({len(telling)} screens telling, "
         f"{len(named)} named failures, all said in both languages; every `break` in the "
         f"run is about the whole run, {len(NAMED_BOOKS)} failures about one book name it, "
-        f"and offline means the phone, not a poor answer)"
+        f"offline means the phone, not a poor answer, and the offline line's promise is "
+        f"handed to the system)"
     )
     return 0
 

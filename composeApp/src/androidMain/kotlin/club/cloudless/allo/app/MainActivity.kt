@@ -120,6 +120,10 @@ class MainActivity : FragmentActivity() {
             callPermissions.launch(CallWatch.PERMISSIONS)
         }
 
+        // The promise the sync screen makes while offline, handed to the one
+        // thing that can keep it: the system (#310).
+        override fun syncWhenOnline() = SyncWorker.whenOnline(this@MainActivity)
+
         override val canSaveFile = true
 
         override fun saveText(name: String, content: String, mime: String, onResult: (Boolean) -> Unit) {
