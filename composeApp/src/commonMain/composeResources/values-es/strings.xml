@@ -408,6 +408,10 @@
     <string name="sync_offline_full">Sin conexión. Los cambios se guardan aquí y se envían al volver la red.</string>
     <string name="sync_doubted_book">%1$s contestó sin listar lo que tiene, así que aquí no se ha borrado nada y se le vuelve a preguntar en la próxima sincronización. Todo lo demás se ha sincronizado con normalidad, incluidas las otras libretas.</string>
     <string name="sync_unfinished_book">Parte de lo que hay escrito sobre las personas de %1$s no se ha podido leer ni escribir esta vez, así que aquí no se ha borrado nada y se vuelve a intentar en la próxima sincronización. Todo lo demás se ha sincronizado con normalidad, incluidas las otras libretas.</string>
+    <!-- #312: se dice cuando queda algo por enviar, donde "al día" aparecía
+         justo encima del contador de lo que no ha salido. El contador de abajo
+         dice cuántos, así que esto solo dice cuándo fue la última. -->
+    <string name="sync_last_sync">Última sincronización %1$s</string>
     <string name="sync_up_to_date">Al día · última sincronización %1$s</string>
     <string name="sync_never">Aún no se ha sincronizado.</string>
     <string name="sync_offline">Sin conexión</string>

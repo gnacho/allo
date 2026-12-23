@@ -113,9 +113,18 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                     // sends somebody there, and it is already a link.
                     sync.error != null -> stringResource(Res.string.home_sync_problem)
                     sync.offline -> stringResource(Res.string.home_offline_changes, pluralStringResource(Res.plurals.changes_pending, pendingCount, pendingCount))
-                    sync.pending > 0 -> pluralStringResource(Res.plurals.changes_pending, pendingCount, pendingCount)
-                    sync.lastSyncAt != null -> stringResource(Res.string.home_synced, ago(sync.lastSyncAt!!, now))
-                    else -> ""
+                    // The last three asked as one question, shared with the
+                    // sync screen, which used to answer it differently in the
+                    // same minute (#312).
+                    else -> when (syncRest(sync.pending, sync.lastSyncAt)) {
+                        // Both kinds of waiting read the same here: the
+                        // count is the point, and this line is a link to the
+                        // screen that explains the rest.
+                        SyncRest.PENDING, SyncRest.PENDING_UNSYNCED ->
+                            pluralStringResource(Res.plurals.changes_pending, pendingCount, pendingCount)
+                        SyncRest.UP_TO_DATE -> stringResource(Res.string.home_synced, ago(sync.lastSyncAt!!, now))
+                        SyncRest.NEVER -> ""
+                    }
                 }
                 if (status.isNotEmpty()) {
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

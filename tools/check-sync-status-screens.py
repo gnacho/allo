@@ -358,6 +358,71 @@ def main() -> int:
             "      has a system to ask, nothing is asked (#310)."
         )
 
+    # 4. The two screens that say how the sync is doing have to answer "is
+    #    anything waiting?" in the same place (#312).
+    #
+    #    Measured on a device with a network, an account that works and one
+    #    card just made: Home read `1 change pending` while `Sync and account`
+    #    read `Up to date / last sync today` directly above its own line saying
+    #    `1 change pending to send`. Nothing syncs when a card is saved, by
+    #    design, so that is the ordinary state between two syncs and not an
+    #    edge case. The ladder existed twice and one copy was missing the
+    #    pending rung - #181 pointed the other way round.
+    #
+    #    So: the decision lives in `syncRest`, both screens call it, and
+    #    neither re-decides it with a `lastSyncAt` test of its own.
+    if not re.search(r"fun syncRest\b", common):
+        print(
+            "`syncRest` is gone, so each screen decides for itself whether anything is\n"
+            "  waiting and #312 is back by construction: two screens disagreeing about the\n"
+            "  same moment, one of them calling a phone with unsent cards up to date"
+        )
+        return 2
+
+    rest = re.search(r"fun syncRest\((.*?)\n\}", common, re.S)
+    ladder = rest.group(1) if rest else ""
+    if "pending > 0" not in ladder:
+        problems.append(
+            "  `syncRest` answers without reading `pending`, which is the whole question\n"
+            "      (#312)."
+        )
+    elif ladder.index("pending > 0") > ladder.index("lastSyncAt != null"):
+        problems.append(
+            "  `syncRest` checks `lastSyncAt` before `pending`, so a sync that finished\n"
+            "      seconds before a card was saved reads as up to date. That ordering is the\n"
+            "      bug (#312)."
+        )
+
+    for name in ("HomeScreen.kt", "OtherScreens.kt"):
+        text = screens.get(name, "")
+        if "syncRest(" not in text:
+            problems.append(
+                f"  {name} says how the sync is doing and does not ask `syncRest`, so it is\n"
+                f"      deciding on its own again (#312)."
+            )
+        elif re.search(r"sync\.lastSyncAt != null ->", text):
+            problems.append(
+                f"  {name} still has a `sync.lastSyncAt != null ->` rung of its own next to\n"
+                f"      `syncRest`, which is how the two screens came apart in the first place\n"
+                f"      (#312)."
+            )
+
+    # Having a fourth state is no use if the screen that needs it never reaches
+    # it: pending with no sync ever would date the sentence from zero.
+    # `\b` and not a plain `in`, for the fourth time in four passes: renaming
+    # the state to `PENDING_UNSYNCEDX` leaves the name in the file as a prefix
+    # and the check passes while the state is gone (#306, #308, #310).
+    if not re.search(r"PENDING_UNSYNCED\b", common):
+        problems.append(
+            "  `SyncRest` has no answer for something waiting before any sync ever finished,\n"
+            "      so the sentence gets dated from zero - \"last sync 55 years ago\" (#312)."
+        )
+    elif not re.search(r"PENDING_UNSYNCED\b", screens.get("OtherScreens.kt", "")):
+        problems.append(
+            "  The sync screen never handles `PENDING_UNSYNCED`, which is the one screen that\n"
+            "      puts a time in the sentence (#312)."
+        )
+
     if problems:
         print("Screens and sync failures that do not meet:\n")
         print("\n".join(problems))
@@ -367,8 +432,8 @@ def main() -> int:
         f"check-sync-status-screens: OK ({len(telling)} screens telling, "
         f"{len(named)} named failures, all said in both languages; every `break` in the "
         f"run is about the whole run, {len(NAMED_BOOKS)} failures about one book name it, "
-        f"offline means the phone, not a poor answer, and the offline line's promise is "
-        f"handed to the system)"
+        f"offline means the phone, not a poor answer, the offline line's promise is "
+        f"handed to the system, and both screens ask one `syncRest`)"
     )
     return 0
 

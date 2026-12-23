@@ -367,8 +367,18 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     syncError == "unreadable" -> stringResource(Res.string.sync_unreadable)
                     syncError != null -> stringResource(Res.string.sync_error, syncError)
                     sync.offline -> stringResource(Res.string.sync_offline_full)
-                    sync.lastSyncAt != null -> stringResource(Res.string.sync_up_to_date, ago(sync.lastSyncAt!!, now))
-                    else -> stringResource(Res.string.sync_never)
+                    // The same question Home asks, and it used to be missing
+                    // the first rung here: "Up to date · last sync today" sat
+                    // directly above this screen's own "1 change pending to
+                    // send", about the same moment (#312). The count below
+                    // says how many, so this says only that the last sync is
+                    // not the whole story.
+                    else -> when (syncRest(sync.pending, sync.lastSyncAt)) {
+                        SyncRest.PENDING -> stringResource(Res.string.sync_last_sync, ago(sync.lastSyncAt!!, now))
+                        SyncRest.PENDING_UNSYNCED -> stringResource(Res.string.sync_never)
+                        SyncRest.UP_TO_DATE -> stringResource(Res.string.sync_up_to_date, ago(sync.lastSyncAt!!, now))
+                        SyncRest.NEVER -> stringResource(Res.string.sync_never)
+                    }
                 }
                 Text(state, style = MaterialTheme.typography.bodyLarge)
                 Text(pluralStringResource(Res.plurals.changes_pending_send, sync.pending.toInt(), sync.pending.toInt()), color = MaterialTheme.colorScheme.onSurfaceVariant)
