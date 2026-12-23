@@ -23,6 +23,13 @@ class MemoryStore : LocalStore {
     override fun cursor(book: String) = cursors[book] ?: 0
     override fun setCursor(book: String, seq: Long) { cursors[book] = seq }
 
+    val transports = mutableMapOf<String, String>()
+    val fileBases = mutableMapOf<String, String?>()
+    override fun setTransport(book: String, transport: String, fileBase: String?) {
+        transports[book] = transport
+        fileBases[book] = fileBase
+    }
+
     override fun unknown(book: String) = unknowns[book]
 
     override fun noteUnknown(book: String, seq: Long, kind: String) {
@@ -70,12 +77,13 @@ class MemoryStore : LocalStore {
     /** Rolls back on failure, like the SQL implementation. */
     override fun <T> transaction(block: () -> T): T {
         val i = LinkedHashMap(items); val o = ops.toList(); val c = HashMap(cursors); val d = HashMap(dirs)
-        val u = HashMap(unknowns)
+        val u = HashMap(unknowns); val t = HashMap(transports); val f = HashMap(fileBases)
         try {
             return block()
         } catch (e: Throwable) {
             items.clear(); items.putAll(i); ops.clear(); ops.addAll(o); cursors.clear(); cursors.putAll(c)
             dirs.clear(); dirs.putAll(d); unknowns.clear(); unknowns.putAll(u)
+            transports.clear(); transports.putAll(t); fileBases.clear(); fileBases.putAll(f)
             throw e
         }
     }
@@ -119,6 +127,9 @@ class FakePrm : PrmRemote {
      * because this fake only knew how to be unreachable or to refuse one write.
      */
     var moduleGone = false
+
+    /** Fails every delete, as a server in trouble would, for a move whose cleanup has to be seen to fail. */
+    var failDelete = false
 
     private fun check() {
         if (offline) throw OfflineException("no network")
@@ -199,6 +210,7 @@ class FakePrm : PrmRemote {
 
     override suspend fun delete(kind: Kind, id: String) {
         check()
+        if (failDelete) throw ServerException(500, "cleanup failed")
         calls += "delete $id"
         if (rows[id.toLongOrNull()] == null) throw ServerException(404, "not found")
         serverDelete(id.toLong())

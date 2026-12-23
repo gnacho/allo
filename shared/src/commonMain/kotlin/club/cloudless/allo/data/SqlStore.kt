@@ -54,7 +54,7 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     override fun clearUnknown(book: String) { ensure(book); q.setUnknown(null, null, book) }
     override fun syncToken(book: String): String? = q.bookState(book).executeAsOneOrNull()?.dav_token
     override fun setSyncToken(book: String, token: String?) { ensure(book); q.setDavToken(token, book) }
-    fun setLastSync(book: String, at: Long) { ensure(book); q.setLastSync(at, book) }
+    fun setLastSync(book: String, at: Long?) { ensure(book); q.setLastSync(at, book) }
     fun lastSync(book: String): Long? = q.bookState(book).executeAsOneOrNull()?.last_sync_at
 
     /**
@@ -74,7 +74,7 @@ class SqlStore(private val db: OcrmDatabase) : LocalStore, ContactStore {
     fun lastOpenedBook(): String? = q.lastOpenedBook().executeAsOneOrNull()
     fun transport(book: String): String? = q.bookState(book).executeAsOneOrNull()?.transport
     fun fileBase(book: String): String? = q.bookState(book).executeAsOneOrNull()?.file_base
-    fun setTransport(book: String, transport: String, fileBase: String?) {
+    override fun setTransport(book: String, transport: String, fileBase: String?) {
         ensure(book); q.setTransport(transport, fileBase, book)
     }
 

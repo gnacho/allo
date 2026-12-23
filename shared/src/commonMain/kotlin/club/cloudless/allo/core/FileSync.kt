@@ -149,7 +149,7 @@ class FileSync(
         val dir = root(book) + FileLayout.dir(row.kind, row.contact)
         try {
             remote.makeCollection(dir)
-            return remote.write(root(book) + FileLayout.path(row), Json.write(body(row)), null, create = false)
+            return remote.write(root(book) + FileLayout.path(row), Json.write(fileBody(row)), null, create = false)
         } catch (e: ServerException) {
             // The path is not there and could not be made. Not a refusal of
             // the row, which has not been read by anybody: see
@@ -158,22 +158,6 @@ class FileSync(
             if (e.status == 404 || e.status == 409) throw PathMissingException("$dir: ${e.message}")
             throw e
         }
-    }
-
-    /**
-     * The row as it goes in the file.
-     *
-     * Its own JSON plus who it belongs to, so the file says what it is without
-     * its path having to be read. The path is a convenience for whoever opens
-     * the folder; this is what the app reads back.
-     *
-     * No `id`: the file is the id. A row carrying one would be carrying the
-     * module's name for it, which on this server means nothing.
-     */
-    private fun body(row: Item): JsonValue.Obj {
-        var out = row.data.with("book", row.book)
-        out = if (row.contact.isNullOrEmpty()) JsonValue.Obj(out.fields - "contact") else out.with("contact", row.contact)
-        return JsonValue.Obj(out.fields - "id")
     }
 
     // --- Reading -------------------------------------------------------------
@@ -416,4 +400,15 @@ class FileSync(
 
     /** Two hrefs for the same thing, which may differ by a trailing slash. */
     private fun same(a: String, b: String) = a.trimEnd('/') == b.trimEnd('/')
+}
+
+/**
+ * The row as it goes into a file: its own JSON plus who it belongs to, with the
+ * `id` gone. One copy for [FileSync] and [TransportMove], so the shape a moved
+ * row is written in is exactly the shape a normal sync writes and reads back.
+ */
+internal fun fileBody(row: Item): JsonValue.Obj {
+    var out = row.data.with("book", row.book)
+    out = if (row.contact.isNullOrEmpty()) JsonValue.Obj(out.fields - "contact") else out.with("contact", row.contact)
+    return JsonValue.Obj(out.fields - "id")
 }

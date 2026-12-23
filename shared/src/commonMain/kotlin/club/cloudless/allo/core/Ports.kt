@@ -101,6 +101,13 @@ interface LocalStore {
     fun setCursor(book: String, seq: Long)
 
     /**
+     * Records where this book's rows live, once: the transport's wire name and,
+     * when it is files, the root they are written under. Written by the first
+     * sync and by [TransportMove].
+     */
+    fun setTransport(book: String, transport: String, fileBase: String?)
+
+    /**
      * The oldest change of this book that no version so far could read, and
      * the wire names it could not read, or null when nothing was skipped -
      * which is every book until a server starts writing a kind this build has

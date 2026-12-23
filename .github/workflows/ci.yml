@@ -135,6 +135,13 @@ jobs:
       - name: A move between books says who stays
         run: python3 tools/check-a-move-between-books-says-who-stays.py
 
+      # Moving a book between transports copies every row and flips the book,
+      # and has to leave the source untouched and the destination checked for
+      # rows first. No UI tests in `composeApp`, so the shape of the move is
+      # the net.
+      - name: A move between transports leaves the source alone
+        run: python3 tools/check-a-move-leaves-the-source-alone.py
+
       # Nothing was said while the phone rang unless a conversation had been
       # recorded before or something fell due that morning - a note about
       # somebody was read by nobody at the moment it is worth most.

@@ -51,7 +51,7 @@ object Transports {
      *
      * Moving a book from one to the other is a real thing somebody might want,
      * and it is a migration rather than a detection: read one, write the other,
-     * under a user who asked for it. It is issue #89, not this.
+     * under a user who asked for it. That is [TransportMove] (#89), never this.
      */
     fun pick(saved: String?, syncedBefore: Boolean, moduleAvailable: Boolean): Transport {
         Transport.of(saved)?.let { return it }
