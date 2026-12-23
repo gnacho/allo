@@ -120,6 +120,12 @@ jobs:
       - name: The mirror writes the whole card
         run: python3 tools/check-mirror-writes-the-whole-card.py
 
+      # Moving a local book into an account said somebody with the same id
+      # would stay on the phone, and only kept that promise when the server
+      # happened to have named her file after her uid.
+      - name: A move between books says who stays
+        run: python3 tools/check-a-move-between-books-says-who-stays.py
+
       # Nothing was said while the phone rang unless a conversation had been
       # recorded before or something fell due that morning - a note about
       # somebody was read by nobody at the moment it is worth most.

@@ -484,10 +484,20 @@ DELETE FROM book_state WHERE book NOT LIKE 'local:%';
 -- Moving a local book into a real one, after connecting an account. Contacts
 -- keep their vCard and their uid and are re-keyed to the account's collection,
 -- which is also what makes them new to the server: no etag, `is_new`, dirty.
+-- Somebody whose uid the account already holds stays here, which is what the
+-- screen says happens and what `adoptLocalInto` counts as skipped. Said in the
+-- statement rather than left to `OR IGNORE`: the only unique column is `href`,
+-- so the collision was only seen when the card already up there happened to be
+-- stored at exactly `<book><uid>.vcf`. A server that named the file anything
+-- else - `ada.vcf`, a slug, the name it was imported under - let the row
+-- through, and the account's book ended up holding the same uid twice, which
+-- is not a thing a CardDAV collection is allowed to hold (#254). `OR IGNORE`
+-- stays on top of it, because the href really can collide too.
 moveLocalContacts:
 UPDATE OR IGNORE contact
 SET href = :book || uid || '.vcf', book = :book, etag = NULL, is_new = 1, dirty = 1
-WHERE book = :from;
+WHERE book = :from
+  AND uid NOT IN (SELECT uid FROM contact WHERE book = :book AND deleted = 0);
 -- Run *after* the contacts above, which is what makes the condition readable:
 -- whoever is still in the phone's book is whoever could not move, so their
 -- rows do not move either. A card that stays and is emptied of everything

@@ -153,6 +153,52 @@ class LocalBookTest {
     }
 
     @Test
+    fun `a uid the account already has under another file name keeps her here too`() {
+        val store = store()
+        store.putContact(LocalBook.ID, "ada", "Ada typed here")
+        store.upsertItem(Item("n-ada", null, Kind.NOTE, LocalBook.ID, "ada", jsonObj("title" to "what she said"), 0))
+        // The same person, already on the server - stored at the name the
+        // server chose, which is the server's to choose. Measured on a device:
+        // `/carddav/u/work/ada.vcf` holding `uid-ada`, and the move wrote
+        // `/carddav/u/work/uid-ada.vcf` beside it, so the account's book held
+        // the same uid twice (#254).
+        store.upsertContact(
+            StoredContact(account + "whatever-the-server-called-it.vcf", account, "etag-of-ada", VCard.create("ada", "Ada from the server").write()),
+        )
+
+        val moved = store.adoptLocalInto(LocalBook.ID, account)
+
+        assertEquals(0L, moved.contacts)
+        assertEquals(0L, moved.items)
+        assertEquals(1L, moved.skipped)
+        // One card per uid up there, which is all a CardDAV collection can hold.
+        assertEquals(1, store.contacts(account).count { VCard.parse(it.vcard).uid == "ada" })
+        assertNull(store.contact(account + "ada.vcf"))
+        assertEquals("Ada typed here", nameOf(store.contact(LocalBook.ID + "ada.vcf")))
+        // And what was written about her stayed with her: a card that stays and
+        // is emptied of its rows is a sheet that lies by omission (#132).
+        assertEquals(LocalBook.ID, assertNotNull(store.item("n-ada")).book)
+    }
+
+    @Test
+    fun `a card the account deleted does not keep anybody here`() {
+        val store = store()
+        store.putContact(LocalBook.ID, "ada", "Ada typed here")
+        // Deleted up there and not yet drained: a tombstone is not somebody the
+        // account has, so it is not a reason to leave her on the phone.
+        store.upsertContact(
+            StoredContact(account + "old-ada.vcf", account, "etag-of-ada", VCard.create("ada", "Ada").write(), deleted = true),
+        )
+
+        val moved = store.adoptLocalInto(LocalBook.ID, account)
+
+        assertEquals(1L, moved.contacts)
+        assertEquals(0L, moved.skipped)
+        assertEquals("Ada typed here", nameOf(store.contact(account + "ada.vcf")))
+        assertNull(store.contact(LocalBook.ID + "ada.vcf"))
+    }
+
+    @Test
     fun `the phone remembers it was used without an account`() {
         val store = store()
         // Nothing has happened yet, so the app has no reason to skip pairing.
