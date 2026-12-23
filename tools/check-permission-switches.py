@@ -162,6 +162,47 @@ def main() -> int:
                 f"      go on saying the system is refusing after it stopped (#178)."
             )
 
+    # The fourth switch, which has no `lockAllowed` to find: the app lock is
+    # the phone's own lock borrowed, so what the system can refuse is being
+    # asked at all. Measured (#284): PIN set, lock switched on, PIN removed,
+    # and the app opened on a single `Unlock` button that could never succeed
+    # - the prompt errored and only `onAuthenticationSucceeded` was listening,
+    # while the switch to turn the lock off was behind `canLock` and gone from
+    # the settings screen. Clearing the app's data was the only way back in.
+    if ANDROID.is_file():
+        android = ANDROID.read_text()
+        if "BiometricPrompt(" in android:
+            if "onAuthenticationError" not in android:
+                problems.append(
+                    f"  {ANDROID.name} asks for the lock without listening for the refusal.\n"
+                    f"      A phone with no credential left answers the prompt with an error. With\n"
+                    f"      nothing listening the app stays shut behind a button that cannot succeed,\n"
+                    f"      in front of everything somebody wrote and has not uploaded (#284)."
+                )
+            elif "Lock.phoneCannotAsk" not in android:
+                problems.append(
+                    f"  {ANDROID.name} decides for itself which refusals mean the phone cannot ask.\n"
+                    f"      That rule is `Lock.phoneCannotAsk`, which is under test: a dismissed prompt\n"
+                    f"      and a sensor lockout keep the lock, and only the three codes that mean there\n"
+                    f"      is nothing to ask for drop it (#284)."
+                )
+            if not re.search(r"\blockEnabled\s*=\s*false", android):
+                problems.append(
+                    f"  {ANDROID.name} never turns the lock off.\n"
+                    f"      Opening once is not a way out: the preference is still true on the next\n"
+                    f"      launch, and the switch that would clear it is behind `canLock`, which is\n"
+                    f"      false in exactly this state (#284)."
+                )
+            else:
+                for lang, body in texts.items():
+                    for key in ("lock_dropped", "lock_dropped_title"):
+                        if f'name="{key}"' not in body:
+                            problems.append(
+                                f"  {key} is missing from strings.xml ({lang}).\n"
+                                f"      A lock switched off on somebody's behalf without a word is a\n"
+                                f"      setting that changed by itself (#284)."
+                            )
+
     if problems:
         print("Switches that can be on while the system refuses:\n")
         print("\n".join(problems))

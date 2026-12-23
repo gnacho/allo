@@ -459,6 +459,8 @@
     <!-- Lock screen (MainActivity.kt, ScanActivity.kt) -->
     <string name="action_unlock">Unlock</string>
     <string name="unlock_title">Unlock Allo</string>
+    <string name="lock_dropped_title">The lock is off</string>
+    <string name="lock_dropped">This phone has no fingerprint or PIN to ask for any more, so the app stopped asking. Set a screen lock and you can switch it back on.</string>
     <string name="scan_no_camera">No camera: paste the code by hand.</string>
 
     <!-- Daily notification (ReminderWorker.kt, OtherScreens.kt) -->

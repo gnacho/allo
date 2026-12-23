@@ -14,8 +14,10 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,6 +44,10 @@ class MainActivity : FragmentActivity() {
 
     private val nav = Navigator()
     private var unlocked by mutableStateOf(false)
+
+    /** Said once, after a lock this phone can no longer ask for was switched
+     *  off on its owner's behalf (#284). */
+    private var lockDropped by mutableStateOf(false)
     private var incomingCode by mutableStateOf<String?>(null)
     private var onScanned: ((String) -> Unit)? = null
 
@@ -418,6 +424,23 @@ class MainActivity : FragmentActivity() {
         setContent {
             if (unlocked) {
                 App(ocrm, actions, nav, incomingCode)
+                // Said over whatever opened, because the only other place to
+                // say it is the switch, and the switch is not on the screen
+                // when `canLock` is false - which is the state being reported.
+                if (lockDropped) {
+                    OcrmTheme(Palette.Accent.of(actions.accentName)) {
+                        AlertDialog(
+                            onDismissRequest = { lockDropped = false },
+                            title = { Text(stringResource(Res.string.lock_dropped_title)) },
+                            text = { Text(stringResource(Res.string.lock_dropped)) },
+                            confirmButton = {
+                                TextButton(onClick = { lockDropped = false }) {
+                                    Text(stringResource(Res.string.action_ok))
+                                }
+                            },
+                        )
+                    }
+                }
             } else {
                 // Before anything is unlocked there is nothing to read a
                 // choice from but the preferences, so this reads them: the
@@ -487,11 +510,25 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun unlock() {
+        // Asked before asking: a phone with nothing to ask for answers the
+        // prompt with an error, and the error used to go nowhere, leaving a
+        // button that could not succeed in front of everything somebody had
+        // written (#284). Checked here as well as in the callback because this
+        // is the deterministic half - the callback covers a credential removed
+        // while the prompt is up.
+        if (!actions.canLock) return openWithoutTheLock()
         lifecycleScope.launch {
             val title = getString(Res.string.unlock_title)
             val prompt = BiometricPrompt(this@MainActivity, ContextCompat.getMainExecutor(this@MainActivity), object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     unlocked = true
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    // Only the failures that mean the phone cannot ask at all.
+                    // A dismissed prompt or a sensor lockout leaves the button
+                    // where it is, which is what the button is for.
+                    if (Lock.phoneCannotAsk(errorCode)) openWithoutTheLock()
                 }
             })
             prompt.authenticate(
@@ -501,5 +538,20 @@ class MainActivity : FragmentActivity() {
                     .build(),
             )
         }
+    }
+
+    /**
+     * Opens, and stops asking (#284).
+     *
+     * The preference is turned off as well as honoured once: leaving it `true`
+     * would shut the app again on the next launch, and the switch to turn it
+     * off is behind `canLock`, which is false in exactly this state. Somebody
+     * who puts a PIN back can switch it on again, on a screen that will have
+     * the row.
+     */
+    private fun openWithoutTheLock() {
+        actions.lockEnabled = false
+        lockDropped = true
+        unlocked = true
     }
 }
