@@ -2,6 +2,7 @@ package club.cloudless.allo.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -165,7 +166,12 @@ class EmptyContactListingTest {
 
         assertEquals(2, store.contacts(book).size, "both cards")
         assertEquals(0, report.removed)
-        assertTrue(report.offline, "and the run does not count as finished")
+        // Still "the run did not count as finished", and still said - but not
+        // by calling the phone offline, which is what `syncNow` stops the whole
+        // run on. It cost this book's notes and tasks and every book after it,
+        // in runs where the server had just accepted a card (#266).
+        assertTrue(report.doubted, "and the run does not count as finished")
+        assertFalse(report.offline, "the server answered, so this is not being offline")
     }
 
     @Test
@@ -183,7 +189,8 @@ class EmptyContactListingTest {
 
         assertEquals(2, store.contacts(book).size, "including the one behind the refusal")
         assertEquals(0, report.removed)
-        assertTrue(report.offline)
+        assertTrue(report.doubted)
+        assertFalse(report.offline, "a refusal is an answer")
     }
 
     @Test
