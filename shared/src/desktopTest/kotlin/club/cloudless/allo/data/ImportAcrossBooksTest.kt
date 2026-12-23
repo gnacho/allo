@@ -68,6 +68,33 @@ class ImportAcrossBooksTest {
     }
 
     @Test
+    fun `completing a card that is here is not a contact copied`() {
+        // Measured on a device before this, real import, real database: a
+        // note added to Lucia in the phone's own address book, ticked under
+        // "Already here, missing something", and afterwards "1 contact
+        // copied" with seven contacts before and seven after (#288). The two
+        // things an import does needed two tallies, because the screen says
+        // the word "copied" to somebody who then goes looking for a new name.
+        card(LocalBook.ID, "uid-ada", "Ada Lovelace", tel = "+34600111222", email = null)
+        o.selectBook(LocalBook.ID)
+
+        val stranger = Import.Person(id = "phone-2", name = "Grace Hopper", phones = listOf(Import.Entry("+34 655 00 01 11")))
+        val known = o.knownForImport()
+        val completing = Import.plan(fromPhone, known)
+        val copying = Import.plan(stranger, known)
+        assertFalse(completing.isNew, "she is already here")
+        assertTrue(copying.isNew, "the other one is not")
+
+        val onlyCompleting = o.importPeople(listOf(completing))
+        assertEquals(Import.Written(created = 0, completed = 1), onlyCompleting, "nothing was copied")
+
+        val before = o.contactListEverywhere().size
+        val onlyCopying = o.importPeople(listOf(copying))
+        assertEquals(Import.Written(created = 1, completed = 0), onlyCopying, "and this one was not a completion")
+        assertEquals(before + 1, o.contactListEverywhere().size, "the copy is the one that makes a new card")
+    }
+
+    @Test
     fun `somebody already in another book is not a new person`() {
         sheIsInTheAccount()
 
@@ -103,7 +130,7 @@ class ImportAcrossBooksTest {
         val plan = Import.plan(fromPhone, o.knownForImport())
         assertTrue(plan.additions > 0, "the phone has an address her card has not")
 
-        assertEquals(1, o.importPeople(listOf(plan)), "a skipped plan was not even counted")
+        assertEquals(Import.Written(completed = 1), o.importPeople(listOf(plan)), "a skipped plan was not even counted")
 
         val hers = o.contactListEverywhere().single { it.uid == "uid-ada" }
         assertEquals(account, hers.book, "completed where she is, not copied to where the app was")
@@ -137,7 +164,7 @@ class ImportAcrossBooksTest {
 
         val plan = Import.plan(fromPhone, o.knownForImport())
         assertTrue(plan.additions > 0, "the phone has an email her card has not")
-        assertEquals(1, o.importPeople(listOf(plan)), "the other half: no href, no write, no word said")
+        assertEquals(Import.Written(completed = 1), o.importPeople(listOf(plan)), "the other half: no href, no write, no word said")
 
         // One of her, completed where she is. Two cards for one person is the
         // damage: what is written against one is not on the other, and the one

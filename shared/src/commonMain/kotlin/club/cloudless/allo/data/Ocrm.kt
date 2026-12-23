@@ -1420,8 +1420,8 @@ class Ocrm(
      * many cards were written, which is not the number of plans: a plan with
      * nothing to add writes nothing.
      */
-    fun importPeople(plans: List<Import.Plan>): Int {
-        if (plans.isEmpty()) return 0
+    fun importPeople(plans: List<Import.Plan>): Import.Written {
+        if (plans.isEmpty()) return Import.Written()
         // Across books for the same reason the recognition is (#125): a plan
         // that matched somebody in another book used to find no href here and
         // `continue` past it without a word, so a ticked "add this number to
@@ -1433,22 +1433,26 @@ class Ocrm(
             .flatMap { b -> q.visibleContacts(b).executeAsList() }
             .distinctBy { it.uid }
             .associate { it.uid to it.href }
-        var written = 0
+        // Two tallies, not one: a card completed in place is not a contact
+        // copied, and saying so was false in the only sense that matters to
+        // somebody who then goes looking for a new name (#288).
+        var created = 0
+        var completed = 0
         store.transaction {
             for (p in plans) {
                 if (p.isNew) {
                     contacts.create(_book.value, p.person)
-                    written++
+                    created++
                 } else {
                     if (p.additions == 0) continue
                     val href = hrefByUid[p.match] ?: continue
                     contacts.edit(href) { card -> Import.apply(card, p) }
-                    written++
+                    completed++
                 }
             }
         }
         changed()
-        return written
+        return Import.Written(created, completed)
     }
     fun editContact(href: String, change: (VCard) -> Unit) { contacts.edit(href, change); changed() }
     /**

@@ -96,6 +96,19 @@ object Import {
     }
 
     /**
+     * What an import did, as the two different things it does.
+     *
+     * One number for both was wrong rather than vague (#288): somebody under
+     * "Already here, missing something" is not copied, their card is completed
+     * where it is, and the screen said "1 contact copied" with no new contact
+     * anywhere. The screen knows the difference - it prints two headings for
+     * it - so the count keeps it too.
+     */
+    data class Written(val created: Int = 0, val completed: Int = 0) {
+        val total: Int get() = created + completed
+    }
+
+    /**
      * Two numbers as the same number.
      *
      * Written out rather than compared as strings because the same person is

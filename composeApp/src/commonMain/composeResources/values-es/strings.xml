@@ -654,6 +654,11 @@
         <item quantity="one">%1$d contacto copiado</item>
         <item quantity="other">%1$d contactos copiados</item>
     </plurals>
+    <plurals name="import_done_completed">
+        <item quantity="one">%1$d ficha completada</item>
+        <item quantity="other">%1$d fichas completadas</item>
+    </plurals>
+    <string name="import_done_both">%1$s y %2$s</string>
     <string name="import_section_maybe">Puede que sea la misma persona</string>
     <string name="import_section_maybe_hint">Mismo nombre, y la ficha que ya hay no tiene ningún teléfono, correo ni dirección con los que comprobarlo. Si marcas a alguien, se completa esa ficha en vez de copiarla otra vez.</string>
     <string name="share_title">Guardar en Allo</string>
