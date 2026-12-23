@@ -354,6 +354,12 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     // - in a run where the server had just taken a card (#266).
                     syncError == "doubted-book" ->
                         stringResource(Res.string.sync_doubted_book, sync.doubtedBooks.joinToString(", "))
+                    // The same about a book's notes and tasks rather than its
+                    // cards, and said for the same reason: this one used to
+                    // read as "Offline" too, in runs that had just put a note
+                    // up and been answered 201 (#268).
+                    syncError == "unfinished-book" ->
+                        stringResource(Res.string.sync_unfinished_book, sync.unfinishedBooks.joinToString(", "))
                     syncError == "unreadable" -> stringResource(Res.string.sync_unreadable)
                     syncError != null -> stringResource(Res.string.sync_error, syncError)
                     sync.offline -> stringResource(Res.string.sync_offline_full)

@@ -393,6 +393,7 @@
     <string name="sync_unreadable">The server answered with something this app cannot read. The address may point at a different site, or a proxy may be answering for it. Your data on this phone is untouched.</string>
     <string name="sync_offline_full">Offline. Changes are saved here and sent once you're back online.</string>
     <string name="sync_doubted_book">%1$s answered without listing what it holds, so nothing here was deleted and it is asked again on the next sync. Everything else synced as usual, including the other address books.</string>
+    <string name="sync_unfinished_book">Part of what is written about the people in %1$s could not be read or written this time, so nothing here was deleted and it is tried again on the next sync. Everything else synced as usual, including the other address books.</string>
     <string name="sync_up_to_date">Up to date · last sync %1$s</string>
     <string name="sync_never">Not synced yet.</string>
     <string name="sync_offline">Offline</string>

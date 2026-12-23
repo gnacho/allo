@@ -2,6 +2,7 @@ package club.cloudless.allo.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -478,7 +479,8 @@ class FileSyncTest {
         // the user about what they wrote.
         assertEquals(1, store.ops.size, "still waiting to go up")
         assertEquals(emptyList(), report.rejected)
-        assertTrue(report.offline, "the screens must know something is still pending")
+        assertTrue(report.unfinished, "the screens must know something is still pending")
+        assertFalse(report.offline, "a 409 is an answer: there is a network and a server on it (#268)")
 
         // And once the server is itself again, the row goes up untouched.
         server.noPathYet = false

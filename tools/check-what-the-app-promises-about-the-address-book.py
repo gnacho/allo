@@ -85,6 +85,11 @@ PROMISES = {
     "sync_missing_book": (
         "about an address book on the server, not the one on the phone"
     ),
+    "sync_unfinished_book": (
+        "about an address book on the server as well: `nothing here was deleted` is about this "
+        "app's own copy of the notes and tasks under it, which is what #93 keeps when a listing "
+        "cannot be believed (#268). The phone's address book is not involved either way"
+    ),
     "sync_doubted_book": (
         "also about an address book on the server: `nothing here was deleted` is about this "
         "app's own copy of it, which is the thing #93 keeps when a listing cannot be believed "
