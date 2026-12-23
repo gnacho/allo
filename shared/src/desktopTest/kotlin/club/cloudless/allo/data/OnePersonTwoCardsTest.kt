@@ -6,6 +6,7 @@ import club.cloudless.allo.core.Calls
 import club.cloudless.allo.core.Connection
 import club.cloudless.allo.core.ConnectionCode
 import club.cloudless.allo.core.Feed
+import club.cloudless.allo.core.Import
 import club.cloudless.allo.core.LocalBook
 import club.cloudless.allo.core.StoredContact
 import club.cloudless.allo.core.VCard
@@ -197,6 +198,37 @@ class OnePersonTwoCardsTest {
         assertEquals(Cadence.MONTHLY, folded.cadence)
         assertEquals("Ada Lovelace", folded.name)
         assertTrue(Feed.onePerson(listOf(person("Ada", null), person("Ada", null))).cadence == null)
+    }
+
+    @Test
+    fun `somebody whose number is on their other card is already here`() {
+        // #260, the hypothesis left open by #258 and then measured: the
+        // duplicate check was handed one card, so a number the app already had
+        // under the book that was not open counted as never seen, and ticking
+        // her on `Import from the phone` wrote a second card under a second
+        // uid. The name-only guess is what hid it, and it only holds while the
+        // names are close - the account card here says "Ada".
+        richCardInTheOwnBook()
+        o.selectBook(account)
+
+        val plan = Import.plan(
+            Import.Person(id = "1", name = "Ada Lovelace Movil", phones = listOf(Import.Entry("+34600111222"))),
+            o.knownForImport(),
+        )
+
+        assertEquals("uid-ada", plan.match)
+    }
+
+    @Test
+    fun `the duplicate check is given one card per person, holding both`() {
+        card(account, "uid-ada", "Ada") { set("EMAIL", "ada@example.org") }
+        card(LocalBook.ID, "uid-ada", "Ada Lovelace") { set("TEL", "+34600111222") }
+        o.selectBook(account)
+
+        val known = assertNotNull(o.knownForImport().singleOrNull { it.uid == "uid-ada" })
+
+        assertEquals(listOf("+34600111222"), known.card.phones)
+        assertEquals(listOf("ada@example.org"), known.card.emails)
     }
 
     private fun person(name: String, cadence: Cadence?) = Feed.Person("uid-ada", name, cadence)

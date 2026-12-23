@@ -480,30 +480,6 @@ object Backup {
      * A card with two `BDAY` lines is a card no other client reads straight,
      * and a second `FN` is a person with two names in every list.
      */
-    private val ONCE = setOf("VERSION", "UID", "FN", "N", "BDAY", "ORG", "NOTE", "NICKNAME", "REV", "PRODID", "KIND", "ANNIVERSARY")
-
-    /** Whether [card] already says what [p] says. */
-    private fun holds(card: VCard, p: VCard.Property): Boolean {
-        val name = p.name.uppercase()
-        if (name in ONCE) return card.first(name) != null
-        val value = VCard.unescape(p.value)
-        return when (name) {
-            // The same comparisons the importer uses, so that a number written
-            // `+34 600 111 222` in one book and `+34600111222` in the other is
-            // one number rather than two (#202).
-            "TEL" -> card.phones.any { Import.sameNumber(it, value.removePrefix("tel:")) }
-            "EMAIL" -> card.emails.any { Import.sameEmail(it, value) }
-            "URL" -> card.websites.any { Import.sameWebsite(it, value) }
-            "ADR" -> card.addresses.any {
-                Import.sameAddress(it, VCard.splitStructured(p.value).map(String::trim).filter(String::isNotBlank).joinToString(", "))
-            }
-            // Anything else - a photo, an `X-` field some other client wrote -
-            // is compared as it stands. Kept rather than dropped: a field this
-            // app has no screen for is still somebody's.
-            else -> card.properties.any { it.name.equals(name, true) && it.value == p.value }
-        }
-    }
-
     /**
      * The one card for somebody the file holds more than once under what is
      * now a single href (#256).
@@ -529,14 +505,15 @@ object Backup {
         // A card that will not parse cannot be folded into or out of. Rather
         // than lose it, the first copy is kept whole: a restore that writes an
         // unreadable card back is recoverable, one that drops it is not.
-        val base = parsed.maxByOrNull { it.second.properties.size } ?: return copies.first()
-        val card = VCard.parse(base.first.vcard)
-        for (copy in parsed) {
-            if (copy === base) continue
-            for (p in copy.second.properties) if (!holds(card, p)) card.addProperty(p)
-        }
+        if (parsed.isEmpty()) return copies.first()
+        // The row the fold is written back as. The card itself is folded by
+        // [Cards.fold], which is shared with the importer and the reads that
+        // answer questions about a person (#258, #260) - one fold, so that
+        // "only ever add" is decided in one place.
+        val fullest = Cards.fullest(parsed.map { it.second })
+        val base = parsed.first { it.second === fullest }
         return base.first.copy(
-            vcard = card.write(),
+            vcard = Cards.fold(parsed.map { it.second }).write(),
             // Marked on either copy is marked: the mark is somebody's answer
             // about a person, not about a row (#212).
             favorite = copies.any { it.favorite },
