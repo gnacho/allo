@@ -81,6 +81,15 @@ data class SyncState(
     val transport: Transport? = null,
     val conflicts: Int = 0,
     val error: String? = null,
+    /**
+     * The books the server does not have, named rather than counted.
+     *
+     * One screen says a book is missing, and with more than one paired it used
+     * to say "that address book" about one it could not name. By the time this
+     * is known the app knows exactly which path answered 404, so it says so
+     * (#262).
+     */
+    val missingBooks: List<String> = emptyList(),
 )
 
 /**
@@ -353,6 +362,7 @@ class Ocrm(
         var conflicts = 0
         var transport: Transport? = null
         var error: String? = null
+        val missing = mutableListOf<String>()
         for (b in c.books) {
             try {
                 val cr = contactSync.sync(b)
@@ -364,9 +374,20 @@ class Ocrm(
                 // in the web app, or the pairing code named one that never
                 // existed. It used to arrive here as `server 404`, which says
                 // nothing about what to do.
+                //
+                // And on to the next book, rather than out of the loop. With
+                // the missing one named first, leaving meant the other books
+                // were not asked a single question - not their cards, not the
+                // module, not the files - so a book deleted in the web app
+                // froze every other book's sync until somebody re-paired the
+                // phone, and nothing said that was what it needed. Measured:
+                // the same server and the same fault synced the healthy book
+                // or not, depending only on the order the pairing code listed
+                // them in (#262). No `setLastSync` and no transport probe for
+                // this one: there is nothing there to have synced with.
                 if (cr.missingBook) {
-                    error = "missing-book"
-                    break
+                    missing += b
+                    continue
                 }
                 val pr = when (val t = transportFor(b, prm, files, c.user)) {
                     Transport.MODULE -> prmSync.sync(b)
@@ -410,12 +431,18 @@ class Ocrm(
         // that needs the whole run - every book's cards have been read, so
         // somebody named in one book and filed in another is not mistaken for
         // gone (#147).
+        // A book the server does not have is still something to go and look at,
+        // so it is an error on the screen - but only if nothing worse happened
+        // first: a revoked token is the thing to say about a sync, not which
+        // book was missing on the way there.
+        if (missing.isNotEmpty() && error == null) error = "missing-book"
         if (!offline && error == null) mendRefs()
         _sync.update {
             it.copy(
                 running = false, offline = offline, transport = transport, conflicts = conflicts,
                 error = error, pending = store.waitingToSendCount(),
                 lastSyncAt = if (!offline && error == null) now() else it.lastSyncAt,
+                missingBooks = missing.toList(),
             )
         }
         changed()

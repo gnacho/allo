@@ -389,7 +389,7 @@
     <string name="sync_syncing">Syncing…</string>
     <string name="sync_unauthorized">The server no longer accepts the token (did you revoke it?). Disconnect and reconnect with a new code.</string>
     <string name="sync_error">Server error (%1$s). It will retry.</string>
-    <string name="sync_missing_book">That address book is not on the server. It may have been deleted there, or the pairing code may name a book that was never there. Nothing on this phone has been touched, and unsent changes are still waiting.</string>
+    <string name="sync_missing_book">%1$s is not on the server. It may have been deleted there, or the pairing code may name a book that was never there. Nothing on this phone has been touched, and the changes waiting for it are still waiting. The other address books carried on syncing.</string>
     <string name="sync_unreadable">The server answered with something this app cannot read. The address may point at a different site, or a proxy may be answering for it. Your data on this phone is untouched.</string>
     <string name="sync_offline_full">Offline. Changes are saved here and sent once you're back online.</string>
     <string name="sync_up_to_date">Up to date · last sync %1$s</string>

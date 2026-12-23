@@ -386,7 +386,7 @@
     <string name="sync_syncing">Sincronizando…</string>
     <string name="sync_unauthorized">El servidor ya no acepta el token (¿lo revocaste?). Desconecta y vuelve a conectar con un código nuevo.</string>
     <string name="sync_error">Error del servidor (%1$s). Se reintentará.</string>
-    <string name="sync_missing_book">Esa libreta de direcciones no está en el servidor. Puede que la hayan borrado allí, o que el código de emparejamiento nombre una libreta que nunca estuvo. En el móvil no se ha tocado nada y los cambios sin enviar siguen esperando.</string>
+    <string name="sync_missing_book">%1$s no está en el servidor. Puede que la hayan borrado allí, o que el código de emparejamiento nombre una libreta que nunca estuvo. En el móvil no se ha tocado nada y los cambios que esperan por ella siguen esperando. El resto de libretas se han sincronizado igual.</string>
     <string name="sync_unreadable">El servidor respondió algo que esta app no sabe leer. Puede que la dirección apunte a otro sitio o que un proxy esté contestando por él. Lo que tienes en el móvil no se ha tocado.</string>
     <string name="sync_offline_full">Sin conexión. Los cambios se guardan aquí y se envían al volver la red.</string>
     <string name="sync_up_to_date">Al día · última sincronización %1$s</string>

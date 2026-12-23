@@ -344,7 +344,11 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                 val state = when {
                     sync.running -> stringResource(Res.string.sync_syncing)
                     syncError == "unauthorized" -> stringResource(Res.string.sync_unauthorized)
-                    syncError == "missing-book" -> stringResource(Res.string.sync_missing_book)
+                    // Named, not "that address book": with more than one paired
+                    // there was nothing to tell somebody which one to go and
+                    // look at (#262).
+                    syncError == "missing-book" ->
+                        stringResource(Res.string.sync_missing_book, sync.missingBooks.joinToString(", "))
                     syncError == "unreadable" -> stringResource(Res.string.sync_unreadable)
                     syncError != null -> stringResource(Res.string.sync_error, syncError)
                     sync.offline -> stringResource(Res.string.sync_offline_full)
