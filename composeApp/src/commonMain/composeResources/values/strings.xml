@@ -642,6 +642,7 @@
     <string name="import_field_org">organisation</string>
     <string name="import_field_note">note</string>
     <string name="import_field_nickname">nickname</string>
+    <string name="import_field_name">name</string>
     <string name="import_action">Import</string>
     <string name="import_refused">Without permission there is nothing to show</string>
     <string name="import_refused_hint">This app can only copy people out of the phone's address book if it is allowed to read it. Importing only reads: nothing written in the Contacts app is changed by it.</string>

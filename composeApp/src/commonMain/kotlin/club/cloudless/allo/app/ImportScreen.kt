@@ -324,6 +324,10 @@ private fun additionsText(plan: Import.Plan): String = buildList {
     addAll(plan.addresses.map { it.readable })
     addAll(plan.websites.map { it.value })
     if (plan.nickname != null) add(stringResource(Res.string.import_field_nickname))
+    // As the field rather than as itself: the row is already headed with the
+    // name the phone has, and "adds Olga Tardia" under "Olga Tardia" reads as
+    // a second person (#292).
+    if (plan.name != null) add(stringResource(Res.string.import_field_name))
 }.joinToString(" · ")
 
 private fun Set<String>.toggle(id: String): Set<String> =
