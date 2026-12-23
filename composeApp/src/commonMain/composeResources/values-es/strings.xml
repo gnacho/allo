@@ -456,6 +456,8 @@
     <!-- Pantalla de bloqueo (MainActivity.kt, ScanActivity.kt) -->
     <string name="action_unlock">Desbloquear</string>
     <string name="unlock_title">Desbloquear Allo</string>
+    <string name="lock_dropped_title">El cerrojo está apagado</string>
+    <string name="lock_dropped">Este móvil ya no tiene huella ni PIN que pedir, así que la app ha dejado de pedirlo. Pon un bloqueo de pantalla y podrás volver a encenderlo.</string>
     <string name="scan_no_camera">Sin cámara: pega el código a mano.</string>
 
     <!-- Aviso diario (ReminderWorker.kt, OtherScreens.kt) -->
