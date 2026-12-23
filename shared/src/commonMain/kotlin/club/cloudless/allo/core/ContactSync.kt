@@ -34,6 +34,20 @@ class ContactSync(
          * saying which thing is missing is more use than `server 404`.
          */
         val missingBook: Boolean = false,
+        /**
+         * The server answered about this book, and the answer could not be
+         * believed - a 207 of refusals, or a listing that came back empty
+         * while the phone holds cards (#93). Nothing was deleted and no token
+         * was kept, so the book is listed afresh next time.
+         *
+         * Reported apart from [offline] because the two mean different things
+         * to the run. Offline is the phone having nothing to talk to, and
+         * everything after it would fail the same way, so the run stops. A
+         * doubtful listing is a server that is answering: this book's notes and
+         * tasks can still be sent, every other book can still be synced, and
+         * saying the phone is offline about it is simply not true (#266).
+         */
+        val doubted: Boolean = false,
     )
 
     suspend fun sync(book: String): Report {
@@ -246,8 +260,16 @@ class ContactSync(
             // breaks out of the book in `syncNow` before the notes and tasks
             // are synced at all, and trading one card for every row is the
             // trade #103 was about.
+            //
+            // And the line below used to do exactly that. Measured, two paired
+            // books with a note waiting in each and a server that answered a
+            // 207 with nothing in it for the first one: the whole run was one
+            // `REPORT`, the module was never asked, both notes stayed waiting,
+            // the second book was asked nothing at all, and every later run
+            // did the same. All of it reported as being offline, in a run that
+            // had just had a card accepted by PUT (#266).
             if (full && !believable) {
-                report = report.copy(offline = true)
+                report = report.copy(doubted = true)
             } else if (!short) {
                 store.setSyncToken(book, sync.token)
             }

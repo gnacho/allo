@@ -134,8 +134,17 @@ def main() -> int:
             # wide window first, which made the check blind in exactly the way
             # it is here to catch: a bare `if (conflicts > 3) break` dropped in
             # next to `if (pr.offline) break` read as being about `offline`.
-            window = [l for l in lines[max(0, i - 2):i] if not re.search(r"(?:^|\W)break\s*$", l)]
-            why = "\n".join(window + [line])
+            # Comments do not count as reasons either, and that was measured
+            # too: a `break` put in under a comment explaining that the thing
+            # *used to* arrive as `offline` read as being about `offline`. A
+            # window wide enough to hold prose is a window that can be talked
+            # into anything - the third time this check was blind in exactly
+            # the shape it exists to catch.
+            window = [
+                l for l in lines[max(0, i - 2):i]
+                if not re.search(r"(?:^|\W)break\s*$", l) and not l.strip().startswith(("//", "/*", "*"))
+            ]
+            why = "\n".join(window + [re.sub(r"//.*$", "", line)])
             if not any(w in why for w in WHOLE_RUN):
                 problems.append(
                     f"  a `break` on line {i + 1} of `syncNow` leaves the loop over the books for\n"
@@ -157,24 +166,73 @@ def main() -> int:
                 "      one book paired tells nobody which one to go and look at (#262)."
             )
 
-    # And the sentence has to have somewhere to put the name.
-    for lang, path in STRINGS.items():
-        if not path.is_file():
-            continue
-        said = re.search(r'name="sync_missing_book">([^<]*)<', path.read_text(encoding="utf-8"))
-        if said and "%1$s" not in said.group(1):
+        if "missingBooks = missing" in sync.group(1) and "doubtedBooks = doubted" not in sync.group(1):
             problems.append(
-                f"  sync_missing_book ({lang}) names no book: it is the one sentence somebody\n"
-                f"      gets about a book that is not on the server, and `that address book`\n"
-                f"      identifies nothing when two are paired (#262)."
+                "  `syncNow` no longer hands over which books answered without listing what they\n"
+                "      hold. Before it did, that was reported as the phone being offline, in runs\n"
+                "      where the server had just accepted a card by PUT (#266)."
             )
+
+    # And the sentence has to have somewhere to put the name. Both of the
+    # failures that are about one book out of several: one is not on the server
+    # (#262), the other answered without listing anything (#266).
+    NAMED_BOOKS = {
+        "sync_missing_book": ("missingBooks", "a book that is not on the server", "#262"),
+        "sync_doubted_book": ("doubtedBooks", "a book that answered without listing what it holds", "#266"),
+    }
     screen_says = "\n".join(screens.values())
-    if "Res.string.sync_missing_book, sync.missingBooks" not in screen_says.replace("\n", " ").replace("  ", " "):
-        if not re.search(r"sync_missing_book,\s*sync\.missingBooks", screen_says):
+    for string_name, (field, what, issue) in NAMED_BOOKS.items():
+        for lang, path in STRINGS.items():
+            if not path.is_file():
+                continue
+            said = re.search(rf'name="{string_name}">([^<]*)<', path.read_text(encoding="utf-8"))
+            if said and "%1$s" not in said.group(1):
+                problems.append(
+                    f"  {string_name} ({lang}) names no book: it is the one sentence somebody gets\n"
+                    f"      about {what}, and `that address book` identifies nothing when two are\n"
+                    f"      paired ({issue})."
+                )
+        if not re.search(rf"{string_name},\s*sync\.{field}", screen_says):
             problems.append(
-                "  no screen passes `sync.missingBooks` to `sync_missing_book`: the name is known\n"
-                "      by then, and a sentence with a hole in it is worse than one without (#262)."
+                f"  no screen passes `sync.{field}` to `{string_name}`: the name is known by then,\n"
+                f"      and a sentence with a hole in it is worse than one without ({issue})."
             )
+
+    # --- and what `offline` is allowed to mean (#266) ------------------------
+    #
+    # `ContactSync` judges the server's answer about one book: a listing that
+    # came back empty while the phone holds cards is not believed, and the cards
+    # are kept, which is #93 and is right. It used to report that as `offline`,
+    # and `offline` is what `syncNow` stops the whole run on.
+    #
+    # Measured, two paired books with a note waiting in each, the first
+    # answering 207 with nothing in it: the entire run was a PUT the server
+    # accepted and one REPORT. The book's own notes and tasks were never sent,
+    # the second book was asked nothing at all, every later run did the same,
+    # and the screen offered to send it all once the network came back - from a
+    # network that had just carried a 201.
+    #
+    # So offline is the phone having nothing to talk to: a network failure, or
+    # a server too broken to answer with anything of its own. A judgement about
+    # what one book said is not that, however poor the answer was.
+    OFFLINE_IS = ("OfflineException", ">= 500")
+    contact_sync = pathlib.Path("shared/src/commonMain/kotlin/club/cloudless/allo/core/ContactSync.kt")
+    if not contact_sync.is_file():
+        problems.append("  `ContactSync` cannot be read, so what it calls offline cannot be checked (#266).")
+    else:
+        lines = contact_sync.read_text().splitlines()
+        for i, line in enumerate(lines):
+            if "offline = true" not in line:
+                continue
+            why = "\n".join(lines[max(0, i - 2):i + 1])
+            if not any(w in why for w in OFFLINE_IS):
+                problems.append(
+                    f"  `ContactSync` line {i + 1} reports being offline for something other than a\n"
+                    f"      network failure or a 5xx. Offline stops the whole run in `syncNow`, so a\n"
+                    f"      judgement about one book's answer told as offline costs that book's notes\n"
+                    f"      and tasks, every book after it, and says the network is down while the\n"
+                    f"      server is answering (#266). Report it on its own, as `doubted` does."
+                )
 
     if problems:
         print("Screens and sync failures that do not meet:\n")
@@ -184,7 +242,8 @@ def main() -> int:
     print(
         f"check-sync-status-screens: OK ({len(telling)} screens telling, "
         f"{len(named)} named failures, all said in both languages; every `break` in the "
-        f"run is about the whole run, and the book that is missing is named)"
+        f"run is about the whole run, {len(NAMED_BOOKS)} failures about one book name it, "
+        f"and offline means the phone, not a poor answer)"
     )
     return 0
 

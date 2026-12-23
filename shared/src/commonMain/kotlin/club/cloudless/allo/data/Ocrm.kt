@@ -90,6 +90,15 @@ data class SyncState(
      * (#262).
      */
     val missingBooks: List<String> = emptyList(),
+    /**
+     * The books that answered without listing what they hold, so the phone
+     * kept its cards rather than believing them (#93).
+     *
+     * Named for the same reason as [missingBooks], and said at all because the
+     * alternative was saying the phone was offline - during a run in which the
+     * server had just accepted a card (#266).
+     */
+    val doubtedBooks: List<String> = emptyList(),
 )
 
 /**
@@ -363,6 +372,7 @@ class Ocrm(
         var transport: Transport? = null
         var error: String? = null
         val missing = mutableListOf<String>()
+        val doubted = mutableListOf<String>()
         for (b in c.books) {
             try {
                 val cr = contactSync.sync(b)
@@ -389,6 +399,13 @@ class Ocrm(
                     missing += b
                     continue
                 }
+                // An answer that could not be believed, which is #93 keeping
+                // the cards. On to this book's notes and tasks all the same,
+                // and on to the next book after that: the server is answering,
+                // so neither of those is a question it cannot be asked. This
+                // used to arrive as `offline` and stop the run where it stood
+                // (#266). No `setLastSync` either - nothing here finished.
+                if (cr.doubted) doubted += b
                 val pr = when (val t = transportFor(b, prm, files, c.user)) {
                     Transport.MODULE -> prmSync.sync(b)
                     Transport.FILES -> FileSync(files, store, store.fileBase(b)!!, ::now).sync(b)
@@ -408,7 +425,7 @@ class Ocrm(
                     // database (#138).
                     if (pr.offline) break
                 }
-                store.setLastSync(b, now())
+                if (b !in doubted) store.setLastSync(b, now())
             } catch (e: OfflineException) {
                 offline = true
                 break
@@ -436,6 +453,16 @@ class Ocrm(
         // first: a revoked token is the thing to say about a sync, not which
         // book was missing on the way there.
         if (missing.isNotEmpty() && error == null) error = "missing-book"
+        // After the missing book, which is the more useful thing to say: one
+        // can be gone from the server for good, the other is most often a
+        // proxy having an opinion and is gone by the next run.
+        //
+        // An error rather than a quiet note, because the two things it buys are
+        // the two things this needs: no `mendRefs` over a book whose cards were
+        // not all read - a contact the listing did not name is not a contact
+        // that is gone, which is #147 - and `lastSyncAt` left as it was, so no
+        // screen says the phone is up to date with a book it was not told about.
+        if (doubted.isNotEmpty() && error == null) error = "doubted-book"
         if (!offline && error == null) mendRefs()
         _sync.update {
             it.copy(
@@ -443,6 +470,7 @@ class Ocrm(
                 error = error, pending = store.waitingToSendCount(),
                 lastSyncAt = if (!offline && error == null) now() else it.lastSyncAt,
                 missingBooks = missing.toList(),
+                doubtedBooks = doubted.toList(),
             )
         }
         changed()

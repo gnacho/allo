@@ -349,6 +349,11 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     // look at (#262).
                     syncError == "missing-book" ->
                         stringResource(Res.string.sync_missing_book, sync.missingBooks.joinToString(", "))
+                    // Also named, and said instead of "Offline", which was what
+                    // a book answering without listing anything used to read as
+                    // - in a run where the server had just taken a card (#266).
+                    syncError == "doubted-book" ->
+                        stringResource(Res.string.sync_doubted_book, sync.doubtedBooks.joinToString(", "))
                     syncError == "unreadable" -> stringResource(Res.string.sync_unreadable)
                     syncError != null -> stringResource(Res.string.sync_error, syncError)
                     sync.offline -> stringResource(Res.string.sync_offline_full)

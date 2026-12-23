@@ -85,6 +85,11 @@ PROMISES = {
     "sync_missing_book": (
         "about an address book on the server, not the one on the phone"
     ),
+    "sync_doubted_book": (
+        "also about an address book on the server: `nothing here was deleted` is about this "
+        "app's own copy of it, which is the thing #93 keeps when a listing cannot be believed "
+        "(#266). Nothing in it is said about the phone's address book either way"
+    ),
 }
 
 # The two halves of the honest answer, and the function that chooses between
