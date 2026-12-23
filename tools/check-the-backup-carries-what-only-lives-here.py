@@ -14,6 +14,14 @@ So, for every column the `contact` table has: either the backup writes it, or
 it is listed below with a reason. The columns are read out of the schema rather
 than listed here, so a column added later has to be decided about instead of
 quietly going missing until somebody changes phones.
+
+The same rule is applied to `item`, because the same thing happened again on
+that table (#248). A row the server had refused came back from a backup with
+its refusal gone: the sync screen stopped counting it, the sheet stopped
+offering the way back that #138 built, and the phone said it was up to date
+about a row the server does not hold. `item` is the other half of what a backup
+is for, and "everything, including what has not been uploaded yet" is the
+promise it has to keep.
 """
 import re
 import sys
@@ -106,6 +114,96 @@ else:
                 f"it and the restore would throw it away (#212)"
             )
 
+# The same rule on the other table (#248). What a row of `item` holds about
+# having been refused lives nowhere else: a refused row has no operation left
+# to re-send, and the server does not hold what the row says, so neither sync
+# nor the queue can tell a restored phone about it.
+ITEM_NOT_CARRIED = {
+    "next_at": "copied out of `data` for the home and reminders screens, and worked out "
+               "again from the same fields when the row is written.",
+}
+ITEM_CARRIED = {
+    "local_id": '"local_id" to i.localId',
+    "remote_id": '"remote_id" to i.remoteId',
+    "kind": '"kind" to i.kind.wire',
+    "book": '"book" to i.book',
+    "contact": '"contact" to i.contact',
+    "data": '"data" to i.data',
+    "updated_at": '"updated_at" to i.updatedAt',
+    "etag": '"etag" to i.etag',
+    "rejected_at": '"rejected_at" to i.rejectedAt',
+    "rejected_status": '"rejected_status" to i.rejectedStatus',
+    "rejected_reason": '"rejected_reason" to i.rejectedReason',
+    "rejected_input": '"rejected_input" to i.rejectedInput',
+}
+
+item_table = re.search(r"CREATE TABLE item\s*\((.*?)\n\);", sq, re.S)
+if not item_table:
+    problems.append("`CREATE TABLE item` cannot be read (#248)")
+    item_columns = []
+else:
+    item_body = "\n".join(
+        line for line in item_table.group(1).splitlines() if not line.strip().startswith("--")
+    )
+    item_columns = re.findall(r"(?m)^\s*(\w+)\s+(?:TEXT|INTEGER|REAL|BLOB)", item_body)
+
+item_writer = re.search(r"private fun item\(i: Item\) = jsonObj\((.*?)\n    \)", backup, re.S)
+if not item_writer:
+    problems.append("the backup's entry writer cannot be read (#248)")
+    item_writer_src = ""
+else:
+    item_writer_src = item_writer.group(1)
+
+for column in item_columns:
+    if column in ITEM_NOT_CARRIED:
+        if not ITEM_NOT_CARRIED[column].strip():
+            problems.append(f"`item.{column}` is listed as not carried, with no reason given (#248)")
+        continue
+    expected = ITEM_CARRIED.get(column)
+    if expected is None:
+        problems.append(
+            f"`item.{column}` is in neither list: a column the backup does not write is a "
+            f"column somebody loses when they change phones, and nobody finds out until then "
+            f"(#248)"
+        )
+    elif expected not in item_writer_src:
+        problems.append(
+            f"the backup no longer writes `item.{column}`: it would be in the database, not "
+            f"in the file, and gone on the next phone (#248)"
+        )
+
+item_reader = re.search(r"private fun readItem\(.*?\n    \}", backup, re.S)
+if not item_reader:
+    problems.append("the backup's entry reader cannot be read (#248)")
+else:
+    reader_src = item_reader.group(0)
+    for column, expected in ITEM_CARRIED.items():
+        key = re.search(r'"([^"]+)" to', expected).group(1)
+        # Read through `remoteId`, which also takes the number that files
+        # written before #61 carry under `server_id`.
+        if key == "remote_id":
+            if "remoteId(o)" not in reader_src:
+                problems.append(
+                    "the backup no longer reads the row's name on the server: a restore would "
+                    "treat every synced row as never sent and upload a second copy of all of "
+                    "it (#248)"
+                )
+            continue
+        if f'"{key}"' not in reader_src:
+            problems.append(
+                f'the backup writes `"{key}"` and never reads it back: the file would carry '
+                f"it and the restore would throw it away (#248)"
+            )
+    # A refusal is one fact, and the date is the half of it every screen tests.
+    # Read on their own, the other three could put a reason on a row the app
+    # does not consider refused - half a refusal, which is worse than none.
+    for field in ("rejectedStatus", "rejectedReason", "rejectedInput"):
+        if not re.search(rf"(?m)^\s*{field} = rejectedAt\?\.let", reader_src):
+            problems.append(
+                f"`{field}` is read without `rejectedAt?.let`: a file carrying one and not the "
+                f"other would restore half a refusal (#248)"
+            )
+
 # And the store has to hand it over in the first place. A field defaulted on
 # the way out of SQLite is a field that is false in every file ever written.
 stored = re.search(r"private fun Contact\.toStored\(\) =(.*?)\n\n", STORE.read_text(), re.S)
@@ -136,6 +234,6 @@ if problems:
     sys.exit(1)
 
 print(
-    "check-the-backup-carries-what-only-lives-here: OK (every column of `contact` is written, "
-    "read back, or written down as not carried with a reason)"
+    "check-the-backup-carries-what-only-lives-here: OK (every column of `contact` and of `item` "
+    "is written, read back, or written down as not carried with a reason)"
 )

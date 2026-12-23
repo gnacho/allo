@@ -243,6 +243,20 @@ object Backup {
         // sometimes null is two shapes for one fact (#105).
         "etag" to i.etag,
         "data" to i.data,
+        // What the server would not take travels with the row, because a
+        // refusal is the plainest case of the "what has not been uploaded yet"
+        // this file promises: the row is here, the server does not hold what it
+        // says, and nothing is queued to tell it so - a refused row has no op
+        // left (#138). Leaving these four out put a row back carrying a remote
+        // id, no op and no refusal, which every screen reads as up to date: the
+        // count the sync screen shows and the way back an edit offers (#138,
+        // #234) both went missing with the backup (#248).
+        "rejected_at" to i.rejectedAt,
+        "rejected_status" to i.rejectedStatus,
+        "rejected_reason" to i.rejectedReason,
+        // The text the server refused, rather than what the row shows now, so
+        // the sheet can still say what was turned down.
+        "rejected_input" to i.rejectedInput,
     )
 
     private fun op(o: PendingOp): JsonValue.Obj? = when (o) {
@@ -306,6 +320,12 @@ object Backup {
     private fun readItem(v: JsonValue): Item? {
         val o = v as? JsonValue.Obj ?: return null
         val localId = o.string("local_id")?.takeIf { it.isNotBlank() } ?: return null
+        // Absent in files written before #248, which reads as a row nobody
+        // refused - the only thing those files could mean. The date is what
+        // every screen tests for a refusal, so the other three are read only
+        // when it is there: a file carrying a reason and no date is a row with
+        // no refusal, not half of one.
+        val rejectedAt = o.long("rejected_at")
         // A kind this version does not have is a row it could not show, let
         // alone sync. Dropped, rather than restored as something it is not.
         val kind = Kind.fromWire(o.string("kind") ?: return null) ?: return null
@@ -321,6 +341,10 @@ object Backup {
             // null means "no version known" and a row read again is the cost
             // of not knowing, never a wrong answer.
             etag = o.string("etag"),
+            rejectedAt = rejectedAt,
+            rejectedStatus = rejectedAt?.let { o.long("rejected_status")?.toInt() },
+            rejectedReason = rejectedAt?.let { o.string("rejected_reason") },
+            rejectedInput = rejectedAt?.let { o.obj("rejected_input") },
         )
     }
 
