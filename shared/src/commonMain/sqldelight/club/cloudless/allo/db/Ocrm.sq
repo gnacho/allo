@@ -310,6 +310,39 @@ upsertItem:
 INSERT OR REPLACE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at, etag, rejected_at, rejected_status, rejected_reason, rejected_input)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+-- The row as the server has it, leaving alone what this phone knows about a
+-- refusal (#270).
+--
+-- `upsertItem` writes every column from the row handed to it, which is right
+-- for anything the phone decided and wrong for anything read back from a
+-- server: a pull builds the row out of the server's answer, and the refusal
+-- columns are not in a server's answer, so they came out null.
+--
+-- That erased the thing it was reading for. A content 4xx drops the op, marks
+-- the row and reads the book again from the start, so the phone stops showing
+-- an edit that will never land - and the re-read the refusal asked for then
+-- took the mark and the words with it, in the same run, leaving a row with the
+-- server's older wording and nothing anywhere saying why. Measured in #270 on
+-- both transports.
+--
+-- The server's version still replaces `data`: that part is deliberate. A
+-- refusal is about words this phone is holding and has nowhere to send, which
+-- is not something a pull knows anything about.
+-- Two statements rather than one upsert, because the dialect here is the
+-- SQLite of `minSdk 26` - Android 8.0 ships 3.18, and `ON CONFLICT DO UPDATE`
+-- arrived in 3.24. Tried as one and the generator said so, which is the build
+-- doing its job. Run in that order inside one transaction: the insert makes a
+-- row that never existed, with no refusal because there is none, and the
+-- update then writes what the server said over whichever row is now there.
+insertItemFromServer:
+INSERT OR IGNORE INTO item(local_id, remote_id, kind, book, contact, data, updated_at, next_at, etag)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateItemFromServer:
+UPDATE item SET remote_id = :remoteId, kind = :kind, book = :book, contact = :contact,
+                data = :data, updated_at = :updatedAt, next_at = :nextAt, etag = :etag
+WHERE local_id = :localId;
+
 -- Marking is its own statement, not an upsert of a row read a moment ago: the
 -- outbox is holding an op, not the row, and re-reading it to write it back
 -- would be a read and a write where one write will do.

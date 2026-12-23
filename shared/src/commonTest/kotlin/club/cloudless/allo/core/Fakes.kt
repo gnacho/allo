@@ -34,6 +34,18 @@ class MemoryStore : LocalStore {
     override fun item(localId: String) = items[localId]
     override fun itemByRemoteId(kind: Kind, remoteId: String) = items.values.firstOrNull { it.kind == kind && it.remoteId == remoteId }
     override fun upsertItem(item: Item) { items[item.localId] = item }
+
+    /**
+     * The same rule the database keeps: a row read back from a server says
+     * nothing about a refusal, so it must not say there was never one (#270).
+     */
+    override fun upsertItemFromServer(item: Item) {
+        val held = items[item.localId]
+        items[item.localId] = item.copy(
+            rejectedAt = held?.rejectedAt, rejectedStatus = held?.rejectedStatus,
+            rejectedReason = held?.rejectedReason, rejectedInput = held?.rejectedInput,
+        )
+    }
     override fun deleteItem(localId: String) { items.remove(localId) }
     override fun items(book: String) = items.values.filter { it.book == book }
 

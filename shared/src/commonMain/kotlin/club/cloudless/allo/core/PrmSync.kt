@@ -217,7 +217,11 @@ class PrmSync(
                             val deletedHere = pending.any { it is PendingOp.Delete && it.kind == kind && it.remoteId == change.id }
                             if (deletedHere) continue
                             if (existing != null && pending.any { it.localId == existing.localId }) continue
-                            store.upsertItem(
+                            // Not `upsertItem`: this row is built out of the
+                            // server's answer and would carry no refusal, which
+                            // is how the re-read a refusal asks for erased the
+                            // refusal (#270).
+                            store.upsertItemFromServer(
                                 Item(
                                     localId = existing?.localId ?: newLocalId(),
                                     remoteId = change.id,
