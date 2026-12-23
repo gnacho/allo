@@ -38,6 +38,22 @@ infrastructure in `composeApp`, which is why this is a gate.
    and the icon is drawn by the open book's own list, so a card in another
    book carried it nowhere. This is #138's bug one table over, and #186's
    point about a number nobody can act on.
+
+4. Nobody works out for itself whose rows have nobody to belong to. The
+   restore dialog's count and the orphan review both ask `Orphans`, and the
+   set of the living it is asked about leaves tombstones out. Measured on a
+   device (#282): a person deleted on this phone, a backup from before that
+   restored, and the two numbers were
+
+       dialog      "Added 0 people and 2 entries. 6 were already here..."
+       home screen "2 things belong to somebody who is gone"
+
+   `Backup.plan` counted `contact !in uids` against every card including
+   tombstones, so the tombstone answered for the person it is the absence of.
+   The same second opinion got the other two cases wrong as well: a phone with
+   nothing alive in it was told about rows its orphan screen refuses to offer,
+   and a relationship whose far end is gone was never counted at all. Point 2
+   again, one table over.
 """
 
 import pathlib
@@ -49,6 +65,7 @@ SCREENS = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app
 FEED = pathlib.Path("shared/src/commonMain/kotlin/club/cloudless/allo/core/Feed.kt")
 SYNC = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt")
 SQL = pathlib.Path("shared/src/commonMain/sqldelight/club/cloudless/allo/db/Ocrm.sq")
+BACKUP = pathlib.Path("shared/src/commonMain/kotlin/club/cloudless/allo/core/Backup.kt")
 
 # `Kpi(stringResource(…), data.people) { nav.tab(Screen.People) }` - the label,
 # the number and whatever the lambda holds.
@@ -178,6 +195,31 @@ def main() -> int:
             f"      one that was invisible before this existed (#272)."
         )
 
+    # 4. The restore's orphan count is the orphan screen's question (#282).
+    backup = strip_comments(BACKUP.read_text()) if BACKUP.is_file() else ""
+    plan = backup.split("fun plan(", 1)[-1].split("\n    fun ", 1)[0] if "fun plan(" in backup else ""
+    if not plan:
+        problems.append(
+            "  `Backup.plan` is gone.\n"
+            "      It is where the restore dialog's counts come from (#282)."
+        )
+    else:
+        orphans = next((l for l in plan.splitlines() if "val orphans" in l), "")
+        if "Orphans.isOrphan" not in orphans:
+            problems.append(
+                f"  the restore counts orphans on its own: `{' '.join(orphans.split())[:70]}…`\n"
+                f"      Whose rows have nobody to belong to is one question, asked of\n"
+                f"      `Orphans`, or the dialog and the review it points at disagree -\n"
+                f"      measured on a device at 0 against 2 (#282, #112, #180, #186)."
+            )
+        alive = next((l for l in plan.splitlines() if "val alive" in l), "")
+        if "filterNot { it.deleted }" not in alive:
+            problems.append(
+                f"  the set of the living the restore asks about keeps tombstones: `{' '.join(alive.split())[:70]}…`\n"
+                f"      A deleted card is the absence of somebody, not somebody: counting it\n"
+                f"      as alive is how the rows it owns went unmentioned (#282)."
+            )
+
     if problems:
         print("Numbers on the home screen that do not keep their promise:\n")
         print("\n".join(problems))
@@ -186,7 +228,7 @@ def main() -> int:
     print(
         f"check-home-counters-lead-somewhere: OK ({len(kpis)} counters on the home screen, all of "
         f"them doors, one answer about open tasks; both of the sync screen's counts read from the "
-        f"database and leading to their list)"
+        f"database and leading to their list; the restore's orphan count asked of `Orphans`)"
     )
     return 0
 
