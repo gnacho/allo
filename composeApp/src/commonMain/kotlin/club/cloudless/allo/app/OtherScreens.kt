@@ -58,6 +58,7 @@ import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Reminders
 import club.cloudless.allo.core.Transport
+import club.cloudless.allo.core.TransportMove
 import club.cloudless.allo.data.Ocrm
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
@@ -295,6 +296,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
+    var moveConfirm by remember { mutableStateOf(false) }
     var skipped by remember { mutableStateOf<Int?>(null) }
     var lock by remember { mutableStateOf(platform.lockEnabled) }
     var notify by remember { mutableStateOf(platform.notifyEnabled) }
@@ -325,9 +327,16 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     // And the cards whose edit lost, read the same way and for the same reason.
     val conflicted = remember(version) { ocrm.conflictedCards() }
 
+    // Which book the move would act on: the one open on this phone, and where
+    // its rows live. Recomputed on every write so the offer follows a sync.
+    val openBook by ocrm.book.collectAsState()
+    val bookTransport = remember(openBook, version) { ocrm.transportOf(openBook) }
+
     val syncOfflineMsg = stringResource(Res.string.sync_offline)
     val syncFailedMsg = stringResource(Res.string.sync_failed)
     val syncDoneMsg = stringResource(Res.string.sync_done)
+    val moveDoneMsg = stringResource(Res.string.move_transport_done)
+    val moveRefusal = transportMoveRefusal()
 
     Column(modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(Res.string.sync_title)) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.action_back)) } })
@@ -450,6 +459,28 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                                     if (t == Transport.MODULE) Res.string.sync_storage_module_hint else Res.string.sync_storage_files_hint,
                                 ),
                             )
+                        },
+                    )
+                }
+                // The same choice offered as something to change, only while
+                // there is an account and a transport to move away from. What
+                // the move actually does is asked again in the dialog, so the
+                // button says where to rather than the whole story (#89).
+                bookTransport?.let { t ->
+                    ListItem(
+                        overlineContent = { Text(stringResource(Res.string.move_transport_title)) },
+                        headlineContent = {
+                            Text(
+                                stringResource(
+                                    if (t == Transport.MODULE) Res.string.move_transport_to_files else Res.string.move_transport_to_module,
+                                ),
+                            )
+                        },
+                        supportingContent = { Text(stringResource(Res.string.move_transport_note)) },
+                        trailingContent = {
+                            TextButton(enabled = !sync.running, onClick = { moveConfirm = true }) {
+                                Text(stringResource(Res.string.move_transport_action))
+                            }
                         },
                     )
                 }
@@ -704,6 +735,30 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
             dismissButton = { TextButton(onClick = { moving = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
+    if (moveConfirm && bookTransport != null) {
+        AlertDialog(
+            onDismissRequest = { moveConfirm = false },
+            title = { Text(stringResource(Res.string.move_transport_confirm_title)) },
+            text = { Text(stringResource(Res.string.move_transport_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    moveConfirm = false
+                    scope.launch {
+                        when (val r = ocrm.moveTransport(openBook)) {
+                            is TransportMove.Result.Moved -> {
+                                notify(moveDoneMsg)
+                                // The move is not a sync; this is the sync that
+                                // reads the new place and sets "last synced" again.
+                                ocrm.syncNow()
+                            }
+                            is TransportMove.Result.Refused -> notify(moveRefusal(r.reason))
+                        }
+                    }
+                }) { Text(stringResource(Res.string.move_transport_action)) }
+            },
+            dismissButton = { TextButton(onClick = { moveConfirm = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
     // Said in its own dialog rather than in the snackbar, because "two contacts
     // did not move and here is why" is not a sentence anybody reads in two
     // seconds at the bottom of a screen.
@@ -714,6 +769,37 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
             text = { Text(pluralStringResource(Res.plurals.local_move_skipped, n, n)) },
             confirmButton = { TextButton(onClick = { skipped = null }) { Text(stringResource(Res.string.action_ok)) } },
         )
+    }
+}
+
+/**
+ * Why a move was refused, in words, as a function the button's coroutine can
+ * call. The strings are resolved here, during composition, so the launch
+ * lambda - which is not a composable - can just pick one.
+ */
+@Composable
+private fun transportMoveRefusal(): (TransportMove.Reason) -> String {
+    val pending = stringResource(Res.string.move_transport_refused_pending)
+    val conflicts = stringResource(Res.string.move_transport_refused_conflicts)
+    val syncRunning = stringResource(Res.string.move_transport_refused_sync_running)
+    val offline = stringResource(Res.string.move_transport_refused_offline)
+    val unknown = stringResource(Res.string.move_transport_refused_unknown_rows)
+    val unavailable = stringResource(Res.string.move_transport_refused_destination_unavailable)
+    val notEmpty = stringResource(Res.string.move_transport_refused_destination_not_empty)
+    val writeFailed = stringResource(Res.string.move_transport_refused_write_failed)
+    val cleanupFailed = stringResource(Res.string.move_transport_refused_cleanup_failed)
+    return { reason ->
+        when (reason) {
+            TransportMove.Reason.PENDING -> pending
+            TransportMove.Reason.CONFLICTS -> conflicts
+            TransportMove.Reason.SYNC_RUNNING -> syncRunning
+            TransportMove.Reason.OFFLINE -> offline
+            TransportMove.Reason.UNKNOWN_ROWS -> unknown
+            TransportMove.Reason.DESTINATION_UNAVAILABLE -> unavailable
+            TransportMove.Reason.DESTINATION_NOT_EMPTY -> notEmpty
+            TransportMove.Reason.WRITE_FAILED -> writeFailed
+            TransportMove.Reason.CLEANUP_FAILED -> cleanupFailed
+        }
     }
 }
 

@@ -392,6 +392,25 @@
     <string name="sync_storage_files">En ficheros</string>
     <string name="sync_storage_files_hint">Este servidor no tiene el módulo de relaciones, así que la app guarda las notas, los recordatorios y lo demás como ficheros en una carpeta oculta .allo dentro de tus archivos.</string>
 
+    <!-- Mover una libreta entre transportes (#89) -->
+    <string name="move_transport_title">Mover esta libreta</string>
+    <string name="move_transport_to_module">Mover al módulo CRM</string>
+    <string name="move_transport_to_files">Mover a archivos</string>
+    <string name="move_transport_note">Todo lo escrito sobre las personas de esta libreta se copia al otro sitio. La copia vieja se queda en el servidor sin tocarse, y desde entonces esta libreta solo lee y escribe en el sitio nuevo.</string>
+    <string name="move_transport_action">Mover</string>
+    <string name="move_transport_confirm_title">¿Mover esta libreta?</string>
+    <string name="move_transport_confirm_body">Cada nota, recordatorio, mascota, entrada del diario y lo demás se copia al sitio nuevo. La copia vieja se deja en el servidor sin tocarse. Después, esta libreta solo lee y escribe en el sitio nuevo. La app nunca mueve nada por su cuenta: esto solo pasa porque tú lo pediste.</string>
+    <string name="move_transport_done">Movida. Sincronizando el sitio nuevo.</string>
+    <string name="move_transport_refused_pending">Hay cambios pendientes de sincronizar. Sincroniza primero y luego mueve.</string>
+    <string name="move_transport_refused_conflicts">Una ficha tiene una edición que perdió contra el servidor. Resuélvela primero y luego mueve.</string>
+    <string name="move_transport_refused_sync_running">Hay una sincronización en marcha. Espera a que termine y luego mueve.</string>
+    <string name="move_transport_refused_offline">No se llega al servidor. Mueve cuando vuelva la conexión.</string>
+    <string name="move_transport_refused_unknown_rows">Esta libreta tiene filas de un tipo que esta versión de la app no sabe leer, así que moverla dejaría una parte atrás. Actualiza la app y vuelve a intentarlo.</string>
+    <string name="move_transport_refused_destination_unavailable">El otro sitio no está en este servidor. Sin el módulo o sin una raíz WebDAV no hay dónde mover.</string>
+    <string name="move_transport_refused_destination_not_empty">El otro sitio ya guarda filas de esta libreta. La app no mezcla dos historias, así que no moverá nada hasta que ese sitio esté vacío.</string>
+    <string name="move_transport_refused_write_failed">No se pudieron escribir todas las filas. No se cambió nada y las filas que sí se habían escrito se quitaron otra vez.</string>
+    <string name="move_transport_refused_cleanup_failed">No se pudieron escribir todas las filas y tampoco se pudieron quitar las que sí se habían escrito. El otro sitio se queda con una copia parcial y no se moverá hasta que esté vacío.</string>
+
     <!-- Mascotas (OtherScreens.kt) -->
     <string name="tasks_title">Tareas pendientes</string>
     <string name="tasks_empty">Nada que hacer</string>

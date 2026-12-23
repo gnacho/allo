@@ -395,6 +395,25 @@
     <string name="sync_storage_files">In files</string>
     <string name="sync_storage_files_hint">This server has no relationship module, so the app keeps notes, reminders and the rest as files in a hidden .allo folder in your own files.</string>
 
+    <!-- Moving a book between transports (#89) -->
+    <string name="move_transport_title">Moving this book</string>
+    <string name="move_transport_to_module">Move to the CRM module</string>
+    <string name="move_transport_to_files">Move to files</string>
+    <string name="move_transport_note">Everything written about the people in this book is copied to the other place. The old copy stays on the server, untouched, and from then on this book reads and writes only the new place.</string>
+    <string name="move_transport_action">Move</string>
+    <string name="move_transport_confirm_title">Move this book?</string>
+    <string name="move_transport_confirm_body">Every note, reminder, pet, journal entry and the rest is copied to the new place. The old copy is left on the server, untouched. After that this book reads and writes only the new place. The app never moves anything on its own: this only happens because you asked.</string>
+    <string name="move_transport_done">Moved. Syncing the new place now.</string>
+    <string name="move_transport_refused_pending">There are changes still waiting to sync. Sync first, then move.</string>
+    <string name="move_transport_refused_conflicts">A card has an edit that lost to the server. Settle it first, then move.</string>
+    <string name="move_transport_refused_sync_running">A sync is running. Wait for it to finish, then move.</string>
+    <string name="move_transport_refused_offline">The server cannot be reached. Move when you are back online.</string>
+    <string name="move_transport_refused_unknown_rows">This book has rows of a kind this version of the app cannot read, so moving it would leave some of it behind. Update the app and try again.</string>
+    <string name="move_transport_refused_destination_unavailable">The other place is not there on this server. Without the module or a WebDAV root there is nowhere to move to.</string>
+    <string name="move_transport_refused_destination_not_empty">The other place already holds rows for this book. The app does not merge two histories, so it will not move anything until that place is empty.</string>
+    <string name="move_transport_refused_write_failed">Some rows could not be written. Nothing was switched, and the rows that had been written were removed again.</string>
+    <string name="move_transport_refused_cleanup_failed">Some rows could not be written, and the ones that had been written could not be removed. The other place now holds a partial copy, and the move stays refused until it is emptied.</string>
+
     <!-- Pets (OtherScreens.kt) -->
     <string name="tasks_title">Open tasks</string>
     <string name="tasks_empty">Nothing to do</string>

@@ -35,6 +35,7 @@ import club.cloudless.allo.core.Relationships
 import club.cloudless.allo.core.ServerException
 import club.cloudless.allo.core.StoredContact
 import club.cloudless.allo.core.Transport
+import club.cloudless.allo.core.TransportMove
 import club.cloudless.allo.core.Transports
 import club.cloudless.allo.core.UnreadableException
 import club.cloudless.allo.core.Cadence
@@ -550,6 +551,58 @@ class Ocrm(
         store.setTransport(book, picked.wire, FileBase.under(root))
         return picked
     }
+
+    // --- Moving a book between transports (#89) ------------------------------
+
+    /**
+     * Move a book from one transport to the other, after the screen has warned
+     * somebody and they asked. The decision and the writes are [TransportMove]'s;
+     * this hands it the live remotes, the file root when one is needed, and the
+     * conflicts a card edit can be carrying.
+     *
+     * The move itself is not a sync, so on success the "last synced" note is
+     * cleared rather than left claiming the book is up to date with a place it
+     * has never synced from. The screen triggers a normal sync right after,
+     * which reads the destination and sets that note again.
+     */
+    suspend fun moveTransport(book: String): TransportMove.Result {
+        if (_sync.value.running) return TransportMove.Result.Refused(TransportMove.Reason.SYNC_RUNNING)
+        return syncLock.withLock {
+            val c = _connection.value ?: return@withLock TransportMove.Result.Refused(TransportMove.Reason.OFFLINE)
+            val source = Transport.of(store.transport(book))
+                ?: return@withLock TransportMove.Result.Refused(TransportMove.Reason.DESTINATION_UNAVAILABLE)
+            val destination = if (source == Transport.MODULE) Transport.FILES else Transport.MODULE
+            val http = Http(client, c)
+            val prm = KtorPrmRemote(http, c)
+            val files = KtorFileRemote(http)
+            val base = if (destination == Transport.FILES) {
+                FileBase.candidates(c.user).firstNotNullOfOrNull { candidate ->
+                    try {
+                        files.list(candidate, children = false)
+                        candidate
+                    } catch (e: ServerException) {
+                        if (e.status == 404 || e.status == 405) null else throw e
+                    } catch (e: UnreadableException) {
+                        null
+                    }
+                }?.let { FileBase.under(it) }
+                    ?: return@withLock TransportMove.Result.Refused(TransportMove.Reason.DESTINATION_UNAVAILABLE)
+            } else null
+            val result = TransportMove.move(
+                store, prm, files, base, book, destination,
+                conflicts = conflictedCards().isNotEmpty(),
+            )
+            if (result is TransportMove.Result.Moved) {
+                store.setLastSync(book, null)
+                _sync.update { it.copy(lastSyncAt = null) }
+            }
+            changed()
+            result
+        }
+    }
+
+    /** Where this book's rows are kept, or null before its first sync. */
+    fun transportOf(book: String): Transport? = Transport.of(store.transport(book))
 
     // --- Reads for the screens ----------------------------------------------
 
