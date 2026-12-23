@@ -925,10 +925,17 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoi
                     listOfNotNull(
                         // Added is the rows that were not here. A row the file
                         // had in a newer version is written over one that was
-                        // here, which the dialog before this promises does not
-                        // happen to anything already here - so it is said
-                        // rather than counted in with the rest (#296, and the
-                        // same confusion #288 was).
+                        // here, so it is said rather than counted in with the
+                        // rest (#296, and the same confusion #288 was).
+                        //
+                        // The dialog before this used to promise the opposite -
+                        // *anything already here is kept as it is* - and #296
+                        // reported the overwrite without going back for the
+                        // sentence that denied it. Measured on a device: a row
+                        // saying `LO QUE VEO EN PANTALLA` replaced by the
+                        // file's version, under a confirmation read a second
+                        // earlier saying nothing already here changes (#302).
+                        // Both sentences now say which one wins.
                         (plan.items.size - plan.itemsOverwritten).let { added ->
                             stringResource(
                                 Res.string.restore_done_added,
