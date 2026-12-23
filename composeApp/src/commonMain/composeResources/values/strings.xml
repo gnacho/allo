@@ -200,6 +200,7 @@
     <string name="people_no_match_hint">Try another part of the name, a phone or an email.</string>
     <string name="people_no_match_here">No one here matches "%1$s"</string>
     <string name="people_no_match_hint_elsewhere">Not in this address book. Somebody by that name is in another one.</string>
+    <string name="people_no_match_hint_elsewhere_match">Not in this address book. Somebody in another one matches what you typed.</string>
     <string name="people_elsewhere">In your other address books</string>
     <string name="contact_no_name">No name</string>
     <string name="contact_conflict_icon">Conflict</string>
