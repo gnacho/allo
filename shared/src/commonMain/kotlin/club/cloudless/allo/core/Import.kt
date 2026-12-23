@@ -53,10 +53,42 @@ object Import {
         val addresses: List<Address> = emptyList(),
         val websites: List<Entry> = emptyList(),
         val nickname: String? = null,
+        /**
+         * Read since #304. The phone's event table was asked for from the
+         * start, and every row in it that was not a birthday was dropped -
+         * correctly, because importing a wedding as a birthday congratulates
+         * somebody on the wrong day - while the screen told whoever was
+         * importing that the card already had everything the phone knew.
+         */
+        val occasions: List<Occasion> = emptyList(),
+    )
+
+    /**
+     * A date that is not a birthday: a wedding, or whatever somebody typed.
+     *
+     * The phone keeps all of them in one table and tells them apart by a type,
+     * and this app keeps the non-birthday ones as rows of their own rather
+     * than on the card - there is no `ANNIVERSARY` in what it writes. So this
+     * is the one thing an import brings in that is not a card field, which is
+     * why it is a kind of its own here and why [apply] does not touch it.
+     *
+     * [kind] is the app's own slug (`anniversary`, `custom`), not the phone's
+     * number, because the slug is what the rest of the app reads: the form
+     * offers those four, `Titles` names a row by them when the label is blank,
+     * and the reminders announce them. [label] is only what the phone had for
+     * a date somebody named themselves; blank is a date named by its kind,
+     * which is what every screen falls back to anyway.
+     */
+    data class Occasion(
+        val kind: String,
+        val year: Int?,
+        val month: Int,
+        val day: Int,
+        val label: String = "",
     )
 
     /** A card this app already has, to compare against. */
-    data class Known(val uid: String, val card: VCard)
+    data class Known(val uid: String, val card: VCard, val occasions: List<Occasion> = emptyList())
 
     /**
      * What importing one person would do.
@@ -75,6 +107,11 @@ object Import {
         val addresses: List<Address> = emptyList(),
         val websites: List<Entry> = emptyList(),
         val nickname: String? = null,
+        /**
+         * The dates the phone has and this person does not, which is the one
+         * part of a plan that is not written onto the card: see [Occasion].
+         */
+        val occasions: List<Occasion> = emptyList(),
         /**
          * The name, when the card here is still called after its own number.
          *
@@ -103,7 +140,18 @@ object Import {
                 (if (organization != null) 1 else 0) +
                 (if (note != null) 1 else 0) +
                 (if (nickname != null) 1 else 0) +
-                (if (name != null) 1 else 0)
+                (if (name != null) 1 else 0) +
+                occasions.size
+
+        /**
+         * Of those, the ones that go onto the card.
+         *
+         * A date is a row of its own, so a plan can have something to add and
+         * nothing to write onto the card. Told apart here rather than at the
+         * point of writing, so that a card is not sent back to the server
+         * unchanged for the sake of a row filed beside it.
+         */
+        val cardAdditions: Int get() = additions - occasions.size
 
         /** Already here with nothing to add: importing would do nothing at all. */
         val isNoop: Boolean get() = !isNew && additions == 0
@@ -190,6 +238,22 @@ object Import {
         return bare(a) == bare(b) && a.isNotBlank()
     }
 
+    /**
+     * Two dates as the same date.
+     *
+     * The kind and the day it falls on. The year only when both of them know
+     * it, because the phone keeps plenty of anniversaries with no year and
+     * this app keeps the year optional for the same reason - offering a
+     * wedding again every time somebody imports, because one copy knows 2010
+     * and the other does not, is the duplicate this is here to stop.
+     *
+     * Not compared by label: the phone has no label at all for an anniversary,
+     * so a label is the one thing that cannot say whether it is the same day.
+     */
+    fun sameOccasion(a: Occasion, b: Occasion): Boolean =
+        a.kind == b.kind && a.month == b.month && a.day == b.day &&
+            (a.year == null || b.year == null || a.year == b.year)
+
     private fun letters(raw: String): String = raw.lowercase().filter { it.isLetterOrDigit() }
 
     /** An address compared the way a mail server compares it: case does not count. */
@@ -224,6 +288,7 @@ object Import {
             addresses = person.addresses,
             websites = person.websites,
             nickname = person.nickname,
+            occasions = person.occasions,
         )
         return fill(person, card, uncertain = false)
     }
@@ -304,6 +369,7 @@ object Import {
             addresses = person.addresses.filter { a -> card.card.addresses.none { sameAddress(it, a.readable) } },
             websites = person.websites.filter { w -> card.card.websites.none { sameWebsite(it, w.value) } },
             nickname = person.nickname?.takeIf { card.card.nickname == null },
+            occasions = person.occasions.filter { o -> card.occasions.none { sameOccasion(it, o) } },
             name = person.name.trim().takeIf { it.isNotBlank() && isPlaceholderName(card.card, person) },
             uncertain = uncertain,
         )
@@ -322,6 +388,10 @@ object Import {
      * already has one would replace it. The guard is what keeps that from
      * being one careless call away - a plan built against a different card, or
      * reused after an edit, cannot blank a note somebody typed.
+     *
+     * [Plan.occasions] is not written here and cannot be: a date that is not a
+     * birthday is a row beside the card, not a line in it. Whoever carries out
+     * a plan writes those, which is why [Plan.cardAdditions] exists.
      */
     fun apply(card: VCard, plan: Plan): VCard {
         for (p in plan.phones) if (card.phones.none { sameNumber(it, p.value) }) card.add("TEL", p.value, typeParam(p.type))

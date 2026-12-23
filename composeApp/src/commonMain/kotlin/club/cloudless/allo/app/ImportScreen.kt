@@ -329,6 +329,14 @@ private fun additionsText(plan: Import.Plan): String = buildList {
     addAll(plan.phones.map { it.value })
     addAll(plan.emails.map { it.value })
     if (plan.birthday != null) add(stringResource(Res.string.import_field_birthday))
+    // A date that is not a birthday, said as what it is: the phone has no name
+    // for an anniversary, so its kind is the only name it has, and a date
+    // somebody labelled themselves reads better as that label (#304).
+    // Lowercased, because every other word in this list is: `date_kind_*` is
+    // written for the form, where it is an option somebody picks, and here it
+    // is a word inside a sentence. Only the kind - a label somebody typed is
+    // theirs, capitals and all.
+    addAll(plan.occasions.map { o -> o.label.ifBlank { dateKindLabel(o.kind).lowercase() } })
     if (plan.organization != null) add(stringResource(Res.string.import_field_org))
     if (plan.note != null) add(stringResource(Res.string.import_field_note))
     // Named as themselves where they fit on a line - an address is worth
