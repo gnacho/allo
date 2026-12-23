@@ -55,10 +55,18 @@ import org.jetbrains.compose.resources.stringResource
  * The refusal screen used to say, always, that this app never writes anything
  * back and that the permission is used nowhere else. Measured with the mirror
  * on and the permission then revoked: eight rows written by this app were
- * sitting in the phone's address book, unable to be taken back, while that
- * sentence was on screen (#224). It is a reassurance offered at the moment
- * somebody is deciding whether to grant a permission, so it has to be true on
- * the phone it is being read on.
+ * sitting in the phone's address book while that sentence was on screen
+ * (#224). It is a reassurance offered at the moment somebody is deciding
+ * whether to grant a permission, so it has to be true on the phone it is being
+ * read on.
+ *
+ * The sentence that replaced it then said those rows could not be taken back
+ * until the permission was granted again, which went in untested and was
+ * false: switching the mirror off removes the account, and the rows go with
+ * it. Measured on a device with the permission still revoked - account gone,
+ * and the address book at 0 rows (#280). An argument for granting a permission
+ * is the worst thing to get wrong on this screen, so what it says now is the
+ * way out that needs no permission at all.
  */
 enum class AddressBookUse {
     /** Importing is the only thing here that touches it: true on a fresh

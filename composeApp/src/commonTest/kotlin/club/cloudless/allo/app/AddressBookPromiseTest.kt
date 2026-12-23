@@ -10,8 +10,14 @@ import kotlin.test.assertEquals
  * deciding whether to grant a permission, and it used to be the same sentence
  * on every phone: "It never writes anything back, and the permission is used
  * nowhere else." Measured with the mirror on and the permission then revoked,
- * eight rows written by this app were in the phone's address book, unable to
- * be taken back, while that sentence was on screen (#224).
+ * eight rows written by this app were in the phone's address book while that
+ * sentence was on screen (#224).
+ *
+ * Which half somebody is shown is what these three decide. What the writing
+ * half is allowed to say is the gate's job, and it had to be measured too: it
+ * claimed those rows could not be taken back until the permission was granted
+ * again, and switching the mirror off takes them back with no permission at
+ * all (#280).
  */
 class AddressBookPromiseTest {
     @Test
