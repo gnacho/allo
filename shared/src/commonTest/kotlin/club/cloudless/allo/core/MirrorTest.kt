@@ -47,6 +47,74 @@ class MirrorTest {
     }
 
     @Test
+    fun `name parts that spell a different name are not sent to the phone`() {
+        // Measured on a device (#246): the provider rebuilds the display name
+        // out of the parts and drops the one it was handed, so `FN:Dona
+        // Carmen` with `N:Ruiz;Carmen;;;` turned up in the address book, and
+        // then in the dialer, as "Carmen Ruiz" - a name nobody wrote here.
+        val carmen = Mirror.card(vcard("UID:c-1", "FN:Dona Carmen", "N:Ruiz;Carmen;;;", "TEL:+34600999111"))!!
+        assertEquals("Dona Carmen", carmen.displayName)
+        assertNull(carmen.given)
+        assertNull(carmen.family)
+
+        // The same shape with a title kept in N: FN is prefix plus family, so
+        // the parts say "George Byron" and the card says "Lord Byron".
+        val byron = Mirror.card(vcard("UID:b-1", "FN:Lord Byron", "N:Byron;George;;Lord;", "TEL:+34600777888"))!!
+        assertNull(byron.given)
+        assertNull(byron.family)
+    }
+
+    @Test
+    fun `dropping the parts counts as a change`() {
+        // Otherwise the rows already written keep the wrong name until
+        // something else about the person happens to change, which for most
+        // people is never.
+        val before = Mirror.Card(
+            uid = "c-1", displayName = "Dona Carmen", given = "Carmen", family = "Ruiz",
+            phones = emptyList(), emails = emptyList(), birthday = null, organization = null,
+            note = null, addresses = emptyList(), websites = emptyList(), nickname = null,
+        )
+        val after = Mirror.card(vcard("UID:c-1", "FN:Dona Carmen", "N:Ruiz;Carmen;;;", "TEL:+34600999111"))!!
+        assertNotEquals(before.fingerprint, after.fingerprint)
+    }
+
+    @Test
+    fun `name parts that spell the same name are kept`() {
+        // They are worth keeping when they are right: her card splits her as
+        // `Mary Somerville` / `A`, and letting the provider guess would make
+        // it `Mary` / `Somerville A` - wrong in the Contacts app and wrong in
+        // the order it sorts her into.
+        val mary = Mirror.card(vcard("UID:m-1", "FN:Mary Somerville A", "N:A;Mary Somerville;;;"))!!
+        assertEquals("Mary Somerville", mary.given)
+        assertEquals("A", mary.family)
+
+        // A middle name spelled out in FN still agrees.
+        val ana = Mirror.card(vcard("UID:a-1", "FN:Ana Maria Ruiz", "N:Ruiz;Ana;Maria;;"))!!
+        assertEquals("Ana", ana.given)
+        assertEquals("Ruiz", ana.family)
+    }
+
+    @Test
+    fun `a card written family name first keeps its parts`() {
+        // Name order is not the same everywhere - Android keeps a
+        // FULL_NAME_STYLE for exactly that reason - so a card whose FN reads
+        // family first is not a card whose parts are wrong.
+        val c = Mirror.card(vcard("UID:y-1", "FN:Yamada Taro", "N:Yamada;Taro;;;"))!!
+        assertEquals("Taro", c.given)
+        assertEquals("Yamada", c.family)
+    }
+
+    @Test
+    fun `a card with no name of its own keeps its parts`() {
+        // Nothing for them to disagree with, and they are the only name this
+        // person has here: dropping them would leave the phone showing a
+        // number.
+        val c = Mirror.card(vcard("UID:n-1", "N:Ruiz;Carmen;;;", "TEL:+34600999111"))!!
+        assertEquals("Carmen", c.given)
+        assertEquals("Ruiz", c.family)
+    }
+
+    @Test
     fun `a card with no UID is not mirrored`() {
         // The UID is how the row is found again. Without it the mirror could
         // only ever add the same person a second time, every sync.
@@ -132,10 +200,12 @@ class MirrorTest {
     fun `the fingerprint notices what the address book would show`() {
         // Each of these is a visible difference in the dialer, and each one
         // has to be worth a rewrite.
-        val base = Mirror.card(vcard("UID:a", "FN:Ana", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"))!!
+        val base = Mirror.card(vcard("UID:a", "FN:Ana Ruiz", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"))!!
         val others = listOf(
-            vcard("UID:a", "FN:Ana Ruiz", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"),
-            vcard("UID:a", "FN:Ana", "N:Soto;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"),
+            vcard("UID:a", "FN:Ana", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"),
+            // The parts stop agreeing with the name, so they stop being sent
+            // at all: still a difference in what the phone would show (#246).
+            vcard("UID:a", "FN:Ana Ruiz", "N:Soto;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"),
             vcard("UID:a", "FN:Ana", "N:Ruiz;Ana;;;", "TEL;TYPE=HOME:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"),
             vcard("UID:a", "FN:Ana", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34601", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"),
             vcard("UID:a", "FN:Ana", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:otro@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:hola"),
@@ -144,6 +214,18 @@ class MirrorTest {
             vcard("UID:a", "FN:Ana", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34600", "EMAIL:a@b.c", "BDAY:1983-04-12", "ORG:Domatix", "NOTE:adios"),
         )
         for (o in others) assertNotEquals(base.fingerprint, Mirror.card(o)!!.fingerprint, o)
+    }
+
+    @Test
+    fun `swapping parts nobody is shown is not worth a rewrite`() {
+        // The other half of the same rule: for somebody whose parts are not
+        // sent, because they spell a different name, changing them changes
+        // nothing the phone shows - and a rewrite moves the contact's
+        // last-updated stamp, telling every app on the phone that somebody
+        // changed when they did not.
+        val a = Mirror.card(vcard("UID:a", "FN:Dona Carmen", "N:Ruiz;Carmen;;;", "TEL;TYPE=CELL:+34600"))!!
+        val b = Mirror.card(vcard("UID:a", "FN:Dona Carmen", "N:Soto;Carmen;;;", "TEL;TYPE=CELL:+34600"))!!
+        assertEquals(a.fingerprint, b.fingerprint)
     }
 
     @Test
