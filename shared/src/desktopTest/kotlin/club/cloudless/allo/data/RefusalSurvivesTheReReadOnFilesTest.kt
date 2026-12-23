@@ -193,6 +193,25 @@ class RefusalSurvivesTheReReadOnFilesTest {
     }
 
     @Test
+    fun `a file this phone has never seen still arrives`() = runTest {
+        // The insert half, measured here too: with it removed the whole desktop
+        // battery stayed green, because nothing drove a pull that reads a row
+        // the phone does not have - a note written from somebody else's phone.
+        val row = refusedEdit()
+        val folder = row.remoteId!!.substringBefore("/")
+        val root = base + ".allo/" + FileLayout.bookDir(book) + "/"
+        onServer["$root$folder/note-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json"] =
+            """{"title":"de otro telefono","body":"escrita en otro sitio","book":"$book","contact":"$folder"}"""
+        o.syncNow()
+
+        val arrived = store.items(book).single { it.remoteId.orEmpty().contains("aaaaaaaa") }
+        assertEquals("de otro telefono", arrived.data.string("title"))
+        assertFalse(arrived.rejected, "llego del servidor, nadie la rechazo")
+        // And the refused one is still refused, which is the two halves at once.
+        assertTrue(store.items(book).single { it.localId == row.localId }.rejected)
+    }
+
+    @Test
     fun `a row the server has never refused carries no mark after a pull`() = runTest {
         ocrm()
         o.selectBook(book)

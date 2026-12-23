@@ -236,6 +236,24 @@ class RefusalSurvivesTheReReadTest {
     }
 
     @Test
+    fun `a row this phone has never seen still arrives`() = runTest {
+        // Not a refusal at all, and here because of what happened when the
+        // insert half of `upsertItemFromServer` was removed to check this was
+        // being measured: the whole desktop battery, 902 tests, stayed green.
+        // Nothing anywhere drove a pull that brings a row the phone does not
+        // have - somebody else's phone adding a note - over a real database.
+        accepted()
+        onServer["r-9"] = """{"title":"de otro telefono","body":"escrita en otro sitio","book":"$book"}"""
+        log += """{"seq":${log.size + 1},"kind":"note","op":"upsert","id":"r-9","item":${onServer["r-9"]}}"""
+        o.syncNow()
+
+        val arrived = store.items(book).single { it.remoteId == "r-9" }
+        assertEquals("de otro telefono", arrived.data.string("title"))
+        assertFalse(arrived.rejected, "llego del servidor, nadie la rechazo")
+        assertEquals(2, store.items(book).count { it.kind == Kind.NOTE }, "y la de aqui sigue aqui")
+    }
+
+    @Test
     fun `the pull is what used to erase it, and the push is not`() = runTest {
         // The control the fix was measured against: the same refused edit with
         // the change log handing nothing back kept its mark even before any of
