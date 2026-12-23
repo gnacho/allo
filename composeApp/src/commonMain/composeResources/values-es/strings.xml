@@ -173,7 +173,7 @@
     <string name="home_all_clear_hint">Esta semana no viene nada.</string>
     <string name="orphans_hint">Su contacto ya no está en esta libreta</string>
     <string name="orphans_title">Cosas que no son de nadie</string>
-    <string name="orphans_body">Se guardaron en un contacto que ya no está, borrado desde otro sitio y con la baja llegada por sincronización. Si las quitas, también se borran en el servidor.</string>
+    <string name="orphans_body">Se guardaron en un contacto que ya no está, borrado en este teléfono o en otro sitio. Si las quitas, también se borran en el servidor.</string>
     <string name="orphans_and_more">· y %1$d más</string>
     <string name="orphans_keep">Dejarlas</string>
     <string name="home_task_due">Tarea · %1$s</string>
@@ -204,8 +204,8 @@
     <string name="action_add_contact">Nuevo contacto</string>
     <string name="people_new_contact">Nuevo contacto</string>
     <string name="people_select_all">Seleccionar todo</string>
-    <string name="people_delete_many_hint_local">Se va también todo lo que tengas guardado en sus fichas. Solo están en este teléfono, así que no sale nada de aquí.</string>
-    <string name="people_delete_many_hint_account">Se va también todo lo que tengas guardado en sus fichas. Se borran de %1$s en la próxima sincronización, o sea de todo lo demás que lea esa libreta.</string>
+    <string name="people_delete_many_hint_local">Se va también todo lo que tengas guardado en sus fichas, salvo un hito vital en el que no estuviera nadie más: eso lo escribiste tú, así que la app te pregunta por él después en vez de llevárselo ahora. Solo están en este teléfono, así que no sale nada de aquí.</string>
+    <string name="people_delete_many_hint_account">Se va también todo lo que tengas guardado en sus fichas, salvo un hito vital en el que no estuviera nadie más: eso lo escribiste tú, así que la app te pregunta por él después en vez de llevárselo ahora. Se borran de %1$s en la próxima sincronización, o sea de todo lo demás que lea esa libreta.</string>
     <plurals name="people_selected">
         <item quantity="one">1 seleccionado</item>
         <item quantity="other">%1$d seleccionados</item>
@@ -266,7 +266,7 @@
     <string name="action_cancel">Cancelar</string>
     <string name="action_ok">Vale</string>
     <string name="contact_delete_confirm">¿Eliminar a %1$s?</string>
-    <string name="contact_delete_confirm_hint">Se va también todo lo que tengas guardado en su ficha. Las dos cosas se borran del servidor en la próxima sincronización.</string>
+    <string name="contact_delete_confirm_hint">Se va también todo lo que tengas guardado en su ficha, salvo un hito vital en el que no estuviera nadie más: eso lo escribiste tú, así que la app te pregunta por él después en vez de llevárselo ahora. Las dos cosas se borran del servidor en la próxima sincronización.</string>
     <string name="contact_deleted">Contacto eliminado</string>
     <string name="item_due">Vence %1$s</string>
     <string name="item_finished">Terminado</string>
