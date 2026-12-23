@@ -122,6 +122,66 @@ class BackupTest {
     }
 
     @Test
+    fun `a refusal survives the file, because a row the server would not take is the plainest thing not uploaded yet`() {
+        // The row is here, the server does not hold what it says, and nothing
+        // is queued to say so - a refused row has no op left (#138). Without
+        // these four a restored phone held a row with a remote id, no op and no
+        // refusal, which every screen reads as up to date: the count on the
+        // sync screen went to zero and the way back an edit offers disappeared
+        // with the backup (#248).
+        val refused = row("L1", "ana-1", 100).copy(
+            rejectedAt = 1_700_000_500,
+            rejectedStatus = 400,
+            rejectedReason = """{"message":"body: too long for this server"}""",
+            rejectedInput = jsonObj("summary" to "lo que el servidor no acepto"),
+        )
+        val back = Backup.read(Backup.write(content(items = listOf(refused))))!!.items.single()
+        assertEquals(refused, back)
+        assertTrue(back.rejected)
+        assertEquals(400, back.rejectedStatus)
+        assertEquals(jsonObj("summary" to "lo que el servidor no acepto"), back.rejectedInput)
+    }
+
+    @Test
+    fun `a file written before refusals were saved reads as a row nobody refused`() {
+        val old = """{"allo":1,"exported_at":1700000000,"contacts":[],
+            "items":[{"local_id":"L1","remote_id":"7","kind":"activity","book":"local:default/","contact":"ana-1","updated_at":1,"data":{"summary":"Una charla"}}],
+            "pending":[]}"""
+        val back = Backup.read(old)!!.items.single()
+        assertFalse(back.rejected)
+        assertNull(back.rejectedStatus)
+        assertNull(back.rejectedReason)
+        assertNull(back.rejectedInput)
+    }
+
+    @Test
+    fun `a reason with no date is a row with no refusal, not half of one`() {
+        // The date is what every screen tests, so the other three are read only
+        // when it is there. Half a refusal would show a reason on a row the
+        // app does not consider refused.
+        val odd = """{"allo":1,"exported_at":1700000000,"contacts":[],
+            "items":[{"local_id":"L1","kind":"activity","book":"local:default/","contact":"ana-1","updated_at":1,"data":{},
+                "rejected_status":400,"rejected_reason":"{\"message\":\"no\"}","rejected_input":{"summary":"x"}}],
+            "pending":[]}"""
+        val back = Backup.read(odd)!!.items.single()
+        assertFalse(back.rejected)
+        assertNull(back.rejectedStatus)
+        assertNull(back.rejectedReason)
+        assertNull(back.rejectedInput)
+    }
+
+    @Test
+    fun `a refused row is not offered to the server again by restoring it`() {
+        // A refusal of the content will be refused again for ever (#138), so
+        // putting the row back must not queue it. The restore only re-queues
+        // what the file carries, and a refused row carries nothing.
+        val refused = row("L1", "ana-1", 100).copy(remoteId = null, rejectedAt = 1_700_000_500, rejectedStatus = 400)
+        val plan = Backup.plan(content(items = listOf(refused)), emptyList(), emptyList())
+        assertEquals(refused, plan.items.single())
+        assertTrue(plan.pending.isEmpty())
+    }
+
+    @Test
     fun `a file written before the id was text still restores`() {
         // A backup is a file somebody keeps, and the app that reads it is
         // whichever one they have installed when they need it - which may be a
