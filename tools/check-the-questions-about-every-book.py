@@ -512,15 +512,20 @@ else:
 # for - every confirmation that promises everything goes has to say so, and the
 # review must not put it down to a sync.
 LEAVES_AN_EVENT = "nobodyLeftAt" in ORPHANS.read_text() if ORPHANS.is_file() else False
-PROMISES = ("people_delete_many_hint_local", "people_delete_many_hint_account", "contact_delete_confirm_hint")
+PROMISES = ("people_delete_hint_local", "people_delete_hint_account")
 SAYS_IT = {"en": "life event", "es": "hito vital"}
 BLAMES_SYNC = {"en": "this phone", "es": "este teléfono"}
+A_SERVER = {"en": ("the server",), "es": ("del servidor", "al servidor")}
 for lang, path in STRINGS.items():
     if not path.is_file():
         continue
     text = path.read_text(encoding="utf-8")
     for key in PROMISES:
-        said = re.search(rf'name="{key}">([^<]*)<', text)
+        # Plurals, not one string: both screens read the same key with a
+        # quantity (#300), so every quantity of it is a promise and the search
+        # has to see the whole block rather than the first line of it.
+        block = re.search(rf'name="{key}">(.*?)</plurals>', text, re.S)
+        said = re.search(r"(.*)", block.group(1), re.S) if block else None
         if not said:
             problems.append(f"  {key} is missing from strings.xml ({lang}), and it is a promise about a deletion (#264).")
         elif LEAVES_AN_EVENT and SAYS_IT[lang] not in said.group(1).lower():
@@ -529,6 +534,32 @@ for lang, path in STRINGS.items():
                 f"nobody else was at does not go: `Orphans` still has `nobodyLeftAt`, which is the "
                 f"row being kept back for the review. Say so, or take it (#264)."
             )
+    # And no deletion confirmation names a server on every phone (#300).
+    #
+    # The sheet's own delete used to have a sentence of its own - "Both are
+    # deleted from the server on the next sync" - with nothing choosing it. On a
+    # phone with no account connected, deleting one person who was only ever on
+    # this phone promised a server that did not exist, while deleting two of the
+    # same people from the list correctly said nothing leaves the phone. Two
+    # screens, one action, opposite answers.
+    #
+    # So the local half may not name a server, and the account half has to name
+    # the book instead of one: `bookName` is what turns the phone's own book
+    # into a name and leaves a collection path alone.
+    said_local = re.search(rf'name="{PROMISES[0]}">(.*?)</plurals>', text, re.S)
+    if said_local and any(w in said_local.group(1).lower() for w in A_SERVER[lang]):
+        problems.append(
+            f"{PROMISES[0]} ({lang}) names a server, and it is the sentence shown when the people "
+            f"are only on this phone. That was #300: a deletion promising a sync that cannot "
+            f"happen."
+        )
+    said_account = re.search(rf'name="{PROMISES[1]}">(.*?)</plurals>', text, re.S)
+    if said_account and "%1$s" not in said_account.group(1):
+        problems.append(
+            f"{PROMISES[1]} ({lang}) no longer takes the book's name, so it can only say \"the "
+            f"server\" - and a person can be in a book that is not the open one (#300)."
+        )
+
     body = re.search(r'name="orphans_body">([^<]*)<', text)
     if body and BLAMES_SYNC[lang] not in body.group(1).lower():
         problems.append(
@@ -537,6 +568,59 @@ for lang, path in STRINGS.items():
             f"left a second earlier, and blaming another client for it is the app getting the "
             f"story wrong about itself (#264)."
         )
+
+# And both screens ask it the same way, through one function, because the two
+# of them answering separately is what #300 was.
+#
+# The sheet reaches across books - it is opened from Home's recently viewed and
+# from the far end of a relationship - so the person's own book decides, not the
+# open one. Measured on a device with the phone's own book open and somebody
+# from the account on screen: the account's path is what the confirmation
+# names, where the open book would have said nothing leaves this phone.
+COMMON = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/Common.kt"
+SHEET = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ContactScreen.kt"
+LIST = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/PeopleScreen.kt"
+if not (COMMON.is_file() and SHEET.is_file() and LIST.is_file()):
+    print(
+        "check-the-questions-about-every-book: CANNOT CHECK\n"
+        "  - the screens that confirm a deletion cannot be read, and whether they still answer it "
+        "the same way is the whole of #300"
+    )
+    sys.exit(2)
+
+picker = re.search(r"fun deleteHint\(.*?\n\n", COMMON.read_text(encoding="utf-8"), re.S)
+if not picker:
+    problems.append(
+        "`deleteHint` is gone, and it is the one place that turns a book into what a deletion is "
+        "about to do. Two screens asking it separately is what #300 was."
+    )
+elif "LocalBook.isLocal" not in strip_comments(picker.group(0)):
+    problems.append(
+        "`deleteHint` no longer asks whether the book is the phone's own, so it says the same "
+        "thing with an account and without one (#300)."
+    )
+
+for who, path, arg in (
+    ("the sheet", SHEET, "c.book"),
+    ("the list", LIST, "book"),
+):
+    body = strip_comments(path.read_text(encoding="utf-8"))
+    if "deleteHint(" not in body:
+        problems.append(
+            f"{who} confirms a deletion without `deleteHint`, so it has a sentence of its own "
+            f"again - which on the sheet was \"deleted from the server\" on every phone (#300)."
+        )
+    elif f"deleteHint({arg}" not in body:
+        problems.append(
+            f"{who} calls `deleteHint` with something other than `{arg}`: the sheet reaches across "
+            f"books, so the person's own book is what decides, not the open one (#300)."
+        )
+    for key in PROMISES:
+        if key in body:
+            problems.append(
+                f"{who} reads `{key}` itself rather than through `deleteHint`, which is how the two "
+                f"screens came to answer the same question differently (#300)."
+            )
 
 if problems:
     print("check-the-questions-about-every-book: FAIL")
