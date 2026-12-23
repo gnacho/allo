@@ -32,8 +32,18 @@ So, three things, none of which a test noticed for two of the three bugs:
     the ops that carries nothing anybody typed, named here with the reason,
   - the mark carries what was refused, and editing clears it, or a row would
     stay refused for ever over wording it no longer has,
-  - what the forms open with is `asWritten` rather than `data`, or somebody is
-    asked to fix words they did not write.
+  - what is put in front of a person as their own words is `asWritten` rather
+    than `data`, or somebody is asked to fix words they did not write - and in
+    the export's case never finds out the words existed.
+
+The third rule used to be about the form alone, and the export was missed for
+as long as that lasted (#250). Measured on a device: a refused note went into
+the readable file as the server's older sentence, and the wording its author
+wrote was nowhere in it. That file promises "everything written about them"
+and since #164 it is the archive, the copy somebody keeps, so it was the only
+copy that had them missing. The surfaces are listed below: a screen that shows
+a row back to the person who wrote it belongs on that list, and the ones that
+show what the server holds - the conflict screen, say - do not.
 
 The names below are a list, and a list can be emptied. What cannot be emptied
 is the first rule: the branches are read out of the source, so a new one has to
@@ -49,6 +59,7 @@ OUTBOX = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Outbox.kt
 CRM = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Crm.kt"
 MODEL = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Model.kt"
 FORM = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ItemForm.kt"
+EXPORT = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Export.kt"
 
 # Ops that carry nothing anybody typed, so dropping them loses nothing. Each
 # one needs its reason written down, because "it is fine" is what was believed
@@ -170,6 +181,51 @@ if "existing?.asWritten" not in form:
         "the server's words instead of their own (#234)"
     )
 
+# Everywhere else a row is shown back to the person who wrote it. Each one
+# names what reading it has to contain, because each reads the row its own way.
+SHOWS_WHAT_WAS_WRITTEN = {
+    "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt": (
+        "i.copy(data = i.asWritten)",
+        "the sheet of refused changes lists rows by the server's wording, so somebody is asked to fix a "
+        "sentence they would not recognise (#234)",
+    ),
+    "shared/src/commonMain/kotlin/club/cloudless/allo/core/Export.kt": (
+        "it.copy(data = it.asWritten)",
+        "the export writes the server's older wording into the file, and the words somebody wrote are in "
+        "neither the file nor anywhere else, because the op carrying them was dropped (#250)",
+    ),
+}
+
+for path, (needle, why) in SHOWS_WHAT_WAS_WRITTEN.items():
+    src = (ROOT / path).read_text(encoding="utf-8")
+    if needle not in src:
+        problems.append(f"{why} [`{needle}` not in {path}]")
+
+# And that the export shows the converted rows rather than keeping them to one
+# side: the document is built from three reads of the list - who a row is
+# about, what is left over, and the counts - and a row filed by one wording
+# and printed in another reads as a file that contradicts itself.
+export = EXPORT.read_text(encoding="utf-8")
+written = re.search(r"val written = items\.map \{ it\.copy\(data = it\.asWritten\) \}", export)
+if not written:
+    problems.append(
+        "the export no longer makes one list of the rows as they were written, so each part of the "
+        "document is free to read a different wording (#250)"
+    )
+else:
+    # The body of `markdown` and no further: what it hands on is already the
+    # converted list, so the helpers reading their own `items` parameter are
+    # reading the right thing and must not be mistaken for this.
+    rest = export[written.end():]
+    end = rest.find("private fun StringBuilder.person(")
+    after = rest[: end if end != -1 else len(rest)]
+    for use in re.findall(r"(?m)^\s*(?:val \w+ = |\s*p\.uid to )(\w+)\.filter", after):
+        if use != "written":
+            problems.append(
+                f"the export files its rows from `{use}` rather than from the wording it prints, so a "
+                f"refused edit that moved a date is shown under one day and sorted under another (#250)"
+            )
+
 if problems:
     print("check-a-refusal-keeps-what-was-written: FAIL")
     for p in problems:
@@ -179,5 +235,6 @@ if problems:
 print(
     f"check-a-refusal-keeps-what-was-written: OK "
     f"({len(branches)} branches of the refusal, {len(CARRIES_NOTHING_TYPED)} ops written off with a reason, "
-    f"the mark carries the wording, and the forms open on it)"
+    f"the mark carries the wording, and the forms open on it, as do the "
+    f"{len(SHOWS_WHAT_WAS_WRITTEN)} places that show a row back to whoever wrote it)"
 )
