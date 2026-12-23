@@ -1013,6 +1013,15 @@ class Ocrm(
      * One entry per person: the same card can be in two books - a card moved
      * into an account, a card the phone kept a copy of - and two entries would
      * announce one birthday twice and count one person as two.
+     *
+     * Folded rather than deduplicated, which is what it was until #258. It
+     * ended in `distinctBy { it.uid }`, and `everyBookHere` puts the open book
+     * first, so of a person's two cards this read the one in whatever book the
+     * app was sitting on and dropped the other. Measured on a device: a rhythm
+     * and a birthday on the phone's own card, both gone from `Needs attention`
+     * and `Upcoming` as soon as the account book was selected, with nothing on
+     * screen saying a card was being ignored. [Feed.onePerson] says which
+     * answer wins when the cards disagree.
      */
     fun peopleEverywhere(): List<Feed.Person> = everyBookHere().flatMap { b ->
         store.contacts(b).filter { !it.deleted }.mapNotNull { c ->
@@ -1020,7 +1029,7 @@ class Ocrm(
             val uid = card.uid ?: return@mapNotNull null
             person(uid, card.formattedName, card)
         }
-    }.distinctBy { it.uid }
+    }.groupBy { it.uid }.values.map(Feed::onePerson)
 
     /** The person a notification is about, whichever book they live in. */
     /**
@@ -1230,11 +1239,24 @@ class Ocrm(
      * about somebody whose name and number are in the same file.
      */
     fun cardsForCalls(): List<Calls.Card> =
-        everyBookHere().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
-            val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
-            val numbers = card.all("TEL").map { it.value }.filter { it.isNotBlank() }
-            if (numbers.isEmpty()) null else Calls.Card(row.uid, numbers)
-        }
+        // Every card they have, not one of them (#258). This was
+        // `distinctBy { it.uid }`, and `everyBookHere` puts the open book
+        // first, so a person in two books was known by the numbers on the card
+        // in whichever book the app was sitting on. Measured on a device, one
+        // number on the phone's own card and an account card without it: with
+        // the phone's book open the ringing phone said "Ada Lovelace" and what
+        // was owed and due; with the account book open Allo said nothing at
+        // all, about the same number on the same card.
+        everyBookHere().flatMap { b -> q.visibleContacts(b).executeAsList() }
+            .groupBy { it.uid }
+            .mapNotNull { (uid, rows) ->
+                val numbers = rows
+                    .mapNotNull { runCatching { VCard.parse(it.vcard) }.getOrNull() }
+                    .flatMap { card -> card.all("TEL").map { it.value } }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                if (numbers.isEmpty()) null else Calls.Card(uid, numbers)
+            }
 
     /**
      * Every card the app holds, in every book, for deciding who is already
