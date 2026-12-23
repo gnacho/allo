@@ -40,7 +40,7 @@ jobs:
       # so it is checked rather than remembered.
       - name: No Android-style escapes in Compose resources
         run: |
-          if grep -rnE '\\'"'"'|\\"' composeApp/src/commonMain/composeResources/; then
+          if grep -rnIE '\\'"'"'|\\"' composeApp/src/commonMain/composeResources/; then
             echo "::error::Compose resources keep the backslash - write the quote as itself"
             exit 1
           fi
