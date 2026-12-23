@@ -354,6 +354,85 @@ if not re.fullmatch(r"#\d+", TRACKED_BY) or TRACKED_BY not in gate or "NARROW_FO
         "to read about them is a list nobody will ever shorten (#218)"
     )
 
+# --- and what it does with two cards for one person (#258) -------------------
+#
+# Asking every book is half of it. A person in an account book and in the
+# phone's own is two cards - what #160 and #254 leave behind, what #130 files -
+# and a list with one entry each used to be made with `distinctBy { it.uid }`.
+# That keeps the first, and `everyBookHere` puts the **open book first**, so
+# the app read the card in whichever book it was sitting on and dropped the
+# other one whole.
+#
+# Measured on a device: a rhythm set through the sheet and a birthday ten days
+# off, both on the phone's own card, both gone from `Needs attention` and
+# `Upcoming` the moment the account book was selected; and a ringing phone that
+# said "Ada Lovelace" with one book open and nothing at all with the other.
+#
+# So every `distinctBy { it.uid }` left in `Ocrm` is written down with its
+# reason. The two that remain are not reading a card - they are choosing a row
+# to file against - which is a different question with one right answer.
+KEEPS_ONE_ROW = {
+    "contactListEverywhere": (
+        "the query filters inside each book first, so a card that matches is never dropped for "
+        "not being the open book's; the dedup is choosing where filing lands, and it sorts the "
+        "open book first on purpose"
+    ),
+    "importPeople": (
+        "it is picking the href to write the ticked additions to, and one write needs one row - "
+        "the open book first, so somebody in two books is completed where the app already is"
+    ),
+    "knownForImport": (
+        "the same shape as #258 and not measured yet: a number only on the other card could let "
+        "somebody be imported a second time. Tracked by #258 rather than guessed at"
+    ),
+}
+
+ocrm = OCRM.read_text()
+# Anywhere on the line, not just at the start of one: the call this was found
+# in was written mid-chain, `…executeAsList().distinctBy { it.uid }.mapNotNull`,
+# so a check that only looked at the start of a line would have been blind to
+# the very thing it is here for. Comments are skipped, or the paragraph above
+# explaining the mistake reads as the mistake.
+code = [
+    "" if line.lstrip().startswith(("*", "//", "/*")) else line
+    for line in ocrm.splitlines()
+]
+owner = None
+for line in code:
+    fn = re.match(r"    (?:internal )?fun (\w+)", line)
+    if fn:
+        owner = fn.group(1)
+    if "distinctBy { it.uid }" not in line:
+        continue
+    if owner not in KEEPS_ONE_ROW:
+        problems.append(
+            f"`{owner}` keeps one of a person's cards with `distinctBy {{ it.uid }}`: with the "
+            f"open book sorted first that reads whichever card the app happens to be sitting on "
+            f"and drops the other whole. Either fold the copies, or say here why one row is the "
+            f"right answer (#258)"
+        )
+for name in KEEPS_ONE_ROW:
+    if not re.search(rf"(?m)^    (?:internal )?fun {name}\b", ocrm):
+        problems.append(f"`{name}` is written down as keeping one row and no longer exists (#258)")
+
+# And the two that were measured wrong have to go on folding. Named rather than
+# inferred: these are the ones a device was measured on.
+if not re.search(r"groupBy \{ it\.uid \}\.values\.map\(Feed::onePerson\)", ocrm):
+    problems.append(
+        "`peopleEverywhere` no longer folds a person's cards with `Feed.onePerson`: the rhythm "
+        "and the birthday live on the card, and reading one of two is how a birthday ten days "
+        "away stopped existing (#258)"
+    )
+calls = re.search(r"fun cardsForCalls\(\): List<Calls\.Card> =(.*?)\n\n", ocrm, re.S)
+if not calls:
+    problems.append("the card list a ringing phone is answered from cannot be read (#258)")
+elif "flatMap { card -> card.all(\"TEL\")" not in calls.group(1):
+    problems.append(
+        "`cardsForCalls` no longer takes the numbers off every card a person has: a number on "
+        "the card in the book that is not open made the phone ring with nothing on the screen, "
+        "and a ringing phone has no second chance to look somebody up (#258)"
+    )
+
 if problems:
     print("check-the-questions-about-every-book: FAIL")
     for p in problems:
@@ -366,5 +445,7 @@ print(
     f"{len(NARROW_FOR_NOW)} still narrow and "
     f"tracked by {TRACKED_BY}; {len(ABOUT_A_PERSON)} about a person and wide, "
     f"{len(STILL_THE_PAIRINGS_LIST)} about a person and tracked by #226, "
-    f"{len(ASKS_THE_PAIRING_ON_PURPOSE)} asking the pairing on purpose)"
+    f"{len(ASKS_THE_PAIRING_ON_PURPOSE)} asking the pairing on purpose; "
+    f"{len(KEEPS_ONE_ROW)} keeping one of a person's cards with a reason, and the two that read "
+    f"them all still folding)"
 )

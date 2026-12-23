@@ -35,6 +35,46 @@ object Feed {
         val birthday: Triple<Int?, Int, Int>? = null,
     )
 
+    /**
+     * One person out of the cards the phone holds for them (#258).
+     *
+     * A person in an account book and in the phone's own book is two cards -
+     * what #130 and moving a book into an account leave behind - and the lists
+     * built from this want one entry each: two would announce one birthday
+     * twice and count one person as two. Keeping one card was how that was
+     * done, and it meant reading whichever book happened to be open and
+     * throwing the other card away. Measured on a device: a rhythm set through
+     * the sheet and a birthday ten days off, both on the phone's own card,
+     * both gone from `Needs attention` and `Upcoming` the moment the account
+     * book was selected - and nothing on either screen said so.
+     *
+     * The same mistake as #238, #252 and #256, and the same answer: fold the
+     * copies instead of picking one.
+     *
+     * - The name is the longest one anybody wrote, as in [Mirror.merge]: a
+     *   card that is a stub carries a shorter `FN`, and the stub is not the
+     *   answer to what somebody is called.
+     * - The **shortest** rhythm wins, not the first. There is no screen for
+     *   giving somebody two different rhythms - the sheet writes to the card
+     *   of the book that is open - so two is already a mistake, and of the two
+     *   ways to be wrong, chasing somebody at the pace they asked for on one
+     *   card keeps the promise that people with a rhythm are chased, while the
+     *   longer one quietly breaks it.
+     * - The birthday is whichever card has one, like [Mirror.merge]: a date of
+     *   birth is a fact, and a card without one is saying nothing rather than
+     *   saying no.
+     */
+    fun onePerson(copies: List<Person>): Person {
+        copies.singleOrNull()?.let { return it }
+        require(copies.isNotEmpty()) { "one person out of nobody" }
+        return copies.first().copy(
+            name = copies.map { it.name }.filter { it.isNotBlank() }.maxByOrNull { it.length }
+                ?: copies.first().name,
+            cadence = copies.mapNotNull { it.cadence }.minByOrNull { it.days },
+            birthday = copies.firstNotNullOfOrNull { it.birthday },
+        )
+    }
+
     sealed interface Attention {
         val sort: Long
 
