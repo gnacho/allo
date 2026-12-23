@@ -76,10 +76,12 @@ class FileSync(
             report = report.copy(offline = true)
         } catch (e: PathMissingException) {
             // Reported as an unfinished run, which is what the screens need to
-            // know: there is still something waiting to go up. The field is
-            // called `offline` and this is not quite that, but the one thing
-            // it must not be is a row quietly disappearing.
-            report = report.copy(offline = true)
+            // know: there is still something waiting to go up. The one thing it
+            // must not be is a row quietly disappearing - and, measured, the
+            // one thing it must not be either is the whole run stopping here:
+            // this used to say `offline`, and every book after this one was
+            // then asked nothing at all (#268).
+            report = report.copy(unfinished = true)
         } catch (e: ServerException) {
             if (e.status >= 500) report = report.copy(offline = true) else throw e
         }
@@ -213,7 +215,7 @@ class FileSync(
                 // the 404 came out of `sync` as `server 404` and took the rest
                 // of the book's folders down with it.
                 if (e.status != 404) throw e
-                report.copy(offline = true)
+                report.copy(unfinished = true)
             }
         }
 
@@ -240,10 +242,12 @@ class FileSync(
                 report = forget(book, name, rows, report)
             }
         } else {
-            // Not an error to put on screen - there may be nothing wrong with
-            // the server - but the run must not look finished, or the next one
-            // would skip it on the root etag and never look again.
-            report = report.copy(offline = true)
+            // The run must not look finished, or the next one would skip it on
+            // the root etag and never look again. Said on screen about this
+            // book, rather than as the phone being offline: there may be
+            // nothing wrong with the server, and there is certainly a network -
+            // this run has just had a PUT accepted (#268).
+            report = report.copy(unfinished = true)
         }
 
         // Last, and only once everything below it went in: a crash halfway
@@ -256,12 +260,13 @@ class FileSync(
         // sync stop at the cheap Depth 0 check and never look inside again. The
         // rows would be kept - which was the point - and then kept for ever,
         // out of step with the server and nobody any the wiser.
-        // `report.offline` is the descent saying the same thing about a folder:
-        // it did not believe a listing, or found one gone mid-run. Nothing else
-        // can have set it by here - `push` throws rather than reports - so it
-        // means exactly "this run did not finish", and a note that the book has
-        // been seen at this version would be a note that is not true.
-        if (trustworthy && !report.offline) store.setDirEtag(book, "", rootEtag)
+        // `report.unfinished` is the descent saying the same thing about a
+        // folder: it did not believe a listing, or found one gone mid-run.
+        // Nothing else can have set it by here - `push` throws rather than
+        // reports - so it means exactly "this run did not finish", and a note
+        // that the book has been seen at this version would be a note that is
+        // not true.
+        if (trustworthy && !report.unfinished) store.setDirEtag(book, "", rootEtag)
         return report
     }
 
@@ -369,7 +374,7 @@ class FileSync(
         // files the phone does not hold are counted for the same reason: a row
         // written elsewhere that this listing would not name must not be shut
         // out by an etag saying there is nothing new to see.
-        if (keptBack || listing.refused > 0) return report.copy(offline = true)
+        if (keptBack || listing.refused > 0) return report.copy(unfinished = true)
         store.setDirEtag(book, name, etag)
         return report
     }

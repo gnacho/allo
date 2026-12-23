@@ -166,6 +166,13 @@ def main() -> int:
                 "      one book paired tells nobody which one to go and look at (#262)."
             )
 
+        if "missingBooks = missing" in sync.group(1) and "unfinishedBooks = unfinished" not in sync.group(1):
+            problems.append(
+                "  `syncNow` no longer hands over which books did not finish: their notes and tasks\n"
+                "      were left half sent or half read while the server was answering, and before\n"
+                "      this that was reported as the phone being offline, which stopped the run and\n"
+                "      cost every book after them (#268)."
+            )
         if "missingBooks = missing" in sync.group(1) and "doubtedBooks = doubted" not in sync.group(1):
             problems.append(
                 "  `syncNow` no longer hands over which books answered without listing what they\n"
@@ -179,6 +186,9 @@ def main() -> int:
     NAMED_BOOKS = {
         "sync_missing_book": ("missingBooks", "a book that is not on the server", "#262"),
         "sync_doubted_book": ("doubtedBooks", "a book that answered without listing what it holds", "#266"),
+        "sync_unfinished_book": (
+            "unfinishedBooks", "a book whose notes and tasks did not all get through", "#268",
+        ),
     }
     screen_says = "\n".join(screens.values())
     for string_name, (field, what, issue) in NAMED_BOOKS.items():
@@ -216,22 +226,32 @@ def main() -> int:
     # a server too broken to answer with anything of its own. A judgement about
     # what one book said is not that, however poor the answer was.
     OFFLINE_IS = ("OfflineException", ">= 500")
-    contact_sync = pathlib.Path("shared/src/commonMain/kotlin/club/cloudless/allo/core/ContactSync.kt")
-    if not contact_sync.is_file():
-        problems.append("  `ContactSync` cannot be read, so what it calls offline cannot be checked (#266).")
-    else:
-        lines = contact_sync.read_text().splitlines()
+    # Both transports, because both made the same mistake: the contacts one
+    # about a listing it would not believe (#266), the files one about a folder
+    # listing it would not believe, a folder it could not make, a folder gone
+    # mid-run and a file held back (#268). Each of those is one book's business,
+    # and each of them stopped every book after it.
+    JUDGING = (
+        ("ContactSync", "#266", "`doubted`"),
+        ("FileSync", "#268", "`unfinished`"),
+    )
+    for name, issue, instead in JUDGING:
+        judge = pathlib.Path(f"shared/src/commonMain/kotlin/club/cloudless/allo/core/{name}.kt")
+        if not judge.is_file():
+            problems.append(f"  `{name}` cannot be read, so what it calls offline cannot be checked ({issue}).")
+            continue
+        lines = judge.read_text().splitlines()
         for i, line in enumerate(lines):
             if "offline = true" not in line:
                 continue
             why = "\n".join(lines[max(0, i - 2):i + 1])
             if not any(w in why for w in OFFLINE_IS):
                 problems.append(
-                    f"  `ContactSync` line {i + 1} reports being offline for something other than a\n"
+                    f"  `{name}` line {i + 1} reports being offline for something other than a\n"
                     f"      network failure or a 5xx. Offline stops the whole run in `syncNow`, so a\n"
                     f"      judgement about one book's answer told as offline costs that book's notes\n"
                     f"      and tasks, every book after it, and says the network is down while the\n"
-                    f"      server is answering (#266). Report it on its own, as `doubted` does."
+                    f"      server is answering ({issue}). Report it on its own, as {instead} does."
                 )
 
     if problems:

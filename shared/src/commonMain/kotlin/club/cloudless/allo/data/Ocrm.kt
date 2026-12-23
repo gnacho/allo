@@ -99,6 +99,17 @@ data class SyncState(
      * server had just accepted a card (#266).
      */
     val doubtedBooks: List<String> = emptyList(),
+    /**
+     * The books whose notes and tasks did not all get through, while the
+     * server was answering: a folder listing that could not be believed, a
+     * folder that could not be made, a folder gone mid-run, a file held back.
+     *
+     * [doubtedBooks] is the same thing one transport over - that one is about
+     * the cards. Both are named for the reason [missingBooks] is, and both
+     * exist because the alternative was calling the phone offline and stopping
+     * the run, which cost every book after this one (#268).
+     */
+    val unfinishedBooks: List<String> = emptyList(),
 )
 
 /**
@@ -373,6 +384,7 @@ class Ocrm(
         var error: String? = null
         val missing = mutableListOf<String>()
         val doubted = mutableListOf<String>()
+        val unfinished = mutableListOf<String>()
         for (b in c.books) {
             try {
                 val cr = contactSync.sync(b)
@@ -417,6 +429,21 @@ class Ocrm(
                 }.also { transport = transport ?: Transport.of(store.transport(b)) }
                 if (pr != null) {
                     offline = offline || pr.offline
+                    // This book's rows did not all go up or all come down,
+                    // while the server was answering: a folder listing that
+                    // could not be believed and whose rows are kept (#93), a
+                    // folder that could not be made, a folder gone between
+                    // being listed and being read, a file held back.
+                    //
+                    // On to the next book, and no `setLastSync` for this one.
+                    // This used to arrive as `offline` and stop the run where
+                    // it stood: measured, two paired books with a note waiting
+                    // in each and the first one's folder listing coming back
+                    // with no folders at all - the run put that book's note up,
+                    // got a 201 for it, and then asked the second book nothing
+                    // at all, run after run, while the screen said the phone
+                    // was offline (#268).
+                    if (pr.unfinished) unfinished += b
                     // What was refused is not counted here any more. The count
                     // was in memory and the next run started it at zero, about
                     // rows that had been deleted - so a refusal that happened
@@ -425,7 +452,7 @@ class Ocrm(
                     // database (#138).
                     if (pr.offline) break
                 }
-                if (b !in doubted) store.setLastSync(b, now())
+                if (b !in doubted && b !in unfinished) store.setLastSync(b, now())
             } catch (e: OfflineException) {
                 offline = true
                 break
@@ -463,6 +490,10 @@ class Ocrm(
         // that is gone, which is #147 - and `lastSyncAt` left as it was, so no
         // screen says the phone is up to date with a book it was not told about.
         if (doubted.isNotEmpty() && error == null) error = "doubted-book"
+        // And the same about a book's notes and tasks rather than its cards,
+        // for the same two reasons: no `mendRefs` over a book that was not all
+        // read, and no screen saying the phone is up to date with it (#268).
+        if (unfinished.isNotEmpty() && error == null) error = "unfinished-book"
         if (!offline && error == null) mendRefs()
         _sync.update {
             it.copy(
@@ -471,6 +502,7 @@ class Ocrm(
                 lastSyncAt = if (!offline && error == null) now() else it.lastSyncAt,
                 missingBooks = missing.toList(),
                 doubtedBooks = doubted.toList(),
+                unfinishedBooks = unfinished.toList(),
             )
         }
         changed()

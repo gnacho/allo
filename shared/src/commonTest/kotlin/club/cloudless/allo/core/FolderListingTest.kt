@@ -63,7 +63,12 @@ class FolderListingTest {
         val r = runSync { sync.sync(BOOK) }
 
         assertEquals(listOf("n1", "n2", "n3"), rows(), "a refused file is not a deleted file")
-        assertTrue(r.offline, "the run did not finish: it believed none of that listing")
+        // Still "the run did not finish", and still said - on its own now, not
+        // by calling the phone offline, which is what `syncNow` stops the
+        // whole run on: it cost every book listed after this one, in runs
+        // where the server had just accepted a PUT (#268).
+        assertTrue(r.unfinished, "the run did not finish: it believed none of that listing")
+        assertFalse(r.offline, "the server answered, so this is not being offline")
         assertEquals(0, r.received)
 
         // And it has to come back to it. Writing down either etag would be a
@@ -86,7 +91,7 @@ class FolderListingTest {
         val r = runSync { sync.sync(BOOK) }
 
         assertEquals(listOf("m1", "m2", "m3"), rows(), "nothing was deleted up there")
-        assertTrue(r.offline)
+        assertTrue(r.unfinished)
         assertEquals(0, r.received)
         // The files never moved, which is the whole point: the phone was about
         // to delete the only local copy of rows that are still on the server.
@@ -106,7 +111,7 @@ class FolderListingTest {
         val r = runSync { sync.sync(BOOK) }
 
         assertEquals(emptyList(), rows())
-        assertFalse(r.offline, "the run finished: the server answered for every one of them")
+        assertFalse(r.unfinished, "the run finished: the server answered for every one of them")
         assertEquals(3, r.received)
 
         // Settled, so the next sync is the cheap one again.
@@ -148,7 +153,7 @@ class FolderListingTest {
         server.seedFile(root + "ada/note-elsewhere.json", Json.write(jsonObj("body" to "otro", "book" to BOOK, "contact" to "ada")))
         server.refuse = { if (it.endsWith("note-elsewhere.json")) 403 else null }
         val first = runSync { sync.sync(BOOK) }
-        assertTrue(first.offline)
+        assertTrue(first.unfinished)
         assertEquals(listOf("n1"), rows())
 
         server.refuse = null
@@ -176,7 +181,7 @@ class FolderListingTest {
         }
 
         val first = runSync { sync.sync(BOOK) }
-        assertTrue(first.offline, "unfinished, which is what it is")
+        assertTrue(first.unfinished, "unfinished, which is what it is")
         // byron is in the same book and had nothing to do with it. Before this
         // the 404 left `sync` as `server 404` and he was never looked at.
         assertEquals("nuevo", store.items(BOOK).first { it.localId == "q1" }.data.string("body"))
@@ -184,7 +189,7 @@ class FolderListingTest {
         server.onList = null
         val second = runSync { sync.sync(BOOK) }
         assertEquals(listOf("q1"), rows(), "ada's rows go with her folder, on the next pass")
-        assertFalse(second.offline)
+        assertFalse(second.unfinished)
     }
 
     @Test
@@ -219,6 +224,6 @@ class FolderListingTest {
         // A 403 on the folder itself is #93's case and is already handled at
         // the root: the folder is not listed, so nothing of ada's is touched.
         assertEquals(listOf("n1"), rows())
-        assertTrue(r.offline)
+        assertTrue(r.unfinished)
     }
 }

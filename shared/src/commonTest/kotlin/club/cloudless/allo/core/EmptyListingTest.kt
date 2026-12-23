@@ -63,7 +63,8 @@ class EmptyListingTest {
 
         assertNotNull(store.item(ada.localId), "Ada's note")
         assertNotNull(store.item(byron.localId), "Byron's note")
-        assertTrue(report.offline, "and the run does not count as finished")
+        assertTrue(report.unfinished, "and the run does not count as finished")
+        assertFalse(report.offline, "the server answered, so this is not being offline (#268)")
         // Nor is the root's new etag remembered. Remembering it would mean the
         // next sync asks Depth 0, sees the version it already knows, and
         // returns - so the book would never be looked inside again, and the

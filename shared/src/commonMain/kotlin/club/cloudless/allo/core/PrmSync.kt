@@ -59,6 +59,20 @@ class PrmSync(
         val rejected: List<Rejected> = emptyList(),
         /** The run stopped before the end because the server was unreachable. */
         val offline: Boolean = false,
+        /**
+         * This book did not finish, while the server was answering.
+         *
+         * A listing that could not be believed and whose rows are kept (#93), a
+         * folder that could not be made, a folder gone between being listed and
+         * being read, a file held back. The rows stay, nothing is written down
+         * as seen, and the book is asked again next time.
+         *
+         * Its own field because it used to be told as [offline], which stops
+         * the whole run: every book after this one was then asked nothing at
+         * all, and the screen said the phone had no network while the server
+         * was answering 201 (#268, and #266 for the same mistake in contacts).
+         */
+        val unfinished: Boolean = false,
     )
 
     data class Rejected(val op: PendingOp, val status: Int, val message: String)
