@@ -191,9 +191,11 @@ class MirrorTest {
 
     @Test
     fun `the same UID twice is written once`() {
-        val p = Mirror.plan(listOf(card("a", "Ana"), card("a", "Ana otra vez")), emptyMap())
+        val p = Mirror.plan(listOf(card("a", "Ana"), card("a", "Ana Ruiz Soler")), emptyMap())
         assertEquals(1, p.add.size)
-        assertEquals("Ana", p.add[0].displayName)
+        // The fullest name, not the first: the UID says both cards are her, so
+        // the longer spelling cannot be somebody else (#252).
+        assertEquals("Ana Ruiz Soler", p.add[0].displayName)
     }
 
     @Test
@@ -303,5 +305,69 @@ class MirrorTest {
         val a = Mirror.card(vcard("UID:a", "FN:A", "TEL:+34600", "TEL:+34601"))!!
         val b = Mirror.card(vcard("UID:a", "FN:A", "TEL:+34601", "TEL:+34600"))!!
         assertNotEquals(a.fingerprint, b.fingerprint)
+    }
+
+    @Test
+    fun `the number on the other book's card reaches the dialer`() {
+        // Measured on a device (#252): the same person in two books, the
+        // server's card holding her name and an email and the one written
+        // here holding everything else. The address book got the name and the
+        // email, so the dialer could not find her - which is the half of
+        // "they turn up in Contacts and in the dialer" somebody switches this
+        // on for.
+        val server = Mirror.card(vcard("UID:ada", "FN:Ada Lovelace", "N:Lovelace;Ada;;;", "EMAIL:ada@example.org"))!!
+        val here = Mirror.card(
+            vcard(
+                "UID:ada", "FN:Ada Lovelace", "N:Lovelace;Ada;;;",
+                "EMAIL:ada@example.org", "TEL;TYPE=CELL:+34600111222",
+                "ADR;TYPE=HOME:;;Calle Mayor 3;Teruel;;44001;Spain",
+                "URL:https://ada.example.org", "NICKNAME:La Condesa",
+            ),
+        )!!
+        val p = Mirror.plan(listOf(server, here), emptyMap())
+        assertEquals(1, p.add.size)
+        val c = p.add[0]
+        assertEquals(listOf("+34600111222"), c.phones.map { it.value })
+        assertEquals("La Condesa", c.nickname)
+        assertEquals(listOf("https://ada.example.org"), c.websites)
+        assertEquals(1, c.addresses.size)
+        assertTrue(c.addresses[0].readable.contains("Calle Mayor 3"))
+        // And still one person: the point was never to write her twice.
+        assertEquals("Ada Lovelace", c.displayName)
+    }
+
+    @Test
+    fun `the same email on both cards is one row in the Contacts app`() {
+        // `distinct()` would compare the text and call these two addresses, and
+        // two identical emails in the Contacts app is the kind of mess that
+        // gets a mirror switched off.
+        val a = Mirror.card(vcard("UID:ada", "FN:Ada", "EMAIL:ada@example.org"))!!
+        val b = Mirror.card(vcard("UID:ada", "FN:Ada", "EMAIL:Ada@Example.org", "TEL:+34 600 111 222"))!!
+        val c = Mirror.plan(listOf(a, b), emptyMap()).add.single()
+        assertEquals(listOf("ada@example.org"), c.emails.map { it.value })
+        // The first spelling wins, here as in the export: a card formats what
+        // it holds, and this is not the place to decide which is tidier.
+        assertEquals(listOf("+34 600 111 222"), c.phones.map { it.value })
+    }
+
+    @Test
+    fun `the label on one card survives the merge`() {
+        // Bare card first, so the label has to come out of the second one: the
+        // Contacts app shows nothing for a number nobody labelled, and `cell`
+        // is written on one of her cards rather than guessed.
+        val bare = Mirror.card(vcard("UID:ada", "FN:Ada", "TEL:+34600111222"))!!
+        val labelled = Mirror.card(vcard("UID:ada", "FN:Ada", "TEL;TYPE=CELL:+34600111222"))!!
+        val phones = Mirror.plan(listOf(bare, labelled), emptyMap()).add.single().phones
+        assertEquals(1, phones.size)
+        assertEquals("cell", phones.single().type)
+    }
+
+    @Test
+    fun `a merge of one card changes nothing`() {
+        // The control: every person with a single card has to come out of this
+        // exactly as before.
+        val one = Mirror.card(vcard("UID:ana-1", "FN:Ana Ruiz", "N:Ruiz;Ana;;;", "TEL;TYPE=CELL:+34600111222"))!!
+        assertEquals(one, Mirror.merge(listOf(one)))
+        assertEquals(one, Mirror.plan(listOf(one), emptyMap()).add.single())
     }
 }
