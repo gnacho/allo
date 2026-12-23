@@ -153,6 +153,46 @@ fun OcrmTheme(
 fun askTheSystemForNetwork(offline: Boolean, error: String?): Boolean =
     offline && error != "unauthorized"
 
+/** What is left to say about a sync once nothing is wrong with it. */
+enum class SyncRest {
+    /** Something written here has not reached the server, after one that did. */
+    PENDING,
+
+    /** Something waiting and no sync has ever finished: there is no "last" to date it by. */
+    PENDING_UNSYNCED,
+
+    /** Everything written here is on the server. */
+    UP_TO_DATE,
+
+    /** Nothing waiting and never synced either. */
+    NEVER,
+}
+
+/**
+ * Which of those it is (#312).
+ *
+ * Shared by the two screens that say how the sync is doing, because they said
+ * different things about the same moment. Measured with a network, an account
+ * that works and one card just made: Home read `1 change pending` and the sync
+ * screen read `Up to date · last sync today` directly above its own line
+ * saying `1 change pending to send`. Nothing syncs when a card is saved, by
+ * design, so that is the ordinary state between two syncs and not an edge.
+ *
+ * The ladder existed twice and one copy was missing this rung - which is #181
+ * pointed the other way, where the home screen claimed a sync that was being
+ * refused. Each screen still picks its own words; what they no longer each
+ * decide for themselves is whether there is anything waiting.
+ */
+fun syncRest(pending: Long, lastSyncAt: Long?): SyncRest = when {
+    // Waiting and never synced is its own answer, not a kind of waiting: with
+    // no last sync there is no time to put in the sentence, and dating it from
+    // zero reads as "last sync 55 years ago".
+    pending > 0 && lastSyncAt == null -> SyncRest.PENDING_UNSYNCED
+    pending > 0 -> SyncRest.PENDING
+    lastSyncAt != null -> SyncRest.UP_TO_DATE
+    else -> SyncRest.NEVER
+}
+
 /** Things only the platform can do. Desktop leaves most of them out. */
 interface PlatformActions {
     val canScan: Boolean get() = false
