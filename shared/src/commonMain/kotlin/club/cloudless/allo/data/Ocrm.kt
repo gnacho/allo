@@ -4,6 +4,7 @@ import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.Phones
 import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Calls
+import club.cloudless.allo.core.Cards
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.CodeResult
 import club.cloudless.allo.core.Connection
@@ -1285,10 +1286,23 @@ class Ocrm(
         // invisible to the question "is she already here", so the person came
         // in a second time with a second uid, and whatever was written against
         // one of them was not on the other (#218).
-        everyBookHere().flatMap { b -> q.visibleContacts(b).executeAsList() }.distinctBy { it.uid }.mapNotNull { row ->
-            val card = runCatching { VCard.parse(row.vcard) }.getOrNull() ?: return@mapNotNull null
-            Import.Known(row.uid, card)
-        }
+        // And all of a person's cards folded, not one of them (#260). This was
+        // `distinctBy { it.uid }`, and `everyBookHere` puts the open book
+        // first, so the card offered to the duplicate check was the one in
+        // whatever book was open. Measured, real SQLite, her number on the card
+        // in the phone's own book and the account book open:
+        //
+        //     knownForImport() = [uid-ada: []]   ← her card, without her number
+        //     Import.plan(…)   = match=null      ← "she is not here"
+        //
+        // so ticking her wrote a second card under a second uid. The same
+        // answer as #218 above, for the other half of the same question.
+        everyBookHere().flatMap { b -> q.visibleContacts(b).executeAsList() }
+            .groupBy { it.uid }
+            .mapNotNull { (uid, rows) ->
+                val cards = rows.mapNotNull { runCatching { VCard.parse(it.vcard) }.getOrNull() }
+                if (cards.isEmpty()) null else Import.Known(uid, Cards.fold(cards))
+            }
 
     /**
      * Carries out [plans]: a new card for each person this app did not have,

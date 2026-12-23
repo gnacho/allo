@@ -256,7 +256,22 @@ else:
 # And the fold itself may only ever add, like everything else a restore does.
 # `set` replaces every property of its name, so one call inside the fold is how
 # the emptier of two cards starts winning again.
-fold = re.search(r"fun mergeCards\(copies: List<StoredContact>\): StoredContact \{(.*?)\n    \}", backup, re.S)
+# The fold itself moved to `Cards` when the importer and the reads that answer
+# questions about a person turned out to need the same one (#258, #260). Read
+# from wherever it lives rather than from `Backup`, so that one fold stays one
+# fold: a second copy of "only ever add" is a second place for it to stop being
+# true.
+fold = re.search(
+    r"fun fold\(cards: List<VCard>\): VCard \{(.*?)\n    \}",
+    (ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Cards.kt").read_text(),
+    re.S,
+)
+if fold and "Cards.fold(" not in backup:
+    problems.append(
+        "the restore no longer folds with `Cards.fold`: the restore, the importer and the reads "
+        "that answer questions about a person all fold two cards for one person, and three folds "
+        "is three chances for one of them to start replacing instead of adding (#256, #260)"
+    )
 if not fold:
     problems.append("the restore's fold cannot be read (#256)")
 else:

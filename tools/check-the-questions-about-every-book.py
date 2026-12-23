@@ -381,10 +381,6 @@ KEEPS_ONE_ROW = {
         "it is picking the href to write the ticked additions to, and one write needs one row - "
         "the open book first, so somebody in two books is completed where the app already is"
     ),
-    "knownForImport": (
-        "the same shape as #258 and not measured yet: a number only on the other card could let "
-        "somebody be imported a second time. Tracked by #258 rather than guessed at"
-    ),
 }
 
 ocrm = OCRM.read_text()
@@ -411,9 +407,28 @@ for line in code:
             f"and drops the other whole. Either fold the copies, or say here why one row is the "
             f"right answer (#258)"
         )
+# A reason left behind after the thing it excused is gone is how a list of
+# exceptions becomes a list nobody ever shortens. `knownForImport` was on this
+# list as an unmeasured hypothesis; it measured as broken (#260), was folded,
+# and its line had to go - which only happened because taking it off was
+# forced. So: each name here has to still be keeping one row.
+kept = set()
+owner = None
+for line in code:
+    fn = re.match(r"    (?:internal )?fun (\w+)", line)
+    if fn:
+        owner = fn.group(1)
+    if "distinctBy { it.uid }" in line and owner:
+        kept.add(owner)
 for name in KEEPS_ONE_ROW:
     if not re.search(rf"(?m)^    (?:internal )?fun {name}\b", ocrm):
         problems.append(f"`{name}` is written down as keeping one row and no longer exists (#258)")
+    elif name not in kept:
+        problems.append(
+            f"`{name}` no longer keeps one of a person's cards and is still written down as "
+            f"doing it: take its line out, so the reasons left here all still excuse something "
+            f"(#258)"
+        )
 
 # And the two that were measured wrong have to go on folding. Named rather than
 # inferred: these are the ones a device was measured on.
@@ -423,6 +438,17 @@ if not re.search(r"groupBy \{ it\.uid \}\.values\.map\(Feed::onePerson\)", ocrm)
         "and the birthday live on the card, and reading one of two is how a birthday ten days "
         "away stopped existing (#258)"
     )
+known = re.search(r"fun knownForImport\(\): List<Import\.Known> =(.*?)\n\n", ocrm, re.S)
+if not known:
+    problems.append("the list the duplicate check is made from cannot be read (#260)")
+elif "Cards.fold(cards)" not in known.group(1):
+    problems.append(
+        "`knownForImport` no longer folds a person's cards with `Cards.fold`: measured with her "
+        "number on the card in the book that was not open, it handed over `[uid-ada: []]` and the "
+        "importer answered `match=null`, so ticking her wrote a second card under a second uid "
+        "(#260)"
+    )
+
 calls = re.search(r"fun cardsForCalls\(\): List<Calls\.Card> =(.*?)\n\n", ocrm, re.S)
 if not calls:
     problems.append("the card list a ringing phone is answered from cannot be read (#258)")
@@ -446,6 +472,6 @@ print(
     f"tracked by {TRACKED_BY}; {len(ABOUT_A_PERSON)} about a person and wide, "
     f"{len(STILL_THE_PAIRINGS_LIST)} about a person and tracked by #226, "
     f"{len(ASKS_THE_PAIRING_ON_PURPOSE)} asking the pairing on purpose; "
-    f"{len(KEEPS_ONE_ROW)} keeping one of a person's cards with a reason, and the two that read "
-    f"them all still folding)"
+    f"{len(KEEPS_ONE_ROW)} keeping one of a person's cards with a reason, and the three that "
+    f"read them all still folding)"
 )
