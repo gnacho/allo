@@ -658,6 +658,11 @@
         <item quantity="one">%1$d contact copied</item>
         <item quantity="other">%1$d contacts copied</item>
     </plurals>
+    <plurals name="import_done_completed">
+        <item quantity="one">%1$d card completed</item>
+        <item quantity="other">%1$d cards completed</item>
+    </plurals>
+    <string name="import_done_both">%1$s and %2$s</string>
     <string name="import_section_maybe">Might be the same person</string>
     <string name="import_section_maybe_hint">Same name, and the card already here holds no number, no email and no address to check it against. Tick one and it is completed instead of copied again.</string>
     <string name="share_title">Save to Allo</string>

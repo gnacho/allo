@@ -44,10 +44,18 @@ LANGS = {
     "en": ROOT / "composeApp/src/commonMain/composeResources/values/strings.xml",
     "es": ROOT / "composeApp/src/commonMain/composeResources/values-es/strings.xml",
 }
-SCREENS = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt"
+SCREENS = (
+    ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt",
+    ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ImportScreen.kt",
+)
 
 # Must be plurals, in every language, with both forms.
 COUNTED = (
+    # An import does two things and said both with the first of these, so
+    # somebody whose card was completed where it stood was told a contact had
+    # been copied and went looking for a name that was never added (#288).
+    "import_done",
+    "import_done_completed",
     "local_move_contacts",
     "local_move_entries",
     "restore_added_people",
@@ -57,7 +65,7 @@ COUNTED = (
 )
 
 # Sentences built from pluralised pieces: they take strings, never counts.
-COMPOSED = ("local_move_counts", "restore_done_added")
+COMPOSED = ("local_move_counts", "restore_done_added", "import_done_both")
 
 # A `%d` that is not a count of things. Each one needs a reason, because the
 # point of this gate is that writing a new one is a decision.
@@ -70,6 +78,33 @@ NOT_A_COUNT = {
     "refused_why": "an HTTP status, not a quantity",
     "refused_why_plain": "an HTTP status, not a quantity",
 }
+
+def arguments(text: str, at: int) -> list[str]:
+    """The arguments of the call whose open bracket is at or after [at].
+
+    Split on the commas of this call only: a pluralised piece is itself a call
+    with commas in it, and splitting on all of them turns one argument into
+    three that look like bare counts.
+    """
+    start = text.find("(", at)
+    depth, args, current = 0, [], ""
+    for ch in text[start:]:
+        if ch in "([":
+            depth += 1
+            if depth == 1:
+                continue
+        elif ch in ")]":
+            depth -= 1
+            if depth == 0:
+                args.append(current)
+                break
+        if depth == 1 and ch == ",":
+            args.append(current)
+            current = ""
+            continue
+        current += ch
+    return [a.strip() for a in args if a.strip()]
+
 
 problems = []
 
@@ -119,17 +154,32 @@ for lang, path in LANGS.items():
                 f"belongs in a `<plurals>`, or it is not, and belongs in this gate's list with the reason why"
             )
 
-screens = SCREENS.read_text(encoding="utf-8")
+screens = "\n".join(path.read_text(encoding="utf-8") for path in SCREENS)
 for name in COUNTED:
     if f"Res.plurals.{name}" not in screens:
         problems.append(f"nothing asks for `{name}`, so the plural forms are written and never used")
 for name in COMPOSED:
-    call = re.search(rf"Res\.string\.{name},(.*?)\),\n", screens, re.S)
-    if not call:
+    at = screens.find(f"Res.string.{name},")
+    if at < 0:
         problems.append(f"`{name}` is not formatted anywhere this gate can read")
-    elif "pluralStringResource" not in call.group(1):
+        continue
+    # Everything after the sentence itself, which is the first argument.
+    pieces = arguments(screens, screens.rfind("(", 0, at))[1:]
+    if not pieces:
+        problems.append(f"`{name}` is handed no pieces at all")
+        continue
+    # The pieces either pluralise where they are handed over, or they are
+    # names standing for a pluralised piece built a few lines up - which is
+    # what a sentence assembled outside a composable looks like. A count
+    # handed straight to the sentence is neither.
+    for arg in pieces:
+        if "pluralStringResource" in arg or "getPluralString" in arg:
+            continue
+        held = re.search(rf"\b(?:val|var)\s+{re.escape(arg)}\s*=\s*([^\n]*)", screens)
+        if held and ("pluralStringResource" in held.group(1) or "getPluralString" in held.group(1)):
+            continue
         problems.append(
-            f"`{name}` is given something other than pluralised pieces. Handing it the counts straight "
+            f"`{name}` is given `{arg}`, which is not a pluralised piece. Handing it the counts straight "
             f"brings back \"1 contacts, 1 entries\" (#244)"
         )
 

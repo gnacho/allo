@@ -45,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -238,7 +239,7 @@ fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                         val chosen = all.filter { picked.contains(it.person.id) }
                         val written = withContext(Dispatchers.Default) { ocrm.importPeople(chosen) }
                         importing = false
-                        notify(getPluralString(Res.plurals.import_done, written, written))
+                        notify(importedText(written))
                         nav.back()
                     }
                 },
@@ -249,6 +250,25 @@ fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                 )
             }
         }
+    }
+}
+
+/**
+ * What was done, said as the two things it is.
+ *
+ * Only the half that happened, when only one did: "1 contact copied" for
+ * somebody who was only completed is false to the one person it is said to
+ * (#288), and "0 cards completed" alongside it is noise. The sentence with
+ * both in it is composed from two pluralised pieces, never built with the
+ * numbers in it, which is the rule #244 left behind.
+ */
+private suspend fun importedText(w: Import.Written): String {
+    val copied = getPluralString(Res.plurals.import_done, w.created, w.created)
+    val completed = getPluralString(Res.plurals.import_done_completed, w.completed, w.completed)
+    return when {
+        w.created > 0 && w.completed > 0 -> getString(Res.string.import_done_both, copied, completed)
+        w.completed > 0 -> completed
+        else -> copied
     }
 }
 
