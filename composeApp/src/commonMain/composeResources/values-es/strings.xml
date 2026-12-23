@@ -197,6 +197,7 @@
     <string name="people_no_match_hint">Prueba con otra parte del nombre, un teléfono o un correo.</string>
     <string name="people_no_match_here">Nadie de esta agenda coincide con "%1$s"</string>
     <string name="people_no_match_hint_elsewhere">No está en esta agenda. Hay alguien con ese nombre en otra.</string>
+    <string name="people_no_match_hint_elsewhere_match">No está en esta agenda. Hay alguien en otra que coincide con lo que has escrito.</string>
     <string name="people_elsewhere">En tus otras agendas</string>
     <string name="contact_no_name">Sin nombre</string>
     <string name="contact_conflict_icon">Conflicto</string>

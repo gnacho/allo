@@ -44,6 +44,7 @@ import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.LocalBook
+import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.Palette
 import club.cloudless.allo.data.Ocrm
 import kotlinx.coroutines.Dispatchers
@@ -152,6 +153,32 @@ fun OcrmTheme(
  */
 fun askTheSystemForNetwork(offline: Boolean, error: String?): Boolean =
     offline && error != "unauthorized"
+
+/**
+ * Whether the people found in the *other* address books were found by their
+ * name, which is the only case where saying so is true (#314).
+ *
+ * The search field asks for "people, phones, emails", and the query reaches
+ * `searchContacts` as four things at once: the name, the folded name, the
+ * card's searchable text - phones, emails, organisation, address, note - and
+ * the digits of a phone typed loosely. So an answer from another book can be
+ * somebody whose name has nothing to do with what was typed. Measured on a
+ * device with two books: typing `611222333`, `lucia@panaderia.example`,
+ * `Panaderia` and `Calle Mayor` all got told that somebody *by that name* was
+ * in another address book.
+ *
+ * Not solved by making the sentence vague for everybody. When it *was* the
+ * name, saying so is the useful half: the spelling was fine and the book was
+ * wrong. So the screen asks which of the two it is, here, where it can be
+ * tested - the alternative is a condition inside a composable that no test can
+ * reach.
+ *
+ * [Names.matches] rather than a `contains` of its own, so this reads the query
+ * exactly as the search did: case and accents folded the one way the sort keys
+ * have always been written.
+ */
+fun foundByName(query: String, names: List<String>): Boolean =
+    query.isNotBlank() && names.any { Names.matches(query, it) }
 
 /** What is left to say about a sync once nothing is wrong with it. */
 enum class SyncRest {

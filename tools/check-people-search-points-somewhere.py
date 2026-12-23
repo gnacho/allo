@@ -11,6 +11,13 @@ there is no test infrastructure: the hint and the list have to stay together,
 because either one alone is the bug back. A hint that says somebody is in
 another book with no list under it is a dead end, and a list with the old hint
 above it contradicts itself in the same breath.
+
+Also what that hint claims about *why* they were found (#314). The search
+matches a card's phones, emails, organisation and address on purpose - the box
+asks for them - so the sentence "somebody by that name is in another one" was
+read out to people who had typed a phone number. Measured on a device:
+`611222333`, `lucia@panaderia.example`, `Panaderia` and `Calle Mayor` were all
+answered with somebody's *name*.
 """
 import re
 import sys
@@ -41,7 +48,7 @@ if "people_no_match_here" not in src:
         "the empty state still claims nobody matches, full stop, while the hint under it says "
         "somebody does: the book is what has nobody, and the title is where that is said (#192)"
     )
-if "people_no_match_hint_elsewhere" not in src:
+if not re.search(r"people_no_match_hint_elsewhere\b", src):
     problems.append(
         "the empty state no longer has a hint for when somebody is in another book: "
         "`people_no_match_hint` says the name was wrong, which it was not (#192)"
@@ -222,11 +229,101 @@ else:
             "lost the text: leaving spends the intent and nothing brings it back"
         )
 
+# 4. What the hint claims about *why* they were found (#314).
+#
+#    The box says "Search people, phones, emails…" and means it: the query
+#    reaches `searchContacts` as the name, the folded name, the card's
+#    searchable text - phones, emails, organisation, address, note - and the
+#    digits of a phone typed loosely. The hint said "somebody by that name"
+#    about every one of those. Measured on a device with two books: typing
+#    `611222333` was told somebody is called that.
+#
+#    The fix is not to search less, nor to say less to everybody: when it was
+#    the name, saying so is what tells somebody their spelling was fine and the
+#    book was wrong. So the screen asks a pure function which of the two it is,
+#    and this checks that it still asks, and that the two answers have not
+#    swapped places - which compiles, reads fine, and is the bug inverted.
+COMMON = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/Common.kt"
+common = COMMON.read_text()
+
+if "fun foundByName(" not in common:
+    print(
+        "check-people-search-points-somewhere: CANNOT CHECK\n"
+        "  - `foundByName` is gone, so nothing this can read decides whether the people found in\n"
+        "    the other books were found by their name (#314)"
+    )
+    sys.exit(2)
+
+decl = re.search(r"fun foundByName\([^)]*\)\s*:\s*Boolean\s*=\s*([^\n]*)", common)
+if not decl:
+    print(
+        "check-people-search-points-somewhere: CANNOT CHECK\n"
+        "  - `foundByName` no longer reads as one expression returning Boolean, so there is no\n"
+        "    telling what it decides on (#314)"
+    )
+    sys.exit(2)
+
+body = decl.group(1)
+if "Names.matches" not in body:
+    problems.append(
+        "`foundByName` no longer reads the query the way the search read it. `Names.fold` is what "
+        "wrote every sort key and what `searchContacts` folds the query with; a second opinion "
+        "here answers differently from the list it is describing (#314)"
+    )
+if "isNotBlank" not in body:
+    problems.append(
+        "`foundByName` no longer rules out an empty query. `Names.matches` answers true for one by "
+        "design - a picker with nothing typed shows everybody - so read as \"was it the name\" it "
+        "would promise a name nobody typed (#314)"
+    )
+
+# The call, with the two answers in the order that makes each one true.
+choice = re.search(
+    r"if \(foundByName\((?P<args>.*?)\)\s*\)\s*(?P<yes>Res\.string\.\w+)[\s,]*else\s*(?P<no>Res\.string\.\w+)",
+    src,
+    re.S,
+)
+if not choice:
+    problems.append(
+        "the people screen no longer asks `foundByName` to choose its hint, so one sentence is "
+        "read out whatever the query matched - which is #314 itself (#314)"
+    )
+else:
+    args = choice.group("args")
+    if "query" not in args:
+        problems.append(
+            "the people screen decides what the match was without looking at what was typed (#314)"
+        )
+    if "elsewhere" not in args or ".name" not in args:
+        problems.append(
+            "the people screen decides what the match was without looking at the names it found "
+            "in the other books, so the answer is about something else (#314)"
+        )
+    if not re.search(r"people_no_match_hint_elsewhere\b", choice.group("yes")):
+        problems.append(
+            "the hint that says somebody is there *by that name* is no longer the one shown when "
+            "the name is what matched. Inverted, it is #314 the other way round (#314)"
+        )
+    if not re.search(r"people_no_match_hint_elsewhere_match\b", choice.group("no")):
+        problems.append(
+            "a match on a phone, an email or an address is no longer told apart from a match on a "
+            "name, which is what #314 is (#314)"
+        )
+
 for lang, path in STRINGS.items():
     text = path.read_text()
     # The dialog's own words, because a missing string is a crash at the moment
     # the only way out of this screen is being offered.
-    for key in ("share_nobody_hint", "people_new_contact", "people_full_name", "action_create"):
+    for key in (
+        "share_nobody_hint",
+        "people_new_contact",
+        "people_full_name",
+        "action_create",
+        # Both halves of #314: one of them missing leaves the screen with a
+        # single sentence again, and it is a crash either way.
+        "people_no_match_hint_elsewhere",
+        "people_no_match_hint_elsewhere_match",
+    ):
         if f'name="{key}"' not in text:
             problems.append(f"`{key}` is missing from the {lang} strings (#308)")
 
@@ -238,6 +335,7 @@ if problems:
 
 print(
     "check-people-search-points-somewhere: OK (the screen asks, the title and hint change, the "
-    "list under them says which book, the sheet opens it, and an empty share screen offers the "
-    "way out it names without losing what it is holding)"
+    "hint only says it was their name when it was, the list under them says which book, the "
+    "sheet opens it, and an empty share screen offers the way out it names without losing "
+    "what it is holding)"
 )

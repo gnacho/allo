@@ -112,8 +112,14 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                     if (query.isBlank())
                         stringResource(if (connection != null) Res.string.people_empty_hint else Res.string.people_empty_hint_no_account)
                     // Telling somebody to try another part of the name is
-                    // wrong when the name was right and the book was not.
-                    else if (elsewhere.isNotEmpty()) stringResource(Res.string.people_no_match_hint_elsewhere)
+                    // wrong when the name was right and the book was not. And
+                    // saying it was their *name* is wrong when the match was a
+                    // phone, an email or anything else on the card (#314), so
+                    // which of the two is asked where it can be tested.
+                    else if (elsewhere.isNotEmpty()) stringResource(
+                        if (foundByName(query, elsewhere.map { it.name })) Res.string.people_no_match_hint_elsewhere
+                        else Res.string.people_no_match_hint_elsewhere_match,
+                    )
                     else stringResource(Res.string.people_no_match_hint),
                 )
                 // An empty list is when somebody needs this most: they have
