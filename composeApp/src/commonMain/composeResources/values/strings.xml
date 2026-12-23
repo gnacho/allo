@@ -641,6 +641,9 @@
     <string name="import_title">Import contacts</string>
     <string name="import_into">They will be copied to %1$s.</string>
     <string name="import_into_and_stay">New contacts will be copied to %1$s. The rest are completed in the book they are already in.</string>
+    <!-- #306: nobody new, so nothing is copied and no destination is named. -->
+    <string name="import_only_completing">Nobody new to copy. The cards already here are completed in the book they are already in.</string>
+    <string name="import_nothing_coming">Nothing to bring in: everybody here already has what the phone knows.</string>
     <string name="import_all">All</string>
     <string name="import_none">None</string>
     <string name="import_section_new">Not here yet</string>

@@ -203,62 +203,137 @@ else:
                     f"`Import.nameOnly` does not check it (#278)"
                 )
 
-# 7. The line above the list names a destination it can keep (#294).
+# 7. The line above the list says what Import is about to do (#294, #306).
 #
 #    "They will be copied to /carddav/u/work/." was said over a list with
 #    people already here in it, who are completed where their card lives -
 #    across every book, deliberately, since #125. Measured with two books: the
 #    new person landed in the account, and a birthday for somebody in the
 #    phone's own book landed there, under a sentence promising the account.
-#    With one book it is true, which is why nobody noticed. So the longer
-#    sentence has to exist in both languages, say where the rest are written,
-#    and be chosen by a condition that knows both things that make the short
-#    one false.
+#
+#    #294 read the remaining case as safe - "with one book the short sentence
+#    is the true one" - and it is not. Measured with one book and the same two
+#    phone contacts: the header said "They will be copied to This phone" two
+#    lines above "Tick one and it is completed instead of copied again", about
+#    the same person. The word that was wrong is "copied", and how many books
+#    there are has nothing to do with it (#306). So the choice is made from
+#    what is in the list, by a function a test can reach, and a list with
+#    nobody new in it names no destination at all.
 SCREEN = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ImportScreen.kt"
 BOOK_WORD = {"en": "book", "es": "libro"}
 screen = SCREEN.read_text(encoding="utf-8")
 
-if "Res.string.import_into" not in screen:
+# The resource itself and not a name starting with it: `import_into_and_stay`
+# begins with `import_into`, so a plain `in` made this guard unable to fire.
+if not re.search(r"Res\.string\.import_into\b", screen):
     print(
         "check-import-reads-what-the-phone-knows: CANNOT CHECK\n"
         "  - the import screen no longer says where contacts are going, which is what #294 is about"
     )
     sys.exit(2)
 
+# The two that name a destination, and the two that must not: handing a book
+# name to a sentence with no place for it is how a format call throws.
+WITH_BOOK = ("import_into", "import_into_and_stay")
+WITHOUT_BOOK = ("import_only_completing", "import_nothing_coming")
+
 for lang, path in STRINGS.items():
     text = path.read_text(encoding="utf-8")
+    for name in WITH_BOOK + WITHOUT_BOOK:
+        said = re.search(rf'<string name="{name}">(.*?)</string>', text, re.S)
+        if not said:
+            problems.append(
+                f"`{name}` is missing from the {lang} strings: the one line above the list would "
+                f"be saying something else about what Import is about to do (#294, #306)"
+            )
+            continue
+        has_book = "%1$s" in said.group(1)
+        if name in WITH_BOOK and not has_book:
+            problems.append(f"the {lang} `{name}` names no book at all (#294)")
+        if name in WITHOUT_BOOK and has_book:
+            problems.append(
+                f"the {lang} `{name}` names a destination, and it is said when nothing is copied "
+                f"anywhere, so there is no destination to name (#306)"
+            )
     said = re.search(r'<string name="import_into_and_stay">(.*?)</string>', text, re.S)
-    if not said:
-        problems.append(
-            f"`import_into_and_stay` is missing from the {lang} strings: the one line above the "
-            f"list would be back to naming a book for people written somewhere else (#294)"
-        )
-        continue
-    if "%1$s" not in said.group(1):
-        problems.append(f"the {lang} `import_into_and_stay` names no book at all (#294)")
-    if BOOK_WORD[lang] not in said.group(1).lower():
+    if said and BOOK_WORD[lang] not in said.group(1).lower():
         problems.append(
             f"the {lang} `import_into_and_stay` does not say where the rest are written. It is the "
             f"half of the sentence the short one was missing (#294)"
         )
 
-chosen = re.search(r"if \((\w+)\) Res\.string\.import_into_and_stay else Res\.string\.import_into", screen)
-if not chosen:
+# Pure and named, because #294's gap survived inside a `LazyColumn` item, where
+# no test could reach it (#306).
+if "fun importLine(" not in screen:
+    print(
+        "check-import-reads-what-the-phone-knows: CANNOT CHECK\n"
+        "  - `importLine` is gone, so nothing this can read decides what the line above the list\n"
+        "    says. That condition lived inside the screen until #306 and no test could reach it"
+    )
+    sys.exit(2)
+
+# The call and not the declaration: `fun importLine(` takes the two booleans by
+# name, and reading those back would check nothing at all.
+picked = re.search(r"=\s*importLine\((.*?)\n\s*\)", screen, re.S)
+if not picked:
     problems.append(
-        "nothing chooses between the two destination sentences, so one of them is said always (#294)"
+        "the screen no longer asks `importLine` what to say, so one sentence is said always "
+        "(#294, #306)"
     )
 else:
-    condition = re.search(rf"val {chosen.group(1)} = ([^\n]*)", screen)
-    said_by = condition.group(1) if condition else ""
-    if "books" not in said_by:
-        problems.append(
-            "the destination sentence is chosen without looking at how many books there are, and "
-            "with one book the short sentence is the true one (#294)"
+    asked = picked.group(1)
+    # One argument at a time, and not the blob of both: measured, `anyNew =
+    # true` left `isNew` sitting in the other argument's expression and a
+    # whole-call search was happy with it.
+    args = {}
+    for name in ("anyNew", "anyCompleting"):
+        found = re.search(rf"{name}\s*=\s*([^\n]*)", asked)
+        if found:
+            args[name] = found.group(1)
+    if len(args) < 2:
+        print(
+            "check-import-reads-what-the-phone-knows: CANNOT CHECK\n"
+            "  - `importLine` is no longer asked by the names of its two arguments, so there is no\n"
+            "    telling which of them is being read off the list (#306)"
         )
-    if "isNew" not in said_by:
+        sys.exit(2)
+    # What decides it is who is in the list, and nothing else. The book count
+    # is the exact mistake #306 was: a card already here is completed where it
+    # lives whether there is one book or ten.
+    if "isNew" not in args["anyNew"]:
         problems.append(
-            "the destination sentence is chosen without looking at whether anybody is being "
-            "completed, which is who it is wrong about (#294)"
+            "the line above the list is chosen without looking at whether anybody is new, which "
+            "is the only half of it that copies anything (#306)"
+        )
+    if "isNoop" not in args["anyCompleting"]:
+        problems.append(
+            "the line above the list is chosen without looking at whether anybody is being "
+            "completed, which is who the word \"copied\" is wrong about (#294, #306)"
+        )
+    for name, expression in args.items():
+        if "book" in expression.lower():
+            problems.append(
+                f"`{name}` is read off how many address books there are. That is #306: with one "
+                f"book the screen said \"They will be copied\" two lines above \"completed instead "
+                f"of copied again\", about the same person"
+            )
+
+# The arms of the `when`, each with its own sentence. Read off the arms and not
+# the file, because `importLine` returns every one of these itself and looking
+# for the name anywhere found it however little the screen did with it; and
+# paired, because an arm that says *a* sentence can still say the wrong one -
+# `COMPLETING_ONLY -> import_into` is #306 again, spelled differently.
+ARMS = {
+    "COPYING": "import_into",
+    "COPYING_AND_COMPLETING": "import_into_and_stay",
+    "COMPLETING_ONLY": "import_only_completing",
+    "NOTHING": "import_nothing_coming",
+}
+for branch, said in ARMS.items():
+    if not re.search(rf"ImportLine\.{branch}\s*->\s*\n?\s*stringResource\(Res\.string\.{said}\b", screen):
+        problems.append(
+            f"`ImportLine.{branch}` does not say `{said}`, so a list of that shape gets one of the "
+            f"other sentences, which is how #306 read (#306)"
         )
 
 # 8. A date that is not a birthday arrives as what it is (#304).

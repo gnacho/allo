@@ -86,6 +86,42 @@ fun addressBookUse(canMirror: Boolean, mirrorOn: Boolean): AddressBookUse =
     if (canMirror && mirrorOn) AddressBookUse.ALSO_WRITING else AddressBookUse.ONLY_READ
 
 /**
+ * What the line under the title can truthfully say about what Import does.
+ *
+ * Driven by what is in the list, because that is what decides it. It used to
+ * be driven by how many address books there are, and with one book the screen
+ * said "They will be copied to This phone" two lines above "Tick one and it is
+ * completed instead of copied again", about the same person (#306). A card
+ * already here is completed where it lives whatever the book count is, which
+ * is #288's and #294's point; the word that was wrong is "copied", and the
+ * number of books has nothing to do with it.
+ */
+enum class ImportLine {
+    /** Somebody new, and nobody to complete: a copy and nothing else. */
+    COPYING,
+
+    /** Both, which is the sentence #294 wrote. */
+    COPYING_AND_COMPLETING,
+
+    /** Nobody new. Nothing is copied anywhere, so no destination is named. */
+    COMPLETING_ONLY,
+
+    /** Everybody here already, with everything the phone knows. */
+    NOTHING,
+}
+
+/** [ImportLine] for a list with or without somebody new and somebody to
+ *  complete. Pure, like [addressBookUse] and for the same reason: #294's gap
+ *  survived because this was a condition inside a `LazyColumn` item, where no
+ *  test could reach it. */
+fun importLine(anyNew: Boolean, anyCompleting: Boolean): ImportLine = when {
+    anyNew && anyCompleting -> ImportLine.COPYING_AND_COMPLETING
+    anyNew -> ImportLine.COPYING
+    anyCompleting -> ImportLine.COMPLETING_ONLY
+    else -> ImportLine.NOTHING
+}
+
+/**
  * Copying people out of the phone's own address book.
  *
  * The screen exists because the alternative is typing, and the thing it has to
@@ -200,18 +236,26 @@ fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
 
         LazyColumn(Modifier.weight(1f)) {
             item {
-                // Two books and a list with somebody already here in it, and
-                // the one line naming a destination was naming it for people
-                // written somewhere else: a card is completed where it lives,
-                // across every book, and those changes stay in that book
-                // (#294). With one book, or with nobody to complete, the
-                // shorter sentence is the true one.
-                val elsewhere = books.size > 1 && all.any { !it.isNew && !it.isNoop }
+                // What is in the list, not how many books there are (#306).
+                // A card already here is completed where it lives, across
+                // every book and with only one of them (#288, #294), and a
+                // list with nobody new in it copies nothing anywhere.
+                val line = importLine(
+                    anyNew = all.any { it.isNew },
+                    anyCompleting = all.any { !it.isNew && !it.isNoop },
+                )
                 Text(
-                    stringResource(
-                        if (elsewhere) Res.string.import_into_and_stay else Res.string.import_into,
-                        bookName(book),
-                    ),
+                    // Named apart, because only the two that copy have a
+                    // destination to put in them: handing a book name to a
+                    // sentence with no place for it is how a format call
+                    // throws.
+                    when (line) {
+                        ImportLine.COPYING -> stringResource(Res.string.import_into, bookName(book))
+                        ImportLine.COPYING_AND_COMPLETING ->
+                            stringResource(Res.string.import_into_and_stay, bookName(book))
+                        ImportLine.COMPLETING_ONLY -> stringResource(Res.string.import_only_completing)
+                        ImportLine.NOTHING -> stringResource(Res.string.import_nothing_coming)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp, 12.dp, 20.dp, 4.dp),

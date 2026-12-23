@@ -637,6 +637,9 @@
     <string name="import_title">Importar contactos</string>
     <string name="import_into">Se copiarán a %1$s.</string>
     <string name="import_into_and_stay">Los contactos nuevos se copiarán a %1$s. A los demás se les completa la ficha en el libro en el que ya están.</string>
+    <!-- #306: no hay nadie nuevo, así que no se copia nada y no se nombra destino. -->
+    <string name="import_only_completing">No hay nadie nuevo que copiar. A las fichas que ya están se les completa en el libro en el que ya están.</string>
+    <string name="import_nothing_coming">Nada que traer: todos tienen ya aquí lo que sabe el móvil.</string>
     <string name="import_all">Todos</string>
     <string name="import_none">Ninguno</string>
     <string name="import_section_new">Todavía no están aquí</string>
