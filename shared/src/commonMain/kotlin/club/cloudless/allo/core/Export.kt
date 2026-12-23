@@ -183,6 +183,20 @@ object Export {
          *  resolve. Never the relationship type: see #51 and `Titles`. */
         val unknownEnd: String,
         val kinds: Map<Kind, String>,
+        /** What a mood is called, by the slug the server files it under. */
+        val moods: Map<String, String> = emptyMap(),
+        val mood: String = "",
+        val place: String = "",
+        val breed: String = "",
+        /**
+         * A repeat of more than one period, as a sentence: "every 2 weeks".
+         *
+         * A function because the number is per row and the phrase is a plural
+         * - which is a question about language, so it is answered where the
+         * words are. Null when the frequency is not one this reader has a
+         * phrase for, and the slug is written on its own instead.
+         */
+        val every: (String, Long) -> String? = { _, _ -> null },
         val slug: (String) -> String = { it },
     )
 
@@ -356,13 +370,24 @@ object Export {
             // The date is already the heading for both of these, so repeating
             // it underneath says the same thing twice and reads as if they
             // were two different dates.
-            Kind.REMINDER -> d.string("frequency")?.takeIf { it.isNotBlank() }?.let { add(w.repeats to w.slug(it)) }
+            // Not just the frequency: a row the sheet reads out as "every 2
+            // weeks" used to be written down as "weekly", which is the archive
+            // being wrong rather than thin (#286).
+            Kind.REMINDER -> d.string("frequency")?.takeIf { it.isNotBlank() }?.let { f ->
+                val every = d.long("recur_every")?.takeIf { it > 1 }
+                add(w.repeats to (every?.let { w.every(f, it) } ?: w.slug(f)))
+            }
             // A task that is done. Without this the file read the same whether
             // it had been finished or was still waiting, and the file is the
             // archive (#164, #210): it is kept and it is believed.
             Kind.TASK -> d.long("completed_at")?.let { add(w.done to day(CivilDate.ofEpochSecond(it))) }
             Kind.RELATIONSHIP -> type(d.string("type"))
-            Kind.GIFT -> type(d.string("status"))
+            // The amount, as a debt has had since #210. The two sat a few
+            // lines apart, one writing its money down and the other not.
+            Kind.GIFT -> {
+                type(d.string("status"))
+                d.long("amount")?.let { add(w.amount to money(it, d.string("currency"))) }
+            }
             Kind.DEBT -> {
                 type(d.string("direction"))
                 // Before the amount, deliberately: somebody reading "900.00
@@ -374,9 +399,21 @@ object Export {
             }
             Kind.PET -> {
                 type(d.string("species"))
+                d.string("breed")?.takeIf { it.isNotBlank() }?.let { add(w.breed to it) }
                 d.obj("born")?.let { born -> civil(born)?.let { add(w.born to it) } }
             }
-            Kind.LIFE_EVENT -> type(d.string("type"))
+            // Where it happened. A wedding with no place in it reads as a
+            // wedding with nowhere.
+            Kind.LIFE_EVENT -> {
+                type(d.string("type"))
+                d.string("place")?.takeIf { it.isNotBlank() }?.let { add(w.place to it) }
+            }
+            // How the day felt, which is an answer somebody gave: `Journal`
+            // refuses to file an entry written without a mood as "ok" because
+            // that would be an answer they did not give, and then the file
+            // gave no answer at all for the entries that had one.
+            Kind.JOURNAL_ENTRY -> d.string("mood")?.takeIf { it.isNotBlank() }
+                ?.let { add(w.mood to (w.moods[it] ?: w.slug(it))) }
             else -> {}
         }
     }
@@ -385,7 +422,7 @@ object Export {
     private fun body(i: Item): String? = when (i.kind) {
         Kind.ACTIVITY, Kind.TASK -> i.data.string("description")
         Kind.NOTE, Kind.JOURNAL_ENTRY -> i.data.string("body")
-        Kind.PET, Kind.GIFT -> i.data.string("note")
+        Kind.PET, Kind.GIFT, Kind.RELATIONSHIP -> i.data.string("note")
         Kind.LIFE_EVENT -> i.data.string("description")
         else -> null
     }

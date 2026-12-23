@@ -41,6 +41,11 @@ class ExportTest {
         howOften = "Cada cuánto",
         cadences = Cadence.entries.associateWith { it.wire },
         kinds = Kind.entries.associateWith { it.wire },
+        moods = Journal.moods.associateWith { "[$it]" },
+        mood = "Ánimo",
+        place = "Dónde",
+        breed = "Raza",
+        every = { slug, n -> if (slug == "weekly") "cada $n semanas" else null },
         slug = { "<$it>" },
     )
 
@@ -74,6 +79,66 @@ class ExportTest {
         assertEquals(1, md.split("Estado: Saldada").size - 1, md)
         // And before the number it changes the meaning of.
         assertTrue(md.indexOf("Estado: Saldada") < md.indexOf("900.00 EUR"), md)
+    }
+
+    @Test
+    fun `the fields a sheet shows are written down too`() {
+        // Measured before this, on a device and then straight at the exporter:
+        // six fields that a person's sheet reads out loud and the file did not
+        // carry (#286). Written as a table of what somebody typed in, because
+        // the failure is always the same shape - a kind gains a field, the
+        // sheet shows it, and `details` never hears about it - and a list of
+        // assertions one per field is a list somebody forgets to grow.
+        val rows = listOf(
+            Triple(Kind.JOURNAL_ENTRY, listOf("title" to "El dia", "mood" to "great"), "[great]"),
+            Triple(Kind.LIFE_EVENT, listOf("title" to "Boda", "place" to "Granada"), "Granada"),
+            Triple(Kind.RELATIONSHIP, listOf("other" to "luis", "type" to "sibling", "note" to "se ven poco"), "se ven poco"),
+            Triple(Kind.GIFT, listOf("name" to "Bufanda", "status" to "idea", "amount" to 4_500L, "currency" to "EUR"), "45.00 EUR"),
+            Triple(Kind.PET, listOf("name" to "Nube", "species" to "cat", "breed" to "siamés"), "siamés"),
+        )
+        for ((kind, data, expected) in rows) {
+            val md = Export.markdown(
+                listOf(ana, luis),
+                listOf(item("x", kind, if (kind.bookScoped) null else "ana", *data.toTypedArray())),
+                today,
+                words,
+            )
+            assertContains(md, expected, message = "el fichero no dice $expected de un ${kind.wire}")
+        }
+    }
+
+    @Test
+    fun `a repeat of several periods is not written down as one`() {
+        // The worst of the six: the file did not leave the repeat out, it said
+        // a different one. A row the sheet reads out as "every 2 weeks" went
+        // in as "weekly", and the file is the archive (#164, #210).
+        val md = Export.markdown(
+            listOf(ana),
+            listOf(
+                item("r1", Kind.REMINDER, "ana", "label" to "Regar", "frequency" to "weekly", "recur_every" to 2L),
+                item("r2", Kind.REMINDER, "ana", "label" to "Llamar", "frequency" to "weekly", "recur_every" to 1L),
+            ),
+            today,
+            words,
+        )
+        assertContains(md, "Repetición: cada 2 semanas")
+        // Once: the one that really is weekly keeps saying so, rather than
+        // every reminder growing a number it never had.
+        assertEquals(1, md.split("Repetición: cada 2 semanas").size - 1, md)
+        assertContains(md, "Repetición: <weekly>")
+    }
+
+    @Test
+    fun `a repeat this reader has no phrase for is still written down`() {
+        // `every` answers null for a frequency it has no plural for, and the
+        // answer to not having the words is the slug, not silence.
+        val md = Export.markdown(
+            listOf(ana),
+            listOf(item("r", Kind.REMINDER, "ana", "label" to "Pagar", "frequency" to "monthly", "recur_every" to 3L)),
+            today,
+            words,
+        )
+        assertContains(md, "Repetición: <monthly>")
     }
 
     @Test

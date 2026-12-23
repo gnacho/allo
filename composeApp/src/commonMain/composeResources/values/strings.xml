@@ -362,6 +362,9 @@
     <string name="export_finished">Done</string>
     <string name="export_born">Born</string>
     <string name="export_repeats">Repeats</string>
+    <string name="export_mood">Mood</string>
+    <string name="export_place">Where</string>
+    <string name="export_breed">Breed</string>
     <string name="export_about">About this person</string>
     <string name="export_type">Type</string>
     <string name="export_date">Date</string>
