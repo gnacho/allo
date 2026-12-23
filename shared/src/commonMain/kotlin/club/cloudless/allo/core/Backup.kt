@@ -600,11 +600,27 @@ object Backup {
             .filter { it.href in favoriteHrefs || uidOf(it) in favoriteUids }
             .map { it.href }
 
-        val uids = (here + newCards).mapNotNull(::uidOf).toSet()
         // Counted, not dropped: an entry whose person is on no card is what
         // the orphans screen is for, and a silent loss is how an export stops
         // being believed.
-        val orphans = write.count { it.contact != null && it.contact !in uids }
+        //
+        // Who is gone is asked of [Orphans], not decided here a second time
+        // (#282). Counting it here meant three different answers from the same
+        // app about the same rows. Measured on a device: a person deleted on
+        // this phone, a backup from before that restored, and the dialog said
+        // "Added 0 people and 2 entries" while the home screen said "2 things
+        // belong to somebody who is gone" - because `here` is every card
+        // including tombstones, so the tombstone counted as somebody and the
+        // rows it owns counted as nobody's problem. The other two: a phone
+        // with nothing alive in it got told about rows its orphan screen
+        // refuses to list, and a relationship whose far end is gone was never
+        // counted at all.
+        //
+        // A count that disagrees with the list it is a door to is worse than
+        // either of them being wrong alone - the rule #112 drew for notes,
+        // #180 for people and #186 for tasks.
+        val alive = (here.filterNot { it.deleted } + newCards).mapNotNull(::uidOf).toSet()
+        val orphans = write.count { Orphans.isOrphan(it, alive, alive) }
 
         return Plan(
             contacts = newCards,
