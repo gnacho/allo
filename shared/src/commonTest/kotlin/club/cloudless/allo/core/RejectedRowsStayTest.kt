@@ -165,11 +165,21 @@ class RejectedRowsStayTest {
     }
 
     @Test
-    fun `a refused edit still rereads the book rather than marking the row`() {
-        // The other half of the branch, which does not change: an update that
-        // is refused means the phone is showing something the server will
-        // never have, so the book is read again and the server's version wins.
-        // There is nothing of somebody's to keep - the server has the row.
+    fun `a refused edit rereads the book and is marked all the same`() {
+        // This read "rather than marking the row" when #138 wrote it, on the
+        // grounds that there was nothing of somebody's to keep because the
+        // server has the row. #234 settled that there is: the words they typed
+        // and the server would not take, which live nowhere else.
+        //
+        // It stayed green across that change because the bug kept it green -
+        // the push marked the row and the pull in the same run built it again
+        // out of the server's answer, which carries no refusal (#270). So the
+        // one test positioned to catch it was asserting it instead, while
+        // `RefusedEditKeepsWhatWasWrittenTest` asserted the opposite one layer
+        // down, where the pull never runs.
+        //
+        // The server's version winning in `data` has not changed and is still
+        // asserted below. What is kept is the mark and the wording.
         val row = note("sent fine")
         runSync { sync.sync(BOOK) }
         assertNotNull(assertNotNull(store.item(row.localId)).remoteId, "on the server")
@@ -179,7 +189,9 @@ class RejectedRowsStayTest {
         runSync { sync.sync(BOOK) }
 
         val after = assertNotNull(store.item(row.localId))
-        assertFalse(after.rejected, "not marked: the row is the server's")
+        assertTrue(after.rejected, "marked, and the re-read does not undo that")
+        assertEquals("refused edit", after.rejectedInput?.string("body"), "the only copy of what was typed")
+        assertEquals(listOf(row.localId), store.rejectedItems().map { it.localId }, "and somebody can find it")
         // Read again from the start, so the refused edit is off the screen and
         // what the server holds is what is shown.
         assertEquals("sent fine", after.data.string("body"), "the server's version is back")
