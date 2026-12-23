@@ -454,6 +454,115 @@ class BackupTest {
     }
 
     @Test
+    fun `two cards for one person that are now one href keep what each of them said`() {
+        // The shape a book moved into an account leaves behind: the same uid in
+        // the account book and in the phone's own (#160, #254). Restoring onto
+        // a phone with neither book files both under `local:default/<uid>.vcf`,
+        // and writing them one after the other kept only the last - measured on
+        // a device, where a person came back without her number, her address,
+        // her website or her nickname (#256).
+        val rich = StoredContact(
+            href = "local:default/uid-carla.vcf", book = "local:default/", etag = null,
+            vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-carla\r\nFN:Carla Rica\r\nN:Rica;Carla;;;\r\n" +
+                "EMAIL:carla@example.org\r\nTEL;TYPE=CELL:+34600999888\r\n" +
+                "ADR;TYPE=HOME:;;Calle Rica 1;Teruel;;44001;Spain\r\nURL:https://carla.example.org\r\n" +
+                "NICKNAME:La Rica\r\nEND:VCARD\r\n",
+        )
+        val stub = rich.copy(
+            vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-carla\r\nFN:Carla\r\nN:Rica;Carla;;;\r\nEND:VCARD\r\n",
+        )
+        // The stub last, which is the order `booksWithRows()` gives: it is a
+        // `UNION`, so the phone's own book sorts after any `/carddav/…` one.
+        val plan = Backup.plan(content(contacts = listOf(rich, stub)), emptyList(), emptyList())
+        val card = VCard.parse(plan.contacts.single().vcard)
+        assertEquals(listOf("+34600999888"), card.phones)
+        assertEquals(listOf("carla@example.org"), card.emails)
+        assertEquals("La Rica", card.nickname)
+        assertEquals(listOf("https://carla.example.org"), card.websites)
+        assertEquals(1, card.addresses.size)
+        // The type survives the fold, or a work number comes back as a mobile.
+        assertEquals(listOf("cell"), card.all("TEL").single().types)
+        // Of the fields a card may only hold one of, the fullest copy's answer
+        // stands: it is the one least likely to be the emptier of the two.
+        assertEquals("Carla Rica", card.formattedName)
+        assertEquals(1, card.all("FN").size)
+    }
+
+    @Test
+    fun `the fold adds and never replaces`() {
+        // Each copy knows something the other does not, and both answers are
+        // somebody's. Folding may not pick one card and drop the rest of what
+        // the other said.
+        val a = StoredContact(
+            href = "local:default/uid-ada.vcf", book = "local:default/", etag = null,
+            vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-ada\r\nFN:Ada Lovelace\r\nTEL;TYPE=WORK:+34900112233\r\n" +
+                "EMAIL:ada@example.org\r\nX-SOMETHING:what another client wrote\r\nEND:VCARD\r\n",
+        )
+        val b = a.copy(
+            vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-ada\r\nFN:Ada Lovelace\r\nTEL;TYPE=CELL:+34 600 111 222\r\n" +
+                "EMAIL:ada@example.com\r\nBDAY:19881201\r\nEND:VCARD\r\n",
+        )
+        val card = VCard.parse(Backup.mergeCards(listOf(a, b)).vcard)
+        assertEquals(setOf("+34900112233", "+34 600 111 222"), card.phones.toSet())
+        assertEquals(setOf("ada@example.org", "ada@example.com"), card.emails.toSet())
+        // A field this app has no screen for is still somebody's.
+        assertEquals("what another client wrote", card.first("X-SOMETHING")?.value)
+        assertEquals(Triple(1988, 12, 1), card.birthday)
+    }
+
+    @Test
+    fun `the same number written two ways is one number`() {
+        // The comparison the importer uses, or the fold is how a card ends up
+        // with the same mobile three times (#202).
+        val a = StoredContact(
+            href = "local:default/uid-ada.vcf", book = "local:default/", etag = null,
+            vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-ada\r\nFN:Ada\r\nTEL:+34600111222\r\nEND:VCARD\r\n",
+        )
+        val b = a.copy(vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:uid-ada\r\nFN:Ada\r\nTEL:+34 600 111 222\r\nEND:VCARD\r\n")
+        assertEquals(1, VCard.parse(Backup.mergeCards(listOf(a, b)).vcard).phones.size)
+    }
+
+    @Test
+    fun `marked on either copy is marked`() {
+        val a = stored("local:default/uid-ada.vcf", "uid-ada", favorite = false)
+        val b = a.copy(favorite = true, vcard = card("uid-ada", "Ada Lovelace"))
+        assertTrue(Backup.mergeCards(listOf(a, b)).favorite)
+        assertTrue(Backup.mergeCards(listOf(b, a)).favorite)
+    }
+
+    @Test
+    fun `cards under different hrefs are left as the two rows they are`() {
+        // The narrow rule: only what would collide is folded. Two rows this
+        // phone can hold side by side are two rows, exactly as the phone the
+        // backup came from held them - collapsing them would be the restore
+        // deleting one, which is the thing it promises never to do.
+        val file = content(
+            contacts = listOf(
+                StoredContact("/carddav/u/work/ada.vcf", "/carddav/u/work/", null, card("uid-ada")),
+                StoredContact("local:default/uid-ada.vcf", "local:default/", null, card("uid-ada")),
+            )
+        )
+        assertEquals(2, Backup.plan(file, emptyList(), emptyList()).contacts.size)
+    }
+
+    @Test
+    fun `the count is people, not cards`() {
+        // It said "added 13 people" over a phone holding 10 (#256). Two rows
+        // for one person are two rows and one person, and the sentence on the
+        // screen is about people.
+        val file = content(
+            contacts = listOf(
+                StoredContact("/carddav/u/work/ada.vcf", "/carddav/u/work/", null, card("uid-ada")),
+                StoredContact("local:default/uid-ada.vcf", "local:default/", null, card("uid-ada", "Ada L")),
+                StoredContact("local:default/uid-byron.vcf", "local:default/", null, card("uid-byron")),
+            )
+        )
+        val plan = Backup.plan(file, emptyList(), emptyList())
+        assertEquals(3, plan.contacts.size)
+        assertEquals(2, plan.people)
+    }
+
+    @Test
     fun `the file is named by its date, so a folder of them sorts`() {
         assertEquals("allo-backup-2026-01-05.json", Backup.fileName(CivilDate(2026, 1, 5)))
         assertEquals("allo-backup-2026-12-20.json", Backup.fileName(CivilDate(2026, 12, 20)))
