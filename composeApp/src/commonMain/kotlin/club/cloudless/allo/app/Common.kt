@@ -180,6 +180,39 @@ fun askTheSystemForNetwork(offline: Boolean, error: String?): Boolean =
 fun foundByName(query: String, names: List<String>): Boolean =
     query.isNotBlank() && names.any { Names.matches(query, it) }
 
+/** Where phones and emails can be added to a card from, said by its empty Details tab. */
+enum class DetailsWay {
+    /** An account's card: the web app edits it, and the next sync brings it here. */
+    WEB,
+
+    /** A card kept on this phone, and a phone address book to copy from. */
+    IMPORT,
+
+    /** A card kept on this device, and nothing here that can add to it. */
+    NOWHERE,
+}
+
+/**
+ * Which way out the empty Details tab names (#316).
+ *
+ * The card editor only renames, so phones and emails reach a card from
+ * somewhere else, and where depends on the card. It said "edit the contact on
+ * the web" about every card, including the ones in *This phone*, whose own
+ * header says nothing in it is sent anywhere. Measured on a device: Marta Gil,
+ * local, no phone, no email, told to go to the web with no account connected
+ * and again with one connected - neither has a web copy of her.
+ *
+ * Import is the way that exists for those: it completes a card that is already
+ * there (#288) and matches across every book (#125), so it reaches her
+ * whichever book is open. Where the platform has no address book to import
+ * from, saying so beats naming a way that is not there.
+ */
+fun detailsWay(book: String, canImport: Boolean): DetailsWay = when {
+    !LocalBook.isLocal(book) -> DetailsWay.WEB
+    canImport -> DetailsWay.IMPORT
+    else -> DetailsWay.NOWHERE
+}
+
 /** What is left to say about a sync once nothing is wrong with it. */
 enum class SyncRest {
     /** Something written here has not reached the server, after one that did. */

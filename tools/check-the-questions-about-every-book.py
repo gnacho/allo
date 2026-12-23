@@ -516,6 +516,8 @@ PROMISES = ("people_delete_hint_local", "people_delete_hint_account")
 SAYS_IT = {"en": "life event", "es": "hito vital"}
 BLAMES_SYNC = {"en": "this phone", "es": "este teléfono"}
 A_SERVER = {"en": ("the server",), "es": ("del servidor", "al servidor")}
+THIS_BOOK = {"en": ("this address book",), "es": ("esta libreta", "esta agenda")}
+NO_BOOK = {"en": ("none of",), "es": ("ninguna",)}
 for lang, path in STRINGS.items():
     if not path.is_file():
         continue
@@ -559,6 +561,28 @@ for lang, path in STRINGS.items():
             f"{PROMISES[1]} ({lang}) no longer takes the book's name, so it can only say \"the "
             f"server\" - and a person can be in a book that is not the open one (#300)."
         )
+
+    # And the line under the count says what the count means (#318). Since
+    # #219 Home counts `orphansEverywhere()`: rows from every book whose person
+    # is in none. Measured with the account's book open and the rows filed in
+    # the phone's own: "no longer in this address book" named a book that
+    # person was never in. So it may not point at the open one, and it has to
+    # say none of them.
+    hint = re.search(r'name="orphans_hint">([^<]*)<', text)
+    if not hint:
+        problems.append(f"orphans_hint is missing from strings.xml ({lang}), and Home reads it (#318).")
+    else:
+        h = hint.group(1).lower()
+        if any(w in h for w in THIS_BOOK[lang]):
+            problems.append(
+                f"orphans_hint ({lang}) says the contact is gone from *this* address book, and the "
+                f"count above it is every book: the open one is often not where the rows are (#318)."
+            )
+        if not any(w in h for w in NO_BOOK[lang]):
+            problems.append(
+                f"orphans_hint ({lang}) no longer says their contact is in none of the address "
+                f"books, which is the one thing `orphansEverywhere` means (#318)."
+            )
 
     body = re.search(r'name="orphans_body">([^<]*)<', text)
     if body and BLAMES_SYNC[lang] not in body.group(1).lower():

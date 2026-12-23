@@ -261,7 +261,20 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                             ocrm.editContact(href) { card -> Cadence.put(card, picked) }
                         }
                     }
-                    if (detailRows.isEmpty()) item { EmptyState(stringResource(Res.string.contact_empty), stringResource(Res.string.contact_empty_hint)) }
+                    // Where phones and emails come from depends on the card: a
+                    // local one has no web copy to edit (#316).
+                    if (detailRows.isEmpty()) item {
+                        EmptyState(
+                            stringResource(Res.string.contact_empty),
+                            stringResource(
+                                when (detailsWay(c.book, platform.canImportContacts)) {
+                                    DetailsWay.WEB -> Res.string.contact_empty_hint
+                                    DetailsWay.IMPORT -> Res.string.contact_empty_hint_import
+                                    DetailsWay.NOWHERE -> Res.string.contact_empty_hint_nowhere
+                                },
+                            ),
+                        )
+                    }
                     items(detailRows) { row ->
                         ListItem(
                             overlineContent = { Text(row.label) },
