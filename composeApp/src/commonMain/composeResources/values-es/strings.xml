@@ -139,7 +139,7 @@
     <string name="sync_no_account">Sin cuenta conectada</string>
     <string name="sync_no_account_hint">Tus contactos y tus notas están en este móvil y en ningún sitio más. Conectar una cuenta te permite verlos también en la web, y tener una copia fuera del bolsillo.</string>
     <string name="sync_connect_account">Conectar una cuenta de OpenCloud</string>
-    <string name="local_move_title">Llévatelo a la cuenta</string>
+    <string name="local_move_title">Contactos guardados solo en este móvil</string>
     <string name="local_move_counts">Escrito en este móvil: %1$s, %2$s.</string>
     <plurals name="local_move_contacts">
         <item quantity="one">%1$d contacto</item>
@@ -393,7 +393,7 @@
     <string name="sync_storage_files_hint">Este servidor no tiene el módulo de relaciones, así que la app guarda las notas, los recordatorios y lo demás como ficheros en una carpeta oculta .allo dentro de tus archivos.</string>
 
     <!-- Mover una libreta entre transportes (#89) -->
-    <string name="move_transport_title">Mover esta libreta</string>
+    <string name="move_transport_title">Notas y recordatorios de esta libreta</string>
     <string name="move_transport_to_module">Mover al módulo CRM</string>
     <string name="move_transport_to_files">Mover a archivos</string>
     <string name="move_transport_note">Todo lo escrito sobre las personas de esta libreta se copia al otro sitio. La copia vieja se queda en el servidor sin tocarse, y desde entonces esta libreta solo lee y escribe en el sitio nuevo.</string>

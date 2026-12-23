@@ -84,10 +84,46 @@ if re.search(r"\bdeleteItem\s*\(", text):
         "the phone's rows keep their old names until every write has landed."
     )
 
+# The Sync screen shows two moves one under the other (#324): this book's rows
+# between the module and files, and the contacts kept only on this phone into
+# the account. Both headings used to start with "Move" and neither said which
+# book it was about - the second one is about a book that is not the open one.
+# Each heading names what it is about, and neither is just another "Move".
+STRINGS = {
+    "en": ROOT / "composeApp/src/commonMain/composeResources/values/strings.xml",
+    "es": ROOT / "composeApp/src/commonMain/composeResources/values-es/strings.xml",
+}
+NAMES = {
+    "en": {"move_transport_title": "this book", "local_move_title": "only on this phone"},
+    "es": {"move_transport_title": "esta libreta", "local_move_title": "solo en este móvil"},
+}
+for lang, path in STRINGS.items():
+    if not path.exists():
+        print(f"CANNOT CHECK: {path} is gone.")
+        sys.exit(2)
+    xml = path.read_text(encoding="utf-8")
+    for key, must in NAMES[lang].items():
+        said = re.search(rf'<string name="{key}">([^<]*)<', xml)
+        if not said:
+            print(f"CANNOT CHECK: `{key}` is missing from {lang}. If it was renamed, rename it here too.")
+            sys.exit(2)
+        heading = said.group(1)
+        if must not in heading:
+            problems.append(
+                f"`{key}` ({lang}) no longer says {must!r}: the two moves on the Sync\n"
+                f"screen are about different books, and the heading is what tells them apart (#324)."
+            )
+        if re.match(r"(Move|Moving|Mover|Llév)", heading):
+            problems.append(
+                f"`{key}` ({lang}) starts with a verb of moving again ({heading!r}): two\n"
+                f"\"Move\" headings in a row read as one thing said twice (#324)."
+            )
+
 if problems:
     print("A move has to leave the source alone, and only its own failed writes may be undone:\n")
     for p in problems:
         print(f"  - {p}\n")
     sys.exit(1)
 
-print("ok: the move checks the destination is empty and deletes only what it wrote")
+print("ok: the move checks the destination is empty and deletes only what it wrote, "
+      "and both moves on the Sync screen say which book they are about")
