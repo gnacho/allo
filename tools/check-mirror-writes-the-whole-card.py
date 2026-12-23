@@ -212,6 +212,87 @@ else:
             "somebody twice and loses a whole card doing it (#252)"
         )
 
+# 6. An update lands on the raw contact that is already there (#298).
+#
+#    It used to be folded into the delete batch and inserted again, so every
+#    corrected name gave the person a new row with a new id - and everything
+#    the *phone* keeps on that row went with it. The Contacts app shows these
+#    people as view-only and still offers Add to Favorites and Contact
+#    settings, so there is something to lose: measured on a device, somebody
+#    starred by hand came back from an edit made in this app with `starred = 0`
+#    and a fresh `_id`. The mirror writes the account, the source id and the
+#    fingerprint and nothing else, so the star was never ours to reset.
+#
+#    Comments stripped first. Half the sentences above name the old behaviour,
+#    and a substring does not know prose from code - which is how the restore's
+#    gate passed a break at first.
+apply_fn = re.search(r"fun apply\(context: Context, plan: Mirror\.Plan\): Int \{.*?\n    \}", writer, re.S)
+if not apply_fn:
+    print(
+        "check-mirror-writes-the-whole-card: CANNOT CHECK\n"
+        "  - `apply` cannot be read, and it is what decides whether an update rewrites the row "
+        "or replaces it (#298)"
+    )
+    sys.exit(2)
+apply_body = no_comments(apply_fn.group(0))
+
+for gone, why in {
+    "plan.update.map { it.uid }": (
+        "an update is folded into the delete batch again, so the raw contact is thrown away and "
+        "rebuilt: a star, a ringtone, a group and the row's own id go with it, and none of that "
+        "was ours (#298)"
+    ),
+    "plan.add + plan.update": (
+        "every update inserts a new raw contact again rather than writing onto the one that is "
+        "there (#298)"
+    ),
+}.items():
+    if gone in apply_body:
+        problems.append(why)
+
+if "rawIds(" not in apply_body:
+    problems.append(
+        "`apply` never looks up where the mirrored cards already are, so an update has no row to "
+        "land on (#298)"
+    )
+if "newUpdate" not in no_comments(writer):
+    problems.append(
+        "nothing updates a raw contact: the fingerprint is stamped on it, and an update that only "
+        "inserts leaves the old one saying it is still current (#298)"
+    )
+
+# And the data rows an update clears cover every kind the writer writes: one
+# left out stays behind, which reads on the phone as the old number still
+# being on the card.
+mirrored = re.search(r"private val MIRRORED = arrayOf\((.*?)\)\n", writer, re.S)
+if not mirrored:
+    print(
+        "check-mirror-writes-the-whole-card: CANNOT CHECK\n"
+        "  - `MIRRORED` cannot be read, and it is what an update clears before writing the card "
+        "again (#298)"
+    )
+    sys.exit(2)
+if insert:
+    # `[\w.]+` and not `\w+`, which was found by breaking this: the kinds are
+    # written `data(CommonDataKinds.Nickname.CONTENT_ITEM_TYPE)`, and `\w+`
+    # stops at the dot, so the set came back empty and taking a kind out of
+    # MIRRORED passed. A gate that finds nothing and says OK is worse than no
+    # gate, which is the second time that has turned up in a week.
+    written = set(re.findall(r"data\(([\w.]+)\.CONTENT_ITEM_TYPE\)", no_comments(insert.group(0))))
+    if not written:
+        print(
+            "check-mirror-writes-the-whole-card: CANNOT CHECK\n"
+            "  - no data rows can be read out of `insert`, so there is nothing here saying what an "
+            "update has to clear (#298)"
+        )
+        sys.exit(2)
+    for kind in sorted(written):
+        if f"{kind}.CONTENT_ITEM_TYPE" not in mirrored.group(1):
+            problems.append(
+                f"`{kind}` is written by `insert` and not cleared by an update: the old row stays "
+                f"next to the new one, which the Contacts app shows as both (#298)"
+            )
+
 if re.search(r"chunked\(BATCH / ROWS_PER_CARD\)", writer):
     problems.append(
         "the batch is cut by a guess of rows a card again: a card now carries addresses, "
@@ -227,5 +308,5 @@ if problems:
 print(
     "check-mirror-writes-the-whole-card: OK (the card carries everything, the fingerprint "
     "covers it, every field is written as a row, two books are merged rather than halved, "
-    "and the batch is counted rather than guessed)"
+    "the batch is counted rather than guessed, and an update lands on the row that is there)"
 )
