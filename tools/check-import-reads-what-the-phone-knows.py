@@ -203,6 +203,64 @@ else:
                     f"`Import.nameOnly` does not check it (#278)"
                 )
 
+# 7. The line above the list names a destination it can keep (#294).
+#
+#    "They will be copied to /carddav/u/work/." was said over a list with
+#    people already here in it, who are completed where their card lives -
+#    across every book, deliberately, since #125. Measured with two books: the
+#    new person landed in the account, and a birthday for somebody in the
+#    phone's own book landed there, under a sentence promising the account.
+#    With one book it is true, which is why nobody noticed. So the longer
+#    sentence has to exist in both languages, say where the rest are written,
+#    and be chosen by a condition that knows both things that make the short
+#    one false.
+SCREEN = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ImportScreen.kt"
+BOOK_WORD = {"en": "book", "es": "libro"}
+screen = SCREEN.read_text(encoding="utf-8")
+
+if "Res.string.import_into" not in screen:
+    print(
+        "check-import-reads-what-the-phone-knows: CANNOT CHECK\n"
+        "  - the import screen no longer says where contacts are going, which is what #294 is about"
+    )
+    sys.exit(2)
+
+for lang, path in STRINGS.items():
+    text = path.read_text(encoding="utf-8")
+    said = re.search(r'<string name="import_into_and_stay">(.*?)</string>', text, re.S)
+    if not said:
+        problems.append(
+            f"`import_into_and_stay` is missing from the {lang} strings: the one line above the "
+            f"list would be back to naming a book for people written somewhere else (#294)"
+        )
+        continue
+    if "%1$s" not in said.group(1):
+        problems.append(f"the {lang} `import_into_and_stay` names no book at all (#294)")
+    if BOOK_WORD[lang] not in said.group(1).lower():
+        problems.append(
+            f"the {lang} `import_into_and_stay` does not say where the rest are written. It is the "
+            f"half of the sentence the short one was missing (#294)"
+        )
+
+chosen = re.search(r"if \((\w+)\) Res\.string\.import_into_and_stay else Res\.string\.import_into", screen)
+if not chosen:
+    problems.append(
+        "nothing chooses between the two destination sentences, so one of them is said always (#294)"
+    )
+else:
+    condition = re.search(rf"val {chosen.group(1)} = ([^\n]*)", screen)
+    said_by = condition.group(1) if condition else ""
+    if "books" not in said_by:
+        problems.append(
+            "the destination sentence is chosen without looking at how many books there are, and "
+            "with one book the short sentence is the true one (#294)"
+        )
+    if "isNew" not in said_by:
+        problems.append(
+            "the destination sentence is chosen without looking at whether anybody is being "
+            "completed, which is who it is wrong about (#294)"
+        )
+
 if problems:
     print("check-import-reads-what-the-phone-knows: FAIL")
     for p in problems:

@@ -98,6 +98,8 @@ fun addressBookUse(canMirror: Boolean, mirrorOn: Boolean): AddressBookUse =
 @Composable
 fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (String) -> Unit, modifier: Modifier) {
     val book by ocrm.book.collectAsState()
+    val version by ocrm.version.collectAsState()
+    val books = remember(version, book) { ocrm.visibleBooks() }
     // null while the address book is being read or the permission asked for;
     // the two are one wait from where somebody is standing.
     var plans by remember { mutableStateOf<List<Import.Plan>?>(null) }
@@ -198,8 +200,18 @@ fun ImportScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
 
         LazyColumn(Modifier.weight(1f)) {
             item {
+                // Two books and a list with somebody already here in it, and
+                // the one line naming a destination was naming it for people
+                // written somewhere else: a card is completed where it lives,
+                // across every book, and those changes stay in that book
+                // (#294). With one book, or with nobody to complete, the
+                // shorter sentence is the true one.
+                val elsewhere = books.size > 1 && all.any { !it.isNew && !it.isNoop }
                 Text(
-                    stringResource(Res.string.import_into, bookName(book)),
+                    stringResource(
+                        if (elsewhere) Res.string.import_into_and_stay else Res.string.import_into,
+                        bookName(book),
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp, 12.dp, 20.dp, 4.dp),

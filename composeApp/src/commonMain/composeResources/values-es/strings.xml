@@ -627,6 +627,7 @@
     <string name="more_import">Importar del móvil</string>
     <string name="import_title">Importar contactos</string>
     <string name="import_into">Se copiarán a %1$s.</string>
+    <string name="import_into_and_stay">Los contactos nuevos se copiarán a %1$s. A los demás se les completa la ficha en el libro en el que ya están.</string>
     <string name="import_all">Todos</string>
     <string name="import_none">Ninguno</string>
     <string name="import_section_new">Todavía no están aquí</string>

@@ -631,6 +631,7 @@
     <string name="more_import">Import from the phone</string>
     <string name="import_title">Import contacts</string>
     <string name="import_into">They will be copied to %1$s.</string>
+    <string name="import_into_and_stay">New contacts will be copied to %1$s. The rest are completed in the book they are already in.</string>
     <string name="import_all">All</string>
     <string name="import_none">None</string>
     <string name="import_section_new">Not here yet</string>
