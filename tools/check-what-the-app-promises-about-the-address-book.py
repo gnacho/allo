@@ -20,6 +20,9 @@ permission. So:
     PROMISES with the reason it is true, and
   - the two halves of the honest answer stay behind `addressBookUse`, so that
     going back to one sentence for every phone cannot be done quietly.
+  - in Spanish, only a string about the phone's address book says "agenda";
+    this app's books are "libretas" (#317), and
+  - an empty card names the way out that exists for its own book (#316).
 
 There are no UI tests in composeApp, so this is the net under the screen.
 """
@@ -239,6 +242,115 @@ else:
             "wrongly, and would start saying rightly (#280)"
         )
 
+# In Spanish, "agenda" is the phone's own address book and "libreta" is one of
+# this app's (#317). The search screen once called this app's books "agendas",
+# so "she is in another agenda" pointed at the system Contacts app - the one
+# place she was not being offered from - while More, two taps away, called the
+# same thing "Libreta". The rule has no list of wordings in it: a Spanish
+# string that says "agenda" has to be one about the phone's address book, and
+# is named here with the reason.
+SAYS_AGENDA = {
+    "import_refused_hint": "the importer asking to read the phone's address book",
+    "import_refused_only_read": "what the importer does to the phone's address book",
+    "import_refused_also_writing": "what the mirror writes into the phone's address book",
+    "import_nobody": "the phone's address book being empty",
+    "mirror_setting_hint": "the mirror writing into the phone's address book",
+    "mirror_blocked": "the phone's address book permission being off",
+    "mirror_allow": "asking for the phone's address book permission",
+    "contact_empty_hint_import": "the phone's address book being what phones and emails are copied from (#316)",
+}
+es_strings = ROOT / "composeApp/src/commonMain/composeResources/values-es/strings.xml"
+if not es_strings.is_file():
+    print(
+        "check-what-the-app-promises-about-the-address-book: CANNOT CHECK\n"
+        "  - the Spanish strings cannot be read, so which book each one calls an agenda cannot "
+        "be told (#317)"
+    )
+    sys.exit(2)
+es_text = es_strings.read_text(encoding="utf-8")
+agendas = {
+    m.group(1)
+    for m in re.finditer(r'<(?:string|plurals) name="([^"]+)">(.*?)</(?:string|plurals)>', es_text, re.S)
+    if re.search(r"\bagendas?\b", m.group(2).lower())
+}
+if not agendas:
+    print(
+        "check-what-the-app-promises-about-the-address-book: CANNOT CHECK\n"
+        "  - no Spanish string says \"agenda\" at all, which is not this app: the importer and the "
+        "mirror both have to name the phone's address book (#317)"
+    )
+    sys.exit(2)
+for key in sorted(agendas - set(SAYS_AGENDA)):
+    problems.append(
+        f"`{key}` (es) says \"agenda\", which in this app is the phone's own address book. If it "
+        f"is about one of this app's books, that is a \"libreta\" (#317); if it really is the "
+        f"phone's, say so in SAYS_AGENDA"
+    )
+
+# Where an empty card sends somebody for phones and emails (#316). The editor
+# only renames, so the hint names a way out, and "edit the contact on the web"
+# was said about cards kept on this phone, which have no web copy. The screen
+# asks `detailsWay`, by the card's own book, and each answer has its sentence.
+COMMON = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/Common.kt"
+CARD = ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ContactScreen.kt"
+common = COMMON.read_text(encoding="utf-8") if COMMON.is_file() else ""
+way = re.search(r"fun detailsWay\((?P<args>[^)]*)\)\s*:\s*DetailsWay\s*=\s*when\s*\{(?P<body>.*?)\n\}", common, re.S)
+if not way or not CARD.is_file():
+    print(
+        "check-what-the-app-promises-about-the-address-book: CANNOT CHECK\n"
+        "  - `detailsWay` or the contact screen cannot be read, so nothing says which way out an "
+        "empty card names (#316)"
+    )
+    sys.exit(2)
+if "LocalBook.isLocal(" not in way.group("body"):
+    problems.append(
+        "`detailsWay` no longer asks whether the card is kept on this phone, so a local card can "
+        "be sent to the web again, where there is no copy of it (#316)"
+    )
+if "canImport" not in way.group("body"):
+    problems.append(
+        "`detailsWay` names \"Import from the phone\" without asking whether there is a phone "
+        "address book to import from (#316)"
+    )
+card = re.sub(r"//.*$", "", CARD.read_text(encoding="utf-8"), flags=re.M)
+call = re.search(r"when \(detailsWay\((?P<args>[^)]*)\)\)\s*\{(?P<body>.*?)\}", card, re.S)
+if not call:
+    problems.append(
+        "the empty Details tab no longer asks `detailsWay`, so one sentence is said about every "
+        "card again - which was \"edit it on the web\" to cards with no web copy (#316)"
+    )
+else:
+    if "c.book" not in call.group("args"):
+        problems.append(
+            "the empty Details tab asks `detailsWay` about something other than the card's own "
+            "book; the card can be in a book that is not open (#316)"
+        )
+    if "canImportContacts" not in call.group("args"):
+        problems.append(
+            "the empty Details tab does not tell `detailsWay` whether this platform can import (#316)"
+        )
+    for answer, key in (
+        ("WEB", "contact_empty_hint"),
+        ("IMPORT", "contact_empty_hint_import"),
+        ("NOWHERE", "contact_empty_hint_nowhere"),
+    ):
+        if not re.search(rf"DetailsWay\.{answer}\s*->\s*Res\.string\.{key}\b", call.group("body")):
+            problems.append(
+                f"`DetailsWay.{answer}` is no longer answered with `{key}`, so the sentence under an "
+                f"empty card is not the one for where that card lives (#316)"
+            )
+for path in STRINGS:
+    text = path.read_text(encoding="utf-8")
+    for key in ("contact_empty_hint", "contact_empty_hint_import", "contact_empty_hint_nowhere"):
+        if not re.search(rf'<string name="{key}">', text):
+            problems.append(f"`{key}` is missing from {path.parent.name}: a crash on an empty card (#316)")
+    said = re.search(r'<string name="contact_empty_hint_import">([^<]*)<', text)
+    if said and not re.search(r"import|importar", said.group(1).lower()):
+        problems.append(
+            f"`contact_empty_hint_import` ({path.parent.name}) no longer names the import, which is "
+            f"the one way a phone or an email reaches a local card (#316)"
+        )
+
 if problems:
     print("check-what-the-app-promises-about-the-address-book: FAIL")
     for p in problems:
@@ -247,5 +359,6 @@ if problems:
 
 print(
     f"check-what-the-app-promises-about-the-address-book: OK "
-    f"({len(found)} promises, each with a reason, and both halves of the honest one behind `addressBookUse`)"
+    f"({len(found)} promises, each with a reason, and both halves of the honest one behind `addressBookUse`; "
+    f"{len(agendas)} Spanish strings say agenda, all about the phone's; an empty card names its own way out)"
 )

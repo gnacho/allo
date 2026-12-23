@@ -174,7 +174,7 @@
     <string name="home_attention">Needs attention</string>
     <string name="home_all_clear">All caught up</string>
     <string name="home_all_clear_hint">Nothing coming up this week.</string>
-    <string name="orphans_hint">Their contact is no longer in this address book</string>
+    <string name="orphans_hint">Their contact is in none of the address books any more</string>
     <string name="orphans_title">Rows with nobody to belong to</string>
     <string name="orphans_body">These were stored against a contact that is no longer here, deleted on this phone or somewhere else. Removing them deletes them on the server too.</string>
     <string name="orphans_and_more">· and %1$d more</string>
@@ -262,6 +262,8 @@
     <string name="contact_birthday">Birthday</string>
     <string name="contact_empty">No data</string>
     <string name="contact_empty_hint">Edit the contact on the web to add phones or emails.</string>
+    <string name="contact_empty_hint_import">This card is only on this phone. Phones and emails can be copied in from the phone's address book with "Import from the phone".</string>
+    <string name="contact_empty_hint_nowhere">This card is only on this device, and phones and emails cannot be added to it here.</string>
     <string name="contact_nothing">Nothing yet</string>
     <string name="contact_nothing_hint">Tap "Log it" to add the first one.</string>
     <string name="contact_log">Log it</string>
