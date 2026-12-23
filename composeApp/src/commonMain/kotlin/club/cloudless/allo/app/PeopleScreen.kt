@@ -227,13 +227,9 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
             title = { Text(pluralStringResource(Res.plurals.people_delete_many, n, n)) },
             // Which book, by name, and what that means there: deleting from an
             // account is deleting in every other client of that address book,
-            // and deleting from the phone's own book is not.
-            text = {
-                Text(
-                    if (LocalBook.isLocal(book)) stringResource(Res.string.people_delete_many_hint_local)
-                    else stringResource(Res.string.people_delete_many_hint_account, bookName(book)),
-                )
-            },
+            // and deleting from the phone's own book is not. Shared with the
+            // sheet's own delete, which used to answer it differently (#300).
+            text = { Text(deleteHint(book, n)) },
             confirmButton = {
                 TextButton(onClick = {
                     ocrm.deleteContacts(picked)

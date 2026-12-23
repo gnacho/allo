@@ -514,6 +514,26 @@ fun bookName(book: String): String =
     if (LocalBook.isLocal(book)) stringResource(Res.string.book_local_name) else book
 
 /**
+ * What a deletion is about to do, for the book the people are in (#300).
+ *
+ * One function because there are two screens: a person's own sheet deletes one,
+ * and the list deletes however many are picked, and they used to answer this
+ * differently. The list asked which book and named it; the sheet had a sentence
+ * of its own that said *"Both are deleted from the server on the next sync"* on
+ * every phone, so deleting one person who was only ever on this phone, with no
+ * account connected, promised a server that did not exist - while deleting two
+ * of the same people, from the list, correctly said nothing leaves the phone.
+ *
+ * The number is a quantity rather than two keys for the same reason: English
+ * says *them* either way and Spanish does not, and a second key is a second
+ * place for the server sentence to come back.
+ */
+@Composable
+fun deleteHint(book: String, n: Int): String =
+    if (LocalBook.isLocal(book)) pluralStringResource(Res.plurals.people_delete_hint_local, n)
+    else pluralStringResource(Res.plurals.people_delete_hint_account, n, bookName(book))
+
+/**
  * The top of a list that is in selection mode: how many are picked, the way
  * out, select-all, and whatever applies to them (#118).
  *

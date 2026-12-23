@@ -207,8 +207,14 @@
     <string name="action_add_contact">New contact</string>
     <string name="people_new_contact">New contact</string>
     <string name="people_select_all">Select all</string>
-    <string name="people_delete_many_hint_local">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are only on this phone, so nothing leaves it.</string>
-    <string name="people_delete_many_hint_account">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</string>
+    <plurals name="people_delete_hint_local">
+        <item quantity="one">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are only on this phone, so nothing leaves it.</item>
+        <item quantity="other">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are only on this phone, so nothing leaves it.</item>
+    </plurals>
+    <plurals name="people_delete_hint_account">
+        <item quantity="one">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</item>
+        <item quantity="other">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. They are deleted from %1$s on the next sync, which means from everything else reading that address book.</item>
+    </plurals>
     <plurals name="people_selected">
         <item quantity="one">1 selected</item>
         <item quantity="other">%1$d selected</item>
@@ -269,7 +275,6 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_ok">OK</string>
     <string name="contact_delete_confirm">Delete %1$s?</string>
-    <string name="contact_delete_confirm_hint">Everything stored against them goes too, apart from a life event nobody else was at: that was written, so the app asks about it afterwards rather than taking it now. Both are deleted from the server on the next sync.</string>
     <string name="contact_deleted">Contact deleted</string>
     <string name="item_due">Due %1$s</string>
     <string name="item_finished">Finished</string>

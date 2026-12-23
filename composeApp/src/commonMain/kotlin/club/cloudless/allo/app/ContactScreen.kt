@@ -355,7 +355,10 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(Res.string.contact_delete_confirm, c.name)) },
-            text = { Text(stringResource(Res.string.contact_delete_confirm_hint)) },
+            // The book this person is in, not the open one and not "the server":
+            // the sheet reaches across books, and it had a sentence of its own
+            // that named a server on every phone (#300).
+            text = { Text(deleteHint(c.book, 1)) },
             confirmButton = {
                 TextButton(onClick = { ocrm.deleteContact(href); confirmDelete = false; nav.back(); notify(contactDeletedMsg) }) { Text(stringResource(Res.string.action_delete)) }
             },
