@@ -359,6 +359,9 @@
     <string name="export_finished">Hecha</string>
     <string name="export_born">Nacimiento</string>
     <string name="export_repeats">Repetición</string>
+    <string name="export_mood">Ánimo</string>
+    <string name="export_place">Dónde</string>
+    <string name="export_breed">Raza</string>
     <string name="export_about">Sobre esta persona</string>
     <string name="export_type">Tipo</string>
     <string name="export_date">Fecha</string>

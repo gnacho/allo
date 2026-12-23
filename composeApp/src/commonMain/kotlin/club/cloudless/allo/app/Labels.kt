@@ -8,6 +8,7 @@ import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Formats
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.JsonValue
+import club.cloudless.allo.core.Journal
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LifeEvents
 import club.cloudless.allo.core.Relationships
@@ -302,6 +303,15 @@ fun slugLabels(): Map<String, String> = buildMap {
 @Composable
 fun exportWords(): Export.Words {
     val slugs = slugLabels()
+    // The plural forms the sheets already use, read once with their `%1$d`
+    // still in them: the number is per row, so it is put in per row, while
+    // which words to put it between is decided here, where the words live.
+    val everyOf = mapOf(
+        "daily" to pluralStringResource(Res.plurals.every_n_days, 2),
+        "weekly" to pluralStringResource(Res.plurals.every_n_weeks, 2),
+        "monthly" to pluralStringResource(Res.plurals.every_n_months, 2),
+        "yearly" to pluralStringResource(Res.plurals.every_n_years, 2),
+    )
     return Export.Words(
         title = stringResource(Res.string.app_name),
         exportedOn = stringResource(Res.string.export_made_on),
@@ -331,6 +341,13 @@ fun exportWords(): Export.Words {
         cadences = Cadence.entries.associateWith { cadenceLabel(it) },
         unknownEnd = stringResource(Res.string.rel_unknown_end),
         kinds = Kind.entries.associateWith { kindLabel(it) },
+        moods = Journal.moods.associateWith { moodLabel(it) },
+        mood = stringResource(Res.string.export_mood),
+        place = stringResource(Res.string.export_place),
+        breed = stringResource(Res.string.export_breed),
+        whoWasThere = stringResource(Res.string.ev_who_was_there),
+        mentions = stringResource(Res.string.jr_mentions),
+        every = { slug, n -> everyOf[slug]?.replace("%1${'$'}d", n.toString()) },
         slug = { slugs[it] ?: it },
     )
 }
