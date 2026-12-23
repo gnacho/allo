@@ -3,8 +3,8 @@
     <string name="app_title">Allo</string>
 
     <!-- Tabs (App.kt) -->
-    <string name="tab_home">Home</string>
-    <string name="tab_contacts">Contacts</string>
+    <string name="tab_home">Today</string>
+    <string name="tab_contacts">People</string>
     <string name="tab_upcoming">Upcoming</string>
     <string name="tab_more">More</string>
 
@@ -162,16 +162,13 @@
     </plurals>
 
     <!-- Home (HomeScreen.kt) -->
-    <string name="home_title">Home</string>
+    <string name="home_title">Today</string>
     <string name="home_offline_changes">Offline · %1$s</string>
     <string name="home_synced">Synced %1$s</string>
     <string name="home_sync_problem">Sync is not working. Tap to see why.</string>
-    <string name="home_people">People</string>
-    <string name="home_upcoming_30d">Coming up · 30 days</string>
     <string name="home_open_tasks">Open tasks</string>
     <string name="home_favorites">Favorites</string>
     <string name="home_recent">Recently viewed</string>
-    <string name="home_attention">Needs attention</string>
     <string name="home_all_clear">All caught up</string>
     <string name="home_all_clear_hint">Nothing coming up this week.</string>
     <string name="orphans_hint">Their contact is in none of the address books any more</string>
@@ -179,11 +176,8 @@
     <string name="orphans_body">These were stored against a contact that is no longer here, deleted on this phone or somewhere else. Removing them deletes them on the server too.</string>
     <string name="orphans_and_more">· and %1$d more</string>
     <string name="orphans_keep">Keep them</string>
-    <string name="home_task_due">Task · %1$s</string>
-    <string name="home_stale_title">You haven't talked to %1$s in a while</string>
     <string name="home_this_person">this person</string>
-    <string name="home_last_contact">Last contact %1$d days ago</string>
-    <string name="home_timeline">Your timeline</string>
+    <string name="home_timeline">Latest</string>
     <string name="home_empty_title">Nothing here yet</string>
     <string name="home_empty_hint">What you log on a contact (calls, notes, gifts…) will show up here.</string>
     <plurals name="changes_pending">
@@ -234,7 +228,6 @@
 
     <!-- Contact (ContactScreen.kt) -->
     <string name="contact_tab_details">Details</string>
-    <string name="contact_tab_activity">Interactions</string>
     <string name="contact_tab_dates">Dates</string>
     <string name="contact_tab_people">Relationships</string>
     <string name="contact_tab_pets">Pets</string>
@@ -267,8 +260,6 @@
     <string name="contact_nothing">Nothing yet</string>
     <string name="contact_nothing_hint">Tap "Log it" to add the first one.</string>
     <string name="contact_log">Log it</string>
-    <string name="contact_log_for">Log it · %1$s</string>
-    <string name="contact_sheet_activity">Interaction (call, meeting…)</string>
     <string name="contact_sheet_date">Important date</string>
     <string name="action_saved">Saved</string>
     <string name="action_done">Done</string>
@@ -306,14 +297,11 @@
     <string name="upcoming_empty_hint">Birthdays and reminders show up here. Add them from a person's card.</string>
     <string name="bucket_overdue">Overdue</string>
     <string name="bucket_this_week">This week</string>
-    <string name="bucket_this_month">This month</string>
-    <string name="bucket_later">Later</string>
-    <string name="bucket_done">Done</string>
 
     <!-- More (OtherScreens.kt) -->
     <string name="more_title">More</string>
     <string name="more_book">Address book</string>
-    <string name="more_things">Things</string>
+    <string name="more_things">Your data</string>
     <string name="more_pets">Pets</string>
     <string name="more_export">Export everything</string>
     <string name="more_export_hint">One readable file with every person and everything written about them. Yours to keep wherever you keep your own backups.</string>
@@ -477,7 +465,6 @@
     <string name="date_kind_deceased">Passed away</string>
     <string name="date_kind_other">Other</string>
     <string name="form_what_happened">What happened</string>
-    <string name="act_with">With</string>
     <string name="form_title">Title</string>
     <string name="form_remind_me">Remind me…</string>
     <string name="form_date_name">Date name</string>
@@ -645,7 +632,6 @@
     <string name="ev_error_date">That date does not exist.</string>
     <string name="ev_error_day_without_month">A day needs its month.</string>
     <string name="ev_error_twice">Somebody is listed at this event twice.</string>
-    <string name="contact_tab_events">Life events</string>
     <string name="contact_sheet_life_event">Life event</string>
     <string name="mood_great">Great</string>
     <string name="mood_good">Good</string>
@@ -724,5 +710,49 @@
     <string name="cadence_monthly">Monthly</string>
     <string name="cadence_quarterly">Every three months</string>
     <string name="cadence_yearly">Once a year</string>
-    <string name="home_never_contacted">Nothing logged yet</string>
+
+    <!-- The redesign: rhythm, the two halves of a sheet, and writing things down. -->
+    <string name="home_quiet">It has been a while</string>
+    <string name="home_gift_idea">Gift idea: %1$s</string>
+    <string name="home_call_person">Call %1$s</string>
+    <string name="birthday_of">%1$s's birthday</string>
+    <string name="rhythm_spoke">You were in touch %1$s</string>
+    <string name="rhythm_nothing">Nothing logged</string>
+    <string name="rhythm_set">Set a rhythm</string>
+    <string name="people_all">Everyone</string>
+    <string name="people_favorites">Favorites</string>
+    <string name="people_quiet">A while ago</string>
+    <string name="people_filter_empty">Nobody here</string>
+    <string name="people_filter_empty_favorites">Star somebody on their page and they show up here.</string>
+    <string name="people_filter_empty_quiet">Everybody with a rhythm is within it.</string>
+    <string name="contact_tab_history">History</string>
+    <string name="contact_tab_about">About %1$s</string>
+    <string name="filter_all">Everything</string>
+    <string name="action_more">More options</string>
+    <string name="action_search">Search</string>
+    <string name="action_close">Close</string>
+    <string name="action_add_to">Add to %1$s</string>
+    <string name="log_more">More…</string>
+    <string name="log_who">Who is it about?</string>
+    <string name="log_when">When</string>
+    <string name="log_other_day">Another day</string>
+    <string name="form_who_else">Who else was there</string>
+    <string name="form_pick_day">Pick it on the calendar</string>
+    <string name="more_tasks">Tasks</string>
+    <plurals name="birthday_turns">
+        <item quantity="one">%1$s turns %2$d</item>
+        <item quantity="other">%1$s turns %2$d</item>
+    </plurals>
+    <plurals name="days_count">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="rhythm_silent">
+        <item quantity="one">%1$d day without talking</item>
+        <item quantity="other">%1$d days without talking</item>
+    </plurals>
+    <plurals name="rhythm_marks">
+        <item quantity="one">In touch on %1$d day this past year</item>
+        <item quantity="other">In touch on %1$d days this past year</item>
+    </plurals>
 </resources>

@@ -30,9 +30,6 @@ What this checks, for English and Spanish alike:
     with `stringResource` does not compile, but the composed sentences would
     happily take integers again.
 
-`home_last_contact` ("Last contact %1$d days ago") is deliberately allowed:
-`Feed.overdue` only reports somebody when `days > cadence.days` and the
-shortest cadence is a day, so it never prints one.
 """
 
 import re
@@ -74,7 +71,6 @@ NOT_A_COUNT = {
     "date_day_month_year": "a day and a year",
     "date_month_year": "a year",
     "orphans_and_more": "'and N more' has no noun after the number",
-    "home_last_contact": "Feed.overdue needs days > cadence.days, and the shortest cadence is a day, so it never prints one",
     "refused_why": "an HTTP status, not a quantity",
     "refused_why_plain": "an HTTP status, not a quantity",
 }

@@ -1,11 +1,6 @@
 package club.cloudless.allo.app
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -72,10 +67,10 @@ sealed interface Screen {
 private data class Tab(val screen: Screen, val label: StringResource, val icon: ImageVector)
 
 private val TABS = listOf(
-    Tab(Screen.Home, Res.string.tab_home, Icons.Filled.Home),
-    Tab(Screen.People, Res.string.tab_contacts, Icons.Filled.Person),
-    Tab(Screen.Upcoming, Res.string.tab_upcoming, Icons.Filled.Notifications),
-    Tab(Screen.More, Res.string.tab_more, Icons.Filled.Menu),
+    Tab(Screen.Home, Res.string.tab_home, AlloIcons.Today),
+    Tab(Screen.People, Res.string.tab_contacts, AlloIcons.Person),
+    Tab(Screen.Upcoming, Res.string.tab_upcoming, AlloIcons.Calendar),
+    Tab(Screen.More, Res.string.tab_more, AlloIcons.More),
 )
 
 class Navigator {
@@ -94,6 +89,17 @@ class Navigator {
      * unaffected.
      */
     var closeFirst: (() -> Boolean)? = null
+
+    /**
+     * Somebody whose sheet should open with the form for a new entry on it.
+     *
+     * Taken once and not part of the screen: the back stack is redrawn when
+     * somebody returns to it, and a sheet that remembered would open the form
+     * again every time they came back.
+     */
+    private var logging: String? = null
+    fun log(href: String) { logging = href; go(Screen.Contact(href)) }
+    fun takeLog(href: String): Boolean = (logging == href).also { if (it) logging = null }
 
     /** False when there is nothing to go back to (the platform then closes). */
     fun back(): Boolean {
@@ -168,7 +174,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
         ) { padding ->
             val m = Modifier.padding(padding)
             when (screen) {
-                Screen.Home -> HomeScreen(ocrm, nav, m)
+                Screen.Home -> HomeScreen(ocrm, nav, platform, notify, m)
                 Screen.People -> PeopleScreen(ocrm, nav, platform, notify, m)
                 Screen.Upcoming -> UpcomingScreen(ocrm, nav, notify, m)
                 Screen.More -> MoreScreen(ocrm, nav, platform, accent, notify, m)

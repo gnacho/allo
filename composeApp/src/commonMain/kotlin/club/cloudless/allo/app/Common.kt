@@ -21,9 +21,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,10 +33,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,6 +53,7 @@ import club.cloudless.allo.core.Palette
 import club.cloudless.allo.data.Ocrm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -60,7 +65,7 @@ import org.jetbrains.compose.resources.stringResource
  * `background` is set from `surface` rather than left alone, which it was
  * until now. Material's own default is #FEF7FF, a pink-tinted white nobody
  * here chose, and it is what a Scaffold paints the page with - so the app
- * opened on the window colour from `colors.xml` (#FAFBFF) and then repainted
+ * opened on the window colour from `colors.xml` and then repainted
  * itself a slightly different white a frame later.
  */
 private fun Palette.Scheme.light(): ColorScheme = lightColorScheme(
@@ -75,6 +80,14 @@ private fun Palette.Scheme.light(): ColorScheme = lightColorScheme(
     onSurface = Color(onSurface),
     surfaceVariant = Color(surfaceVariant),
     onSurfaceVariant = Color(onSurfaceVariant),
+    // Everything Material raises off the page - sheets, dialogs, menus, the
+    // navigation bar - is the same card the lists are made of. Left alone
+    // these are Material's own tints, which match nothing here.
+    surfaceContainerLowest = Color(card),
+    surfaceContainerLow = Color(card),
+    surfaceContainer = Color(card),
+    surfaceContainerHigh = Color(card),
+    surfaceContainerHighest = Color(surfaceVariant),
     outline = Color(outline),
     outlineVariant = Color(outlineVariant),
     background = Color(surface),
@@ -93,6 +106,14 @@ private fun Palette.Scheme.dark(): ColorScheme = darkColorScheme(
     onSurface = Color(onSurface),
     surfaceVariant = Color(surfaceVariant),
     onSurfaceVariant = Color(onSurfaceVariant),
+    // Everything Material raises off the page - sheets, dialogs, menus, the
+    // navigation bar - is the same card the lists are made of. Left alone
+    // these are Material's own tints, which match nothing here.
+    surfaceContainerLowest = Color(card),
+    surfaceContainerLow = Color(card),
+    surfaceContainer = Color(card),
+    surfaceContainerHigh = Color(card),
+    surfaceContainerHighest = Color(surfaceVariant),
     outline = Color(outline),
     outlineVariant = Color(outlineVariant),
     background = Color(surface),
@@ -128,12 +149,65 @@ fun OcrmTheme(
     accent: Palette.Accent = Palette.Accent.DEFAULT,
     dark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
-) = MaterialTheme(
-    colorScheme = remember(accent, dark) {
-        if (dark) Palette.dark(accent).dark() else Palette.light(accent).light()
-    },
-    content = content,
-)
+) {
+    val scheme = remember(accent, dark) { if (dark) Palette.dark(accent) else Palette.light(accent) }
+    CompositionLocalProvider(LocalScheme provides scheme) {
+        MaterialTheme(
+            colorScheme = remember(scheme) { if (dark) scheme.dark() else scheme.light() },
+            typography = alloTypography(),
+            content = content,
+        )
+    }
+}
+
+private val LocalScheme = staticCompositionLocalOf { Palette.light }
+
+/** The colours Material has no slot for. */
+object Allo {
+    val card: Color @Composable get() = Color(LocalScheme.current.card)
+    val late: Color @Composable get() = Color(LocalScheme.current.late)
+
+    /** Read off the scheme in force and not off the system, so that it is
+     *  right about a theme that was asked for by hand. */
+    val dark: Boolean @Composable get() = LocalScheme.current.surface == Palette.dark.surface
+}
+
+/**
+ * Onest, in the sizes this app uses.
+ *
+ * One family for everything, chosen because the screens are mostly names and
+ * it draws Latin, extended Latin and Cyrillic alike: a face that falls back to
+ * another one halfway down an address book is worse than no face at all.
+ */
+@Composable
+private fun alloTypography(): Typography {
+    val onest = FontFamily(
+        Font(Res.font.onest_regular, FontWeight.Normal),
+        Font(Res.font.onest_medium, FontWeight.Medium),
+        Font(Res.font.onest_semibold, FontWeight.SemiBold),
+        Font(Res.font.onest_bold, FontWeight.Bold),
+    )
+    return remember(onest) {
+        val m = Typography()
+        Typography(
+            displayLarge = m.displayLarge.copy(fontFamily = onest),
+            displayMedium = m.displayMedium.copy(fontFamily = onest),
+            displaySmall = m.displaySmall.copy(fontFamily = onest),
+            headlineLarge = m.headlineLarge.copy(fontFamily = onest),
+            headlineMedium = m.headlineMedium.copy(fontFamily = onest, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp),
+            headlineSmall = m.headlineSmall.copy(fontFamily = onest, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp),
+            titleLarge = m.titleLarge.copy(fontFamily = onest, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
+            titleMedium = m.titleMedium.copy(fontFamily = onest, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+            titleSmall = m.titleSmall.copy(fontFamily = onest, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+            bodyLarge = m.bodyLarge.copy(fontFamily = onest, letterSpacing = 0.sp),
+            bodyMedium = m.bodyMedium.copy(fontFamily = onest, fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
+            bodySmall = m.bodySmall.copy(fontFamily = onest, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp),
+            labelLarge = m.labelLarge.copy(fontFamily = onest, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+            labelMedium = m.labelMedium.copy(fontFamily = onest, letterSpacing = 0.sp),
+            labelSmall = m.labelSmall.copy(fontFamily = onest, letterSpacing = 0.sp),
+        )
+    }
+}
 
 /**
  * Whether a finished sync should leave something asking for the network
@@ -452,9 +526,7 @@ fun <T> load(ocrm: Ocrm, vararg keys: Any?, initial: T, read: () -> T): T {
 // question for the server's clients as a group and not something to settle by
 // quietly changing a list of colours here.
 
-internal val AVATAR_COLORS = listOf(
-    0xFF5B6CFF, 0xFF0E9F6E, 0xFFD97706, 0xFFDB2777, 0xFF7C3AED, 0xFF0891B2, 0xFFDC2626, 0xFF65A30D,
-).map { Color(it) }
+internal val AVATAR_COLORS = Palette.avatars.map { Color(it.pale) }
 
 /** Masked as it goes, which is what keeps it from going negative. */
 internal fun seedHash(seed: String): Int {
@@ -567,11 +639,13 @@ private val HANGS_ON = setOf(
 
 @Composable
 fun Avatar(name: String, seed: String = name, size: Dp = 40.dp) {
+    val tone = Palette.avatars[avatarIndex(seedHash(seed.ifEmpty { "?" }))]
+    val dark = Allo.dark
     Box(
-        Modifier.size(size).clip(CircleShape).background(avatarColor(seed)),
+        Modifier.size(size).clip(CircleShape).background(Color(if (dark) tone.deep else tone.pale)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials(name), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+        Text(initials(name), color = Color(if (dark) tone.pale else tone.deep), fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
     }
 }
 
@@ -579,9 +653,9 @@ fun Avatar(name: String, seed: String = name, size: Dp = 40.dp) {
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp),
     )
 }
 
@@ -618,6 +692,9 @@ fun shortDate(d: CivilDate, today: CivilDate): String {
     val m = stringResource(MONTHS[d.month - 1])
     return if (d.year == today.year) "${d.day} $m" else "${d.day} $m ${d.year}"
 }
+
+@Composable
+fun shortMonth(month: Int): String = stringResource(MONTHS[month - 1])
 
 @Composable
 fun longMonth(month: Int): String = stringResource(MONTHS_LONG[month - 1])

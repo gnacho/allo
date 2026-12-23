@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -25,6 +24,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,20 +38,58 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
+import club.cloudless.allo.core.Cadence
+import club.cloudless.allo.core.Feed
+import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LocalBook
+import club.cloudless.allo.core.Rhythm
 import club.cloudless.allo.data.Ocrm
 import club.cloudless.allo.data.SqlStore
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+
+/** What the list is narrowed to while nobody in particular is being looked for. */
+private enum class PeopleFilter(val label: StringResource) {
+    ALL(Res.string.people_all),
+    FAVORITES(Res.string.people_favorites),
+    QUIET(Res.string.people_quiet),
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (String) -> Unit, modifier: Modifier) {
     var query by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
-    val rows = load(ocrm, query, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactList(query) }
+    var filter by remember { mutableStateOf(PeopleFilter.ALL) }
+    val found = load(ocrm, query, initial = emptyList<Ocrm.ContactRow>()) { ocrm.contactList(query) }
+    // Every book's, though the list is one book's: a lunch filed under a card
+    // in another one was still a lunch with them (#127).
+    val last = load(ocrm, initial = emptyMap<String, Long>()) { Feed.lastActivity(ocrm.itemsOfKindEverywhere(Kind.ACTIVITY)) }
+    val now = ocrm.nowSeconds()
+    val rhythms = remember(found, last) { found.associate { it.href to Rhythm.of(Cadence.of(it.card), last[it.uid], now) } }
+    // A filter narrows what is being browsed and steps aside for a search,
+    // which is after somebody in particular: finding nobody because a chip was
+    // left on is a search that lies.
+    val rows = if (query.isNotBlank()) found else found.filter {
+        when (filter) {
+            PeopleFilter.ALL -> true
+            PeopleFilter.FAVORITES -> it.favorite
+            PeopleFilter.QUIET -> rhythms[it.href] is Rhythm.State.Past || rhythms[it.href] == Rhythm.State.Unknown
+        }
+    }
     // Who is in the other books, for the moment this screen would otherwise
     // say "try another part of the name" about somebody the phone is holding
     // (#192). Asked while typing rather than after the fact, so the answer is
@@ -91,6 +130,7 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                     }
                 }
             } else {
+                ScreenTitle(stringResource(Res.string.tab_contacts))
                 if (books.size > 1) BookPicker(books, book, ocrm::selectBook)
                 OutlinedTextField(
                     value = query,
@@ -98,10 +138,25 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     placeholder = { Text(stringResource(Res.string.people_search_placeholder)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Allo.card,
+                        unfocusedContainerColor = Allo.card,
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
                 )
+                if (query.isBlank() && found.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (f in PeopleFilter.entries) {
+                            FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(f.label)) })
+                        }
+                    }
+                }
             }
-            if (rows.isEmpty()) {
+            if (query.isBlank() && found.isNotEmpty() && rows.isEmpty()) {
+                EmptyState(stringResource(Res.string.people_filter_empty), stringResource(if (filter == PeopleFilter.QUIET) Res.string.people_filter_empty_quiet else Res.string.people_filter_empty_favorites))
+            } else if (rows.isEmpty()) {
                 EmptyState(
                     if (query.isBlank()) stringResource(Res.string.people_empty)
                     // "No one matches Nina" over "she is in another book" is
@@ -132,40 +187,27 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                     }
                 }
             }
-            LazyColumn {
-                var lastLetter = ""
-                for (c in rows) {
-                    // Grouped by the same accent-folded key the list is sorted by, so "Álvaro"
-                    // sits under A and no header repeats.
-                    val letter = SqlStore.sortKey(c.name).take(1).uppercase()
-                    if (query.isBlank() && letter != lastLetter) {
-                        lastLetter = letter
+            LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                // Letters once there are enough people to get lost among. Under
+                // that they are a header for every one or two rows, and the
+                // screen is more headers than people.
+                val lettered = query.isBlank() && rows.size > 15
+                // Grouped by the same accent-folded key the list is sorted by,
+                // so "Álvaro" sits under A and no header repeats.
+                val groups = if (lettered) rows.groupBy { SqlStore.sortKey(it.name).take(1).uppercase() } else mapOf("" to rows)
+                for ((letter, group) in groups) {
+                    if (letter.isNotEmpty()) {
                         item(key = "h$letter") {
-                            Text(letter, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 20.dp, top = 12.dp))
+                            Text(letter, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 28.dp, top = 16.dp, bottom = 6.dp))
                         }
+                    } else {
+                        item(key = "top") { Box(Modifier.padding(top = 8.dp)) }
                     }
-                    item(key = c.href) {
-                        ListItem(
-                            headlineContent = { Text(c.name.ifBlank { stringResource(Res.string.contact_no_name) }) },
-                            supportingContent = {
-                                val sub = listOfNotNull(c.card.organization, c.card.phones.firstOrNull() ?: c.card.emails.firstOrNull()).joinToString(" · ")
-                                if (sub.isNotEmpty()) Text(sub)
-                            },
-                            leadingContent = {
-                                // The avatar becomes the tick, rather than the
-                                // tick appearing next to it: two marks for one
-                                // person reads as two things to understand.
-                                if (selecting) Checkbox(checked = c.href in picked, onCheckedChange = null)
-                                else Avatar(c.name, c.uid)
-                            },
-                            trailingContent = {
-                                when {
-                                    c.conflict -> Icon(Icons.Filled.Warning, stringResource(Res.string.contact_conflict_icon), tint = MaterialTheme.colorScheme.tertiary)
-                                    c.favorite -> Icon(Icons.Filled.Star, stringResource(Res.string.contact_favorite_icon), tint = MaterialTheme.colorScheme.primary)
-                                }
-                            },
-                            modifier = Modifier.combinedClickable(
+                    itemsIndexed(group, key = { _, c -> c.href }) { i, c ->
+                        GroupRow(
+                            i, group.size,
+                            Modifier.combinedClickable(
                                 // A long press starts the mode and a tap works
                                 // it, which is how every list on the phone
                                 // behaves; while it is off, a tap still opens
@@ -177,7 +219,9 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                                     else nav.go(Screen.Contact(c.href))
                                 },
                             ),
-                        )
+                        ) {
+                            PersonLine(c, rhythms[c.href] ?: Rhythm.State.None, ticked = if (selecting) c.href in picked else null)
+                        }
                     }
                 }
                 // Only when the open book had nothing: a merged list would
@@ -219,7 +263,7 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
         // people already picked, and "add somebody" is the wrong button to have
         // under a thumb that is deleting.
         if (!selecting) {
-            FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+            FloatingActionButton(onClick = { adding = true }, containerColor = floating(), contentColor = onFloating(), modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
                 Icon(Icons.Filled.Add, stringResource(Res.string.action_add_contact))
             }
         }
@@ -273,3 +317,44 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
         )
     }
 }
+
+/**
+ * Somebody in the list: who they are, and how things stand with them.
+ *
+ * [ticked] is null outside a selection. In one, the avatar becomes the tick,
+ * rather than the tick appearing next to it: two marks for one person reads as
+ * two things to understand.
+ */
+@Composable
+private fun PersonLine(c: Ocrm.ContactRow, rhythm: Rhythm.State, ticked: Boolean?) {
+    val cadence = Cadence.of(c.card)
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+            if (ticked != null) Checkbox(checked = ticked, onCheckedChange = null) else RhythmAvatar(c.name, c.uid, rhythm)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(c.name.ifBlank { stringResource(Res.string.contact_no_name) }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The number only when there is no rhythm to show in its place. A
+            // line with everything on it is a line nobody finds anything in.
+            val sub = listOfNotNull(
+                c.card.organization?.takeIf { it.isNotBlank() },
+                if (cadence != null) cadenceLabel(cadence) else c.card.phones.firstOrNull() ?: c.card.emails.firstOrNull(),
+            ).joinToString(" · ")
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        when (rhythm) {
+            Rhythm.State.None -> Unit
+            Rhythm.State.Unknown -> Said(stringResource(Res.string.rhythm_nothing), MaterialTheme.colorScheme.onSurfaceVariant)
+            is Rhythm.State.Past -> Said(pluralStringResource(Res.plurals.days_count, rhythm.days.toInt(), rhythm.days.toInt()), MaterialTheme.colorScheme.tertiary)
+            is Rhythm.State.Within ->
+                Said(if (rhythm.days == 0L) stringResource(Res.string.date_today) else pluralStringResource(Res.plurals.days_count, rhythm.days.toInt(), rhythm.days.toInt()), MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when {
+            c.conflict -> Icon(Icons.Filled.Warning, stringResource(Res.string.contact_conflict_icon), Modifier.padding(start = 10.dp).size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
+            c.favorite -> Icon(Icons.Filled.Star, stringResource(Res.string.contact_favorite_icon), Modifier.padding(start = 10.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun Said(text: String, color: Color) = Text(text, style = MaterialTheme.typography.labelMedium, color = color)
