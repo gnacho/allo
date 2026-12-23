@@ -2,7 +2,7 @@
 """
 Nothing somebody typed is thrown away because a server said no.
 
-Three bugs with one shape, two of them closed before this gate existed:
+Four bugs with one shape, two of them closed before this gate existed:
 
   #92  - a revoked token made the outbox drop every queued op, so a note
          written a minute earlier was deleted having never been sent anywhere.
@@ -20,6 +20,20 @@ Three bugs with one shape, two of them closed before this gate existed:
                      rejectedItems (what the screen can open)=0
                      informe: rejected=1  offline=false  -> "Synced"
                      readAgain llamado 1 vez
+
+  #270 - and then the re-read that #234's branch asks for erased the mark it
+         had just written. Both pulls build each row out of the server's
+         answer, a server's answer says nothing about a refusal, and the upsert
+         they used writes every column from the row it is handed. Measured over
+         the real `syncNow`, with the only difference being whether the
+         server's change log answers:
+
+             el pull responde    refused=false  razon=nada  lo escrito=nada  la lista=0
+             el pull congelado   refused=true   title: not allowed  conservado  1 fila
+
+         Closed by `upsertItemFromServer`, which leaves those four columns
+         alone. The test positioned to catch it was asserting it instead, on
+         #138's reasoning that there was nothing of anybody's to keep.
 
 The shape is always the same: the server refuses, the op is dropped - which is
 right, a 400 about the content is a 400 for ever - and the words go with it.
@@ -226,6 +240,62 @@ else:
                 f"refused edit that moved a date is shown under one day and sorted under another (#250)"
             )
 
+# And the step after the mark: the re-read the refusal itself asks for. Both
+# pulls build a row out of what a server answered, and a server answers nothing
+# about a refusal, so writing such a row with the plain upsert sets all four
+# columns back to their defaults - in the same run that wrote them (#270).
+PULLS = {
+    "shared/src/commonMain/kotlin/club/cloudless/allo/core/PrmSync.kt": "the module's change log",
+    "shared/src/commonMain/kotlin/club/cloudless/allo/core/FileSync.kt": "the files read back off the server",
+}
+
+for path, what in PULLS.items():
+    src = (ROOT / path).read_text(encoding="utf-8")
+    # A row built from scratch, which is what a pull does: the other callers
+    # here write `copy(...)` of a row they have just read, and those keep the
+    # columns because the row they copied has them.
+    for built in re.finditer(r"store\.upsertItem\(\s*\n\s*Item\(", src):
+        line = src[: built.start()].count("\n") + 1
+        problems.append(
+            f"a pull writes a row it built from {what} with `store.upsertItem`, which writes every column "
+            f"from that row - so the refusal goes back to never having happened, erased by the re-read the "
+            f"refusal asked for. Use `upsertItemFromServer` [{path}:{line}] (#270)"
+        )
+
+STORE = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Ports.kt"
+if "fun upsertItemFromServer" not in STORE.read_text(encoding="utf-8"):
+    problems.append(
+        "`LocalStore` no longer has a way to write a row as a server has it, so every pull is back to "
+        "deciding what a refusal column means (#270)"
+    )
+
+# The statements themselves, because a column can be set to null in SQL just as
+# easily as in Kotlin. Two statements and not an upsert: the dialect is the
+# SQLite of `minSdk 26`, and 3.18 has no `ON CONFLICT DO UPDATE`.
+SQL = ROOT / "shared/src/commonMain/sqldelight/club/cloudless/allo/db/Ocrm.sq"
+sql = SQL.read_text(encoding="utf-8")
+for name in ("insertItemFromServer", "updateItemFromServer"):
+    stmt = re.search(rf"(?m)^{name}:\n(.*?);\n", sql, re.S)
+    if not stmt:
+        problems.append(f"`{name}` is not in the schema, so what a pull writes is unchecked here (#270)")
+    elif "rejected_" in stmt.group(1):
+        problems.append(
+            f"`{name}` names a refusal column. What a server answered has nothing to say about one, and "
+            f"saying it in SQL loses the words just as thoroughly (#270)"
+        )
+
+# The fake the shared tests run against, which is where the rule is measured
+# more often than against the database.
+FAKES = ROOT / "shared/src/commonTest/kotlin/club/cloudless/allo/core/Fakes.kt"
+fake = re.search(r"override fun upsertItemFromServer\(item: Item\) \{(.*?)\n    \}", FAKES.read_text(encoding="utf-8"), re.S)
+if not fake:
+    problems.append("the in-memory store does not implement `upsertItemFromServer`, so the tests measure something else")
+elif "rejectedAt = held" not in fake.group(1):
+    problems.append(
+        "the in-memory store's `upsertItemFromServer` does not carry the refusal over, so every test using "
+        "it would pass with the database getting this wrong (#270)"
+    )
+
 if problems:
     print("check-a-refusal-keeps-what-was-written: FAIL")
     for p in problems:
@@ -236,5 +306,6 @@ print(
     f"check-a-refusal-keeps-what-was-written: OK "
     f"({len(branches)} branches of the refusal, {len(CARRIES_NOTHING_TYPED)} ops written off with a reason, "
     f"the mark carries the wording, and the forms open on it, as do the "
-    f"{len(SHOWS_WHAT_WAS_WRITTEN)} places that show a row back to whoever wrote it)"
+    f"{len(SHOWS_WHAT_WAS_WRITTEN)} places that show a row back to whoever wrote it, "
+    f"and the {len(PULLS)} pulls write rows without touching any of it)"
 )
