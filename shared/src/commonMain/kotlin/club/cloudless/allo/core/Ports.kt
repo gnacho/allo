@@ -1,6 +1,6 @@
 package club.cloudless.allo.core
 
-/**
+/*
  * The edges of the core. The app implements them with Ktor and SQLDelight;
  * the tests implement them with plain maps. Nothing in the core knows about
  * HTTP or SQL.
@@ -158,8 +158,7 @@ interface LocalStore {
      * One statement rather than reading the row back and writing it out: the
      * outbox is holding the op that was refused, not the row, and the row is
      * not otherwise changing.
-     */
-    /**
+     *
      * @param input what the refused op carried, for an edit, and null for a
      *   create - where the row itself is still what was written (#234).
      */

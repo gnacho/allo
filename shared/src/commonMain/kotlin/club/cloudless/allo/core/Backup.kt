@@ -461,25 +461,9 @@ object Backup {
         )
     }
 
-    /**
-     * What to write, given what is already here.
-     *
-     * One rule above all the others: **a restore can only put things back,
-     * never take things away.** A file from last month restored onto a phone
-     * used since cannot wipe the weeks in between - a backup that can destroy
-     * data is worse than no backup at all, because it is used in the moment
-     * somebody is already panicking.
-     */
     /** The UID on a card, or null for one this build cannot read. */
     private fun uidOf(c: StoredContact): String? = runCatching { VCard.parse(c.vcard).uid }.getOrNull()
 
-    /**
-     * Properties a card may only hold one of, where the fullest copy's answer
-     * stands rather than a second line being written.
-     *
-     * A card with two `BDAY` lines is a card no other client reads straight,
-     * and a second `FN` is a person with two names in every list.
-     */
     /**
      * The one card for somebody the file holds more than once under what is
      * now a single href (#256).
@@ -524,7 +508,15 @@ object Backup {
             conflict = null,
         )
     }
-
+    /**
+     * What to write, given what is already here.
+     *
+     * One rule above all the others: **a restore can only put things back,
+     * never take things away.** A file from last month restored onto a phone
+     * used since cannot wipe the weeks in between - a backup that can destroy
+     * data is worse than no backup at all, because it is used in the moment
+     * somebody is already panicking.
+     */
     fun plan(content: Content, here: List<StoredContact>, items: List<Item>, queued: List<PendingOp> = emptyList()): Plan {
         val hrefs = here.map { it.href }.toSet()
         val mine = items.associateBy { it.localId }

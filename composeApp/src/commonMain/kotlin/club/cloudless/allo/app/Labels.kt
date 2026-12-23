@@ -16,8 +16,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Wording for the server's slugs. The web app's catalogue
- *  (`relationship-types`, `pet-species`) has more; these cover the lists. */
+// Wording for the server's slugs. The web app's catalogue
+// (`relationship-types`, `pet-species`) has more; these cover the lists.
 
 /** How often somebody is worth hearing from. Null is the default and is
  *  worded as a choice ("never remind me") rather than as a blank. */

@@ -86,19 +86,6 @@ object Mirror {
     }
 
     /**
-     * The card a vCard should become, or null when it should not appear in the
-     * address book at all.
-     *
-     * Nothing without a UID: the UID is how a card is found again next time,
-     * and a row the mirror cannot find again is a row it can only duplicate.
-     * No groups either - a group is a list of people, and filing it as a
-     * person puts "Family" in the dialer between two actual humans.
-     *
-     * Somebody with no name and no way of reaching them is skipped as well,
-     * for the same reason the importer skips them: they are a leftover row of
-     * some account rather than a person.
-     */
-    /**
      * Whether a name's parts spell out the name itself.
      *
      * Android does not keep `StructuredName.DISPLAY_NAME` as it is handed
@@ -137,7 +124,19 @@ object Mirror {
             order.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.joinToString(" ") == n
         }
     }
-
+    /**
+     * The card a vCard should become, or null when it should not appear in the
+     * address book at all.
+     *
+     * Nothing without a UID: the UID is how a card is found again next time,
+     * and a row the mirror cannot find again is a row it can only duplicate.
+     * No groups either - a group is a list of people, and filing it as a
+     * person puts "Family" in the dialer between two actual humans.
+     *
+     * Somebody with no name and no way of reaching them is skipped as well,
+     * for the same reason the importer skips them: they are a leftover row of
+     * some account rather than a person.
+     */
     fun card(vcard: String): Card? {
         val v = runCatching { VCard.parse(vcard) }.getOrNull() ?: return null
         if (v.isGroup) return null

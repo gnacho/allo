@@ -7,12 +7,13 @@ package club.cloudless.allo.core
  * people whose last activity is more than `staleDays` old.
  */
 object Feed {
-    /** Somebody the attention list can be about, with the rhythm they were
-     *  given, if any. Null is the default and means never chased. */
     /**
      * Somebody in the book, with the two things about them that are written on
      * their card rather than in a row: the rhythm they were given, and their
      * birthday.
+     *
+     * [cadence] null is the default and means never chased, which is what
+     * keeps the attention list to the people who were put there on purpose.
      *
      * [birthday] is `(year?, month, day)` straight off `BDAY`, year-less when
      * the card has no year. It travels here rather than being copied into a
@@ -153,15 +154,6 @@ object Feed {
     )
 
     /**
-     * When the thing itself happened, for the two kinds that carry a date of
-     * their own and can be written years afterwards. Null for everything else,
-     * where the row is the record and its timestamps are the date.
-     *
-     * Used by both the timeline and the tabs, because a list that disagrees
-     * with the timeline about the order of the same rows is two answers to one
-     * question.
-     */
-    /**
      * The contacts a row is about: the sheet it belongs to, or, for the two
      * kinds that belong to the book, the people named inside it.
      *
@@ -173,7 +165,15 @@ object Feed {
         Kind.JOURNAL_ENTRY -> Journal.mentionsOf(i.data)
         else -> listOfNotNull(i.contact)
     }
-
+    /**
+     * When the thing itself happened, for the two kinds that carry a date of
+     * their own and can be written years afterwards. Null for everything else,
+     * where the row is the record and its timestamps are the date.
+     *
+     * Used by both the timeline and the tabs, because a list that disagrees
+     * with the timeline about the order of the same rows is two answers to one
+     * question.
+     */
     fun ownDate(i: Item): Long? = when (i.kind) {
         Kind.LIFE_EVENT -> LifeEvents.happenedAt(i.data)
         Kind.JOURNAL_ENTRY -> Journal.writtenAbout(i.data)

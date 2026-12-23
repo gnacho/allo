@@ -250,11 +250,6 @@ class Settings(context: Context) {
         get() = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty()
         set(v) = prefs.edit().putStringSet(KEY_IDS, v).apply()
 
-    /**
-     * What has been put off until tomorrow. Here rather than in the database
-     * for the same reason as the line above: "not this morning" is a thing
-     * this phone was told, not a thing the server and the phone agree on.
-     */
     /** Whether the phone's own calls are watched at all. Off until asked for. */
     var callsEnabled: Boolean
         get() = prefs.getBoolean(KEY_CALLS, false)
@@ -268,7 +263,11 @@ class Settings(context: Context) {
     var lastCallAt: Long
         get() = prefs.getLong(KEY_LAST_CALL, 0)
         set(v) = prefs.edit().putLong(KEY_LAST_CALL, v).apply()
-
+    /**
+     * What has been put off until tomorrow. Here rather than in the database
+     * for the same reason as the line above: "not this morning" is a thing
+     * this phone was told, not a thing the server and the phone agree on.
+     */
     var snoozed: Snooze.State
         get() = Snooze.decode(prefs.getStringSet(KEY_SNOOZED, emptySet()).orEmpty())
         set(v) = prefs.edit().putStringSet(KEY_SNOOZED, Snooze.encode(v)).apply()

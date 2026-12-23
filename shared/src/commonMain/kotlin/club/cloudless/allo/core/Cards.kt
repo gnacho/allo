@@ -19,8 +19,9 @@ object Cards {
     /**
      * The properties a card may only hold one of.
      *
-     * A card with two `BDAY` lines is a card no client reads straight, so for
-     * these the fullest copy's answer stands rather than both being written.
+     * A card with two `BDAY` lines is a card no client reads straight, and a
+     * second `FN` is a person with two names in every list, so for these the
+     * fullest copy's answer stands rather than both being written.
      */
     private val ONCE = setOf("VERSION", "UID", "FN", "N", "BDAY", "ORG", "NOTE", "NICKNAME", "REV", "PRODID", "KIND", "ANNIVERSARY")
 
