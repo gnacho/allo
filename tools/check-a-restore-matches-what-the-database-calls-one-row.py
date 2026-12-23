@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """A restore matches a row by everything the database calls the same row (#296).
 
-`restore_confirm_body` promises that anything already here is kept as it is and
-that a backup from before today cannot undo what was written since. Whether
-that holds comes down to one question: when is a row in the file the row that
-is already here?
+`restore_confirm_body` promises that nothing is ever deleted and that a backup
+from before today cannot undo what was written since. Whether that holds comes
+down to one question: when is a row in the file the row that is already here?
 
 `Backup.plan` used to answer it with `local_id` alone. But `local_id` is this
 phone's own name for a row - a row read back from a server is given a fresh one
@@ -135,8 +134,8 @@ if "itemsOverwritten" not in backup:
     )
 if "Res.plurals.restore_done_over" not in screen:
     problems.append(
-        "the restore says nothing about rows written over an older version, while the dialog before "
-        "it promised that anything already here is kept as it is (#296)"
+        "the restore says nothing about rows written over an older version, and the dialog before "
+        "it is where somebody decides to point a file at a phone they are using (#296)"
     )
 if "plan.itemsOverwritten" not in screen or "- plan.itemsOverwritten" not in screen:
     problems.append(
@@ -151,6 +150,51 @@ for lang, path in STRINGS.items():
             f"result of a restore would not be told a row was replaced (#296)"
         )
 
+# 4. And what is read before the restore does not deny it (#302).
+#
+# #296 reported the overwrite and stopped there. The two sentences read on the
+# way in still said the opposite: the button promised a restore only *puts back
+# what is missing*, and the confirmation promised *anything already here is kept
+# as it is*. Measured on a device, seconds apart: a row saying `LO QUE VEO EN
+# PANTALLA` came back as the file's `Incoming call`, under a confirmation that
+# had just said nothing already here changes.
+#
+# These two are read at the moment somebody decides whether to point a backup at
+# a phone they are still using, so each of them has to say which version wins
+# rather than deny there is a contest - in both languages, because half the
+# people reading it read the other one.
+BEFORE = ("restore_confirm_body", "more_restore_hint")
+DENIES = {
+    "en": ("kept as it is", "is left as it is"),
+    "es": ("se queda como está", "se mantiene como está"),
+}
+WINS = {"en": ("newer version",), "es": ("más nueva",)}
+for lang, path in STRINGS.items():
+    text = path.read_text(encoding="utf-8")
+    for key in BEFORE:
+        said = re.search(rf'name="{key}">([^<]*)<', text)
+        if not said:
+            print(
+                "check-a-restore-matches-what-the-database-calls-one-row: CANNOT CHECK\n"
+                f"  - `{key}` is not in the {lang} strings, and it is one of the two sentences read\n"
+                f"    before a restore - whether they deny the overwrite is the whole of #302"
+            )
+            sys.exit(2)
+        value = said.group(1)
+        for denial in DENIES[lang]:
+            if denial in value:
+                problems.append(
+                    f"`{key}` ({lang}) says a row already here is kept as it is, and a row the file "
+                    f"has a newer version of is written over. That is #302: the result counts the "
+                    f"replacement the sentence before it denies."
+                )
+        if not any(w in value for w in WINS[lang]):
+            problems.append(
+                f"`{key}` ({lang}) no longer says that a newer version in the file wins, so somebody "
+                f"pointing a backup at a phone they are using is not told what it can change (#302)"
+            )
+
+
 if problems:
     print("check-a-restore-matches-what-the-database-calls-one-row: FAIL")
     for p in problems:
@@ -159,5 +203,6 @@ if problems:
 
 print(
     "check-a-restore-matches-what-the-database-calls-one-row: OK "
-    "(a restore matches every identity the database has, writes onto the row that is here, and says so)"
+    "(a restore matches every identity the database has, writes onto the row that is here, says so, "
+    "and what is read before it says which version wins)"
 )

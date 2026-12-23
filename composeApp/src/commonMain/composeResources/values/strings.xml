@@ -320,9 +320,9 @@
     <string name="more_backup_hint">One file with everything, including what has not been uploaded yet, so a new phone can be put back the way this one is.</string>
     <string name="backup_done">Backup saved</string>
     <string name="more_restore">Restore a backup</string>
-    <string name="more_restore_hint">Reads a backup file and puts back what is missing. It never deletes anything.</string>
+    <string name="more_restore_hint">Reads a backup file and puts back what is missing. Where it has a newer version of something already here, that one wins. It never deletes anything.</string>
     <string name="restore_confirm_title">Restore a backup?</string>
-    <string name="restore_confirm_body">Whatever is in the file and not on this phone is added. Anything already here is kept as it is, and nothing is deleted, so a backup from before today cannot undo what you have written since.</string>
+    <string name="restore_confirm_body">Whatever is in the file and not on this phone is added. Anything already here stays, and nothing is ever deleted. Where the file has a newer version of something that is here, that one wins, so a backup from before today cannot undo what you have written since.</string>
     <string name="action_restore">Choose file</string>
     <string name="restore_not_a_backup">That file is not an Allo backup</string>
     <string name="restore_nothing_chosen">Nothing restored</string>

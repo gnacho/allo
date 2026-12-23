@@ -317,9 +317,9 @@
     <string name="more_backup_hint">Un fichero con todo, incluido lo que aún no se ha subido, para dejar un móvil nuevo igual que este.</string>
     <string name="backup_done">Copia guardada</string>
     <string name="more_restore">Restaurar una copia</string>
-    <string name="more_restore_hint">Lee un fichero de copia y repone lo que falte. No borra nada nunca.</string>
+    <string name="more_restore_hint">Lee un fichero de copia y repone lo que falte. Si tiene una versión más nueva de algo que ya está aquí, gana esa. No borra nada nunca.</string>
     <string name="restore_confirm_title">¿Restaurar una copia?</string>
-    <string name="restore_confirm_body">Se añade lo que esté en el fichero y no en este móvil. Lo que ya está aquí se queda como está y no se borra nada, así que una copia anterior a hoy no puede deshacer lo que hayas escrito desde entonces.</string>
+    <string name="restore_confirm_body">Se añade lo que esté en el fichero y no en este móvil. Lo que ya está aquí se queda y no se borra nada nunca. Si el fichero tiene una versión más nueva de algo que está aquí, gana esa, así que una copia anterior a hoy no puede deshacer lo que hayas escrito desde entonces.</string>
     <string name="action_restore">Elegir fichero</string>
     <string name="restore_not_a_backup">Ese fichero no es una copia de Allo</string>
     <string name="restore_nothing_chosen">No se ha restaurado nada</string>
