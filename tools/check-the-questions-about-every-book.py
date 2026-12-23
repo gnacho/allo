@@ -19,6 +19,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OCRM = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/data/Ocrm.kt"
+ORPHANS = ROOT / "shared/src/commonMain/kotlin/club/cloudless/allo/core/Orphans.kt"
+STRINGS = {
+    "en": ROOT / "composeApp/src/commonMain/composeResources/values/strings.xml",
+    "es": ROOT / "composeApp/src/commonMain/composeResources/values-es/strings.xml",
+}
 
 # Must ask the wide question. The name is not the test here - these are the
 # four that were measured to be wrong and the two halves of the importer - so
@@ -459,6 +464,80 @@ elif "flatMap { card -> card.all(\"TEL\")" not in calls.group(1):
         "and a ringing phone has no second chance to look somebody up (#258)"
     )
 
+# --- what a deletion takes, and the one thing it leaves (#264) ---------------
+#
+# The confirmation says *everything stored against them goes too*, and three
+# times it was not true: #146 a relationship filed under somebody else and
+# pointing at her, #148 her rows in a book her card was not in, and #264 a life
+# event she was the only person at.
+#
+# The first two were defects and were fixed. The third is a decision, written
+# down in `MendRefsTest`: *an event is something that was written, and the
+# review exists to say what is about to go*. What was wrong there was only what
+# the app said about it. Measured: delete her, and the one row left is offered
+# back as *stored against a contact that is no longer here, deleted somewhere
+# else and the deletion arrived by sync* - nothing was deleted somewhere else
+# and nothing arrived by sync. The confirmation a second earlier had promised
+# the opposite, and then the review blamed another client for a row this phone
+# had made the moment before.
+#
+# So two things are checked, and neither can be seen by a test: there is no UI
+# test infrastructure in `composeApp`.
+DELETION_TAKES = {
+    "mine": "her own rows, in every book one of them is filed under (#148)",
+    "theirs": "the relationships filed under somebody else that point at her (#146)",
+}
+# `removeOrphans` deletes a list here too - `orphansEverywhere().forEach { ... }`
+# - and matched an empty group, which is how this check first passed while
+# reading nothing at all. Only a sum of names is the deletion's own list.
+takes = next(
+    (m for m in re.finditer(r"\(([^()]+)\)\.forEach \{ crm\.delete", OCRM.read_text()) if "+" in m.group(1)),
+    None,
+)
+if not takes:
+    problems.append(
+        "`deleteOne` no longer deletes a list of rows in one expression, so what a "
+        "deletion takes with it cannot be read here (#146, #148)."
+    )
+else:
+    for name, what in DELETION_TAKES.items():
+        if not re.search(rf"\b{name}\b", takes.group(1)):
+            problems.append(
+                f"`deleteOne` deletes `{takes.group(1).strip()}` and no longer takes `{name}`: "
+                f"{what}. The confirmation says *everything stored against them goes too*, and "
+                f"each of those was a time it was not true."
+            )
+
+# And while a life event can be left behind - which is what `nobodyLeftAt` is
+# for - every confirmation that promises everything goes has to say so, and the
+# review must not put it down to a sync.
+LEAVES_AN_EVENT = "nobodyLeftAt" in ORPHANS.read_text() if ORPHANS.is_file() else False
+PROMISES = ("people_delete_many_hint_local", "people_delete_many_hint_account", "contact_delete_confirm_hint")
+SAYS_IT = {"en": "life event", "es": "hito vital"}
+BLAMES_SYNC = {"en": "this phone", "es": "este teléfono"}
+for lang, path in STRINGS.items():
+    if not path.is_file():
+        continue
+    text = path.read_text(encoding="utf-8")
+    for key in PROMISES:
+        said = re.search(rf'name="{key}">([^<]*)<', text)
+        if not said:
+            problems.append(f"  {key} is missing from strings.xml ({lang}), and it is a promise about a deletion (#264).")
+        elif LEAVES_AN_EVENT and SAYS_IT[lang] not in said.group(1).lower():
+            problems.append(
+                f"{key} ({lang}) promises everything stored against somebody goes, and a life event "
+                f"nobody else was at does not go: `Orphans` still has `nobodyLeftAt`, which is the "
+                f"row being kept back for the review. Say so, or take it (#264)."
+            )
+    body = re.search(r'name="orphans_body">([^<]*)<', text)
+    if body and BLAMES_SYNC[lang] not in body.group(1).lower():
+        problems.append(
+            f"orphans_body ({lang}) says where the deletion happened without allowing for this "
+            f"phone. The row somebody is being asked about is most often one their own deletion "
+            f"left a second earlier, and blaming another client for it is the app getting the "
+            f"story wrong about itself (#264)."
+        )
+
 if problems:
     print("check-the-questions-about-every-book: FAIL")
     for p in problems:
@@ -473,5 +552,5 @@ print(
     f"{len(STILL_THE_PAIRINGS_LIST)} about a person and tracked by #226, "
     f"{len(ASKS_THE_PAIRING_ON_PURPOSE)} asking the pairing on purpose; "
     f"{len(KEEPS_ONE_ROW)} keeping one of a person's cards with a reason, and the three that "
-    f"read them all still folding)"
+    f"read them all still folding; {len(DELETION_TAKES)} things a deletion takes and the one it leaves said honestly)"
 )
