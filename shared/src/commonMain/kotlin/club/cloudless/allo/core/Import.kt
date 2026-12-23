@@ -191,12 +191,24 @@ object Import {
     /**
      * The one card that might be this person, going by the name alone.
      *
-     * Only ever when the card holds **no** number and **no** address at all,
-     * which is the one case where matching by name is not a guess over
-     * evidence but a guess in the absence of any. It happens for real: a card
-     * typed into this app before it could write a phone number has nothing in
-     * it but a name, so an import would otherwise duplicate every single
-     * person somebody entered by hand.
+     * Only ever when the card holds **no** number, **no** email and **no**
+     * address at all, which is the one case where matching by name is not a
+     * guess over evidence but a guess in the absence of any. It happens for
+     * real: a card typed into this app before it could write a phone number
+     * has nothing in it but a name, so an import would otherwise duplicate
+     * every single person somebody entered by hand.
+     *
+     * Addresses were missing from the check for a while, while this comment
+     * and the English sentence on screen both said they were in it (#278): two
+     * people called the same thing, one in Madrid and one in Seville, and the
+     * app offered to fold one into the other while saying there was nothing on
+     * the card to check the name against. A name and a street is something to
+     * check - and when it does not match, a duplicate row is the better
+     * failure, which is what the rest of this sentence is built on.
+     *
+     * A `NOTE`, a `BDAY` or a `URL` are not: none of them says who somebody
+     * is, so a card holding only those is still a card with nothing to compare
+     * a name against.
      *
      * And only when exactly one card has that name. Two cards called the same
      * thing, both empty, is the ambiguity this cannot resolve quietly; those
@@ -210,7 +222,9 @@ object Import {
     private fun nameOnly(person: Person, known: List<Known>): Known? {
         val name = person.name.trim()
         if (name.isBlank()) return null
-        val empty = known.filter { it.card.phones.isEmpty() && it.card.emails.isEmpty() }
+        val empty = known.filter {
+            it.card.phones.isEmpty() && it.card.emails.isEmpty() && it.card.addresses.isEmpty()
+        }
         val same = empty.filter { it.card.formattedName?.trim().equals(name, ignoreCase = true) }
         return same.singleOrNull()
     }

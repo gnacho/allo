@@ -654,7 +654,7 @@
         <item quantity="other">%1$d contacts copied</item>
     </plurals>
     <string name="import_section_maybe">Might be the same person</string>
-    <string name="import_section_maybe_hint">Same name, and the card already here holds no number and no address to check it against. Tick one and it is completed instead of copied again.</string>
+    <string name="import_section_maybe_hint">Same name, and the card already here holds no number, no email and no address to check it against. Tick one and it is completed instead of copied again.</string>
     <string name="share_title">Save to Allo</string>
     <string name="share_who">Who is this about?</string>
     <!-- Its own string rather than rel_search ("Search this address book"), which is
