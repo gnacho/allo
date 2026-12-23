@@ -98,6 +98,46 @@ object Mirror {
      * for the same reason the importer skips them: they are a leftover row of
      * some account rather than a person.
      */
+    /**
+     * Whether a name's parts spell out the name itself.
+     *
+     * Android does not keep `StructuredName.DISPLAY_NAME` as it is handed
+     * over: when the parts are there too, the provider builds the display name
+     * out of them and the one that was asked for is dropped. Measured on a
+     * device (#246): a card reading `FN:Dona Carmen` with `N:Ruiz;Carmen;;;`
+     * arrived in the address book as **Carmen Ruiz**, and that is then what
+     * the dialer says when she rings - a name nobody ever wrote here. The same
+     * happened to `FN:Lord Byron` with `N:Byron;George;;Lord;`, who became
+     * George Byron everywhere on the phone.
+     *
+     * So the parts are sent only when they say the same thing as the name.
+     * When they do they are worth having: `Mary Somerville A` is split `Mary
+     * Somerville` / `A` on her card, and letting the provider guess would make
+     * it `Mary` / `Somerville A`, which is wrong in the Contacts app and wrong
+     * in the order it sorts her into. When they disagree the name wins and the
+     * provider does the splitting, which is a guess about the parts but never
+     * a guess about the name.
+     *
+     * Both orders count as agreement. Name order is not the same everywhere -
+     * Android keeps a `FULL_NAME_STYLE` precisely for that - and a card
+     * written family-name-first is not a card whose parts should be thrown
+     * away.
+     *
+     * A card with no `FN` keeps its parts: there is nothing for them to
+     * disagree with, and they are the only name the person has here.
+     */
+    private fun partsSayTheSameName(name: String, given: String?, middle: String?, family: String?): Boolean {
+        val n = name.trim()
+        if (n.isBlank()) return true
+        val spellings = listOf(
+            listOf(given, middle, family),
+            listOf(family, given, middle),
+        )
+        return spellings.any { order ->
+            order.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.joinToString(" ") == n
+        }
+    }
+
     fun card(vcard: String): Card? {
         val v = runCatching { VCard.parse(vcard) }.getOrNull() ?: return null
         if (v.isGroup) return null
@@ -109,11 +149,17 @@ object Mirror {
             .filter { it.value.isNotBlank() }
         if (name.isBlank() && phones.isEmpty() && emails.isEmpty()) return null
         val n = v.first("N")?.value?.split(';')
+        val given = n?.getOrNull(1)?.takeIf { it.isNotBlank() }
+        val family = n?.getOrNull(0)?.takeIf { it.isNotBlank() }
+        // The provider rebuilds the display name out of the parts and throws
+        // away the one it was given, so they only travel when they agree with
+        // it (#246).
+        val parts = partsSayTheSameName(name, given, n?.getOrNull(2)?.takeIf { it.isNotBlank() }, family)
         return Card(
             uid = uid,
             displayName = name,
-            given = n?.getOrNull(1)?.takeIf { it.isNotBlank() },
-            family = n?.getOrNull(0)?.takeIf { it.isNotBlank() },
+            given = given.takeIf { parts },
+            family = family.takeIf { parts },
             phones = phones,
             emails = emails,
             // Written back as the ISO string rather than as parts: the address

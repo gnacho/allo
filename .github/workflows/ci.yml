@@ -241,6 +241,15 @@ jobs:
       - name: A count agrees with its noun
         run: python3 tools/check-a-count-agrees-with-its-noun.py
 
+      # Android does not keep the display name it is handed: when the name
+      # parts are sent too, the provider rebuilds the name out of them and
+      # drops the one that was asked for. Measured on a device, `FN:Dona
+      # Carmen` with `N:Ruiz;Carmen;;;` reached the dialer as "Carmen Ruiz", a
+      # name nobody here ever wrote - and the briefing stays quiet on exactly
+      # those calls, because the dialer is supposed to be saying it (#246).
+      - name: The phone shows the name the app shows
+        run: python3 tools/check-the-phone-shows-the-name-the-app-shows.py
+
       # Three bugs with one shape, and the shape is a question asked of the
       # wrong thing: `books()` is the books this pairing names, which is right
       # for a screen and wrong for a file that claims to hold everything. The
