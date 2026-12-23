@@ -190,15 +190,16 @@ object Mirror {
      * kind of thing that makes people stop trusting a sync. They are only ever
      * rows this app wrote, under its own account - nothing else is touched.
      *
-     * Two cards with the same UID would mean writing the same person twice, so
-     * the first wins and the rest are dropped rather than duplicated.
+     * Two cards with the same UID are one person in two books, and they are
+     * [merge]d rather than written twice - or, until #252, rather than the
+     * first being kept and the rest dropped whole.
      */
     fun plan(wanted: List<Card>, mirrored: Map<String, String>): Plan {
         val add = mutableListOf<Card>()
         val update = mutableListOf<Card>()
-        val seen = HashSet<String>()
-        for (c in wanted) {
-            if (!seen.add(c.uid)) continue
+        val seen = LinkedHashSet<String>()
+        for (c in wanted.groupBy { it.uid }.values.map(::merge)) {
+            seen.add(c.uid)
             val had = mirrored[c.uid]
             when {
                 had == null -> add += c
@@ -206,6 +207,92 @@ object Mirror {
             }
         }
         return Plan(add, update, mirrored.keys.filter { it !in seen }.sorted())
+    }
+
+    /**
+     * The one row the address book gets for a person who is in more than one
+     * book.
+     *
+     * The mirror used to keep the first card of a UID and drop the rest, which
+     * does avoid writing somebody twice and loses everything the other card
+     * held. Measured on a device (#252):
+     *
+     * ```
+     * /carddav/u/work/   FN, N, EMAIL
+     * local:default/     the same, plus two numbers, two addresses,
+     *                    two sites and a nickname
+     * address book       name and one email
+     * ```
+     *
+     * So the setting's own promise - "they turn up in Contacts and in the
+     * dialer" - held for the half nobody switches this on for. This is the
+     * same bug [Export.merge] was written to fix, one surface along, and it is
+     * fixed the same way and with the importer's comparisons, so that
+     * `ada@example.org` and `Ada@example.org` are one address rather than two
+     * rows in the Contacts app.
+     *
+     * The name is the fullest rather than the first, for [Export.merge]'s
+     * reason: the UID says both cards are this person, so the longer spelling
+     * cannot name somebody else. The parts, though, come from the card that
+     * agreed with its own name - they are dropped when they disagree (#246),
+     * and taking `given` from one card and `family` from another would be the
+     * provider rebuilding a display name out of halves of two cards.
+     */
+    fun merge(copies: List<Card>): Card {
+        copies.singleOrNull()?.let { return it }
+        require(copies.isNotEmpty()) { "merge of nobody" }
+        val named = copies.filter { it.displayName.isNotBlank() }.maxByOrNull { it.displayName.length }
+        val parts = copies.firstOrNull { it.given != null || it.family != null }
+        return Card(
+            uid = copies.first().uid,
+            displayName = named?.displayName ?: copies.first().displayName,
+            given = parts?.given,
+            family = parts?.family,
+            phones = copies.flatMap { it.phones }.distinctOn(Import::sameNumber),
+            emails = copies.flatMap { it.emails }.distinctOn(Import::sameEmail),
+            birthday = copies.firstNotNullOfOrNull { it.birthday },
+            organization = copies.firstNotNullOfOrNull { it.organization?.takeIf(String::isNotBlank) },
+            // Both, like the export: two notes are two things somebody wrote,
+            // and the address book shows a note whole.
+            note = copies.mapNotNull { it.note?.takeIf(String::isNotBlank) }.distinct()
+                .takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
+            addresses = copies.flatMap { it.addresses }.distinctOn(Postal::readable, Import::sameAddress),
+            websites = copies.flatMap { it.websites }.distinctOn({ it }, Import::sameWebsite),
+            nickname = copies.firstNotNullOfOrNull { it.nickname?.takeIf(String::isNotBlank) },
+        )
+    }
+
+    /**
+     * The rows without the ones that are the same thing written twice.
+     *
+     * [Export.merge] has the same helper over plain strings; here a row is a
+     * value and the kind of thing it is. The first spelling of the value is
+     * kept, as there, but a kind from a later copy fills in a blank one: a
+     * number labelled `cell` on one card and bare on the other is one number,
+     * and `cell` is something somebody wrote about this person rather than a
+     * guess, while the blank is what makes the Contacts app say nothing.
+     */
+    private fun List<Row>.distinctOn(same: (String, String) -> Boolean): List<Row> {
+        val kept = mutableListOf<Row>()
+        for (one in this) {
+            if (one.value.isBlank()) continue
+            val at = kept.indexOfFirst { same(it.value, one.value) }
+            when {
+                at < 0 -> kept.add(one)
+                kept[at].type == null && one.type != null -> kept[at] = kept[at].copy(type = one.type)
+            }
+        }
+        return kept
+    }
+
+    private fun <T> List<T>.distinctOn(text: (T) -> String, same: (String, String) -> Boolean): List<T> {
+        val kept = mutableListOf<T>()
+        for (one in this) {
+            val value = text(one)
+            if (value.isBlank()) continue
+            if (kept.none { same(text(it), value) }) kept.add(one)
+        }
+        return kept
     }
 
     private val PHONE_TYPES = listOf("cell", "mobile", "home", "work", "fax", "pager")

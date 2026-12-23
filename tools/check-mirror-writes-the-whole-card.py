@@ -8,12 +8,14 @@ numbers and two addresses, and nothing said the rest had stayed behind. The
 street was one this app had read out of the phone's own book in the first
 place.
 
-Four things have to hold at once, and each one alone fails silently:
+Five things have to hold at once, and each one alone fails silently:
 
 - the card the mirror builds carries everything the app shows about somebody,
 - the fingerprint covers it, or a field reaches the phone only on the day the
   card changes for another reason,
 - the writer turns it into a row,
+- somebody who is in two books is merged rather than written from whichever
+  card came back first, which dropped the other one whole (#252),
 - and the row count stays exact, because a batch over the provider's five
   hundred operations throws and that failure is swallowed on purpose - a
   guess that is too low loses a whole batch of people quietly.
@@ -150,6 +152,66 @@ else:
         if not re.search(rf"\b{field}\b", counted):
             problems.append(f"`{field}` is not counted in `rows`, so a batch can run past the provider's limit (#204)")
 
+# 5. And the person who is in two books arrives whole (#252). `plan` used to
+#    keep the first card of a UID and drop the rest, so the half of her that
+#    was written on the other card never reached the phone. Measured: her
+#    server card held a name and an email, the card written here held two
+#    numbers, two addresses, two sites and a nickname, and the address book
+#    got the name and the email - so the dialer could not find her, which is
+#    the half of the promise somebody switches this on for.
+#
+#    The field list is read from `Card` for the same reason as above: a field
+#    added to the card and not to the merge is this bug again, one field at a
+#    time, and nothing in the Contacts app would say so.
+merge = re.search(r"\n    fun merge\((.*?)\n    \}\n", mirror, re.S)
+if not merge:
+    problems.append(
+        "`Mirror.merge` is gone: two cards with one UID are one person in two books, and "
+        "keeping the first drops everything the other card holds (#252)"
+    )
+else:
+    body = no_comments(merge.group(1))
+    for field in card_fields:
+        # Read off the copies, not merely named. `nickname = null` keeps the
+        # word `nickname` in the function and passes a plain name search -
+        # found by breaking this gate on purpose, twice.
+        if field == "uid":
+            # The key, the same on every copy by definition.
+            if "copies.first().uid" not in body:
+                problems.append("`Mirror.merge` does not carry the UID, which is how the row is found again (#252)")
+            continue
+        if not re.search(rf"\bit\.{field}\b", body):
+            problems.append(
+                f"`Mirror.merge` never reads `it.{field}` off the copies: somebody in two books "
+                f"would reach the address book without it, and the Contacts app shows no sign "
+                f"of the card that was dropped (#252)"
+            )
+    # The importer's comparisons rather than `distinct()`, which compares the
+    # text and would put `ada@example.org` and `Ada@example.org` in the
+    # Contacts app as two addresses.
+    for same in ("sameNumber", "sameEmail", "sameAddress", "sameWebsite"):
+        if f"Import::{same}" not in body and f"Import.{same}" not in body:
+            problems.append(
+                f"`Mirror.merge` does not use `Import.{same}`: the same thing written twice "
+                f"in two books becomes two rows in the Contacts app (#252)"
+            )
+
+plan = re.search(r"\n    fun plan\((.*?)\n    \}\n", mirror, re.S)
+if not plan:
+    problems.append("`Mirror.plan` cannot be read, and it is what decides who is written (#204)")
+else:
+    body = no_comments(plan.group(1))
+    if not re.search(r"groupBy \{ it\.uid \}", body) or "merge" not in body:
+        problems.append(
+            "`Mirror.plan` does not group the cards of a UID and merge them: whichever card "
+            "the database happens to return first would win, and the other is dropped whole (#252)"
+        )
+    if re.search(r"if \(!seen\.add\(c\.uid\)\) continue", body):
+        problems.append(
+            "`Mirror.plan` is dropping the second card of a UID again: it avoids writing "
+            "somebody twice and loses a whole card doing it (#252)"
+        )
+
 if re.search(r"chunked\(BATCH / ROWS_PER_CARD\)", writer):
     problems.append(
         "the batch is cut by a guess of rows a card again: a card now carries addresses, "
@@ -164,5 +226,6 @@ if problems:
 
 print(
     "check-mirror-writes-the-whole-card: OK (the card carries everything, the fingerprint "
-    "covers it, every field is written as a row, and the batch is counted rather than guessed)"
+    "covers it, every field is written as a row, two books are merged rather than halved, "
+    "and the batch is counted rather than guessed)"
 )
