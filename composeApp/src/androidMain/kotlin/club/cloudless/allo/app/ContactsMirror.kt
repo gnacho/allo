@@ -52,20 +52,40 @@ object ContactsMirror {
     /**
      * Applies a plan, in batches, and says how many rows were written.
      *
-     * An update is a delete followed by an insert rather than a diff of the
-     * data rows. It sounds wasteful and is not: a card with two numbers that
-     * loses one would otherwise need the provider's rows matched against the
-     * vCard's lines one by one, which is a second merge rule - written here,
-     * untested, in the one place where a mistake is visible to every app on
-     * the phone. Replacing the lot is one rule, and the rewrite only happens
-     * when the fingerprint says something the address book shows has actually
-     * changed.
+     * An update replaces the card's data rows rather than diffing them. It
+     * sounds wasteful and is not: a card with two numbers that loses one would
+     * otherwise need the provider's rows matched against the vCard's lines one
+     * by one, which is a second merge rule - written here, untested, in the one
+     * place where a mistake is visible to every app on the phone. Replacing the
+     * lot is one rule, and the rewrite only happens when the fingerprint says
+     * something the address book shows has actually changed.
+     *
+     * What it no longer replaces is the raw contact itself (#298). An update
+     * used to be folded into the delete batch and then inserted again, which
+     * meant a new row with a new id every time a name was corrected - and
+     * everything the *phone* keeps on that row went with it. The Contacts app
+     * shows these people as "created by Allo, view-only" and still offers Add
+     * to Favorites and Contact settings on them, so there is something to
+     * lose: measured on a device, a person starred by hand came back from an
+     * edit made in this app with `starred = 0` and a fresh `_id`. The star was
+     * never ours - the mirror writes the account, the source id and the
+     * fingerprint, and `STARRED` appears nowhere in this app - so it was not
+     * ours to reset, any more than a ringtone or a group is.
+     *
+     * The data rows are narrowed to the mimetypes this app writes, for the
+     * same reason: a group membership is a data row too.
      */
     fun apply(context: Context, plan: Mirror.Plan): Int {
         if (plan.isEmpty) return 0
         val resolver = context.contentResolver
         var done = 0
-        for (chunk in (plan.remove + plan.update.map { it.uid }).chunked(BATCH)) {
+        // Where the raw contacts already are, asked for once and only when
+        // there is an update to land on one.
+        val ids = if (plan.update.isEmpty()) emptyMap() else rawIds(resolver)
+        // An update whose row has gone - removed from the system settings
+        // between the two queries - is an add, not a write into nothing.
+        val (changed, vanished) = plan.update.partition { ids[it.uid] != null }
+        for (chunk in plan.remove.chunked(BATCH)) {
             val ops = ArrayList<ContentProviderOperation>(chunk.size)
             for (uid in chunk) ops += ContentProviderOperation.newDelete(syncUri(ContactsContract.RawContacts.CONTENT_URI))
                 .withSelection(
@@ -87,26 +107,58 @@ object ContactsMirror {
         // list, and moving them afterwards would hang somebody's phone number
         // off whoever happened to land at that index.
         val ops = ArrayList<ContentProviderOperation>()
-        for (card in plan.add + plan.update) {
+        for (card in plan.add + vanished) {
             if (ops.isNotEmpty() && ops.size + rows(card) > BATCH) {
                 done += run(resolver, ops)
                 ops.clear()
             }
             insert(ops, card)
         }
+        // One more than `rows` counts: an update clears the old data rows and
+        // stamps the new fingerprint, instead of inserting the raw contact.
+        for (card in changed) {
+            if (ops.isNotEmpty() && ops.size + rows(card) + 1 > BATCH) {
+                done += run(resolver, ops)
+                ops.clear()
+            }
+            insert(ops, card, ids.getValue(card.uid))
+        }
         if (ops.isNotEmpty()) done += run(resolver, ops)
         return done
     }
 
-    /** One card as the provider wants it: a raw contact and its data rows. */
-    private fun insert(ops: MutableList<ContentProviderOperation>, card: Mirror.Card) {
+    /**
+     * One card as the provider wants it: a raw contact and its data rows.
+     *
+     * @param rawId the raw contact this card is already written to, if it is.
+     *   Given one, the row stays where it is and only what this app put on it
+     *   is rewritten (#298); given none, a new raw contact is created and the
+     *   data rows hang off it by position in this batch.
+     */
+    private fun insert(ops: MutableList<ContentProviderOperation>, card: Mirror.Card, rawId: Long? = null) {
         val at = ops.size
-        ops += ContentProviderOperation.newInsert(syncUri(ContactsContract.RawContacts.CONTENT_URI))
-            .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, MirrorAccount.TYPE)
-            .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, MirrorAccount.NAME)
-            .withValue(ContactsContract.RawContacts.SOURCE_ID, card.uid)
-            .withValue(ContactsContract.RawContacts.SYNC1, card.fingerprint)
-            .build()
+        if (rawId == null) {
+            ops += ContentProviderOperation.newInsert(syncUri(ContactsContract.RawContacts.CONTENT_URI))
+                .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, MirrorAccount.TYPE)
+                .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, MirrorAccount.NAME)
+                .withValue(ContactsContract.RawContacts.SOURCE_ID, card.uid)
+                .withValue(ContactsContract.RawContacts.SYNC1, card.fingerprint)
+                .build()
+        } else {
+            // Only the mimetypes this app writes: a group membership, which is
+            // a data row like any other, is the phone's and stays.
+            ops += ContentProviderOperation.newDelete(syncUri(ContactsContract.Data.CONTENT_URI))
+                .withSelection(
+                    "${ContactsContract.Data.RAW_CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} IN (" +
+                        MIRRORED.joinToString(",") { "?" } + ")",
+                    arrayOf(rawId.toString()) + MIRRORED,
+                )
+                .build()
+            ops += ContentProviderOperation.newUpdate(syncUri(ContactsContract.RawContacts.CONTENT_URI))
+                .withSelection("${ContactsContract.RawContacts._ID} = ?", arrayOf(rawId.toString()))
+                .withValue(ContactsContract.RawContacts.SYNC1, card.fingerprint)
+                .build()
+        }
 
         // `fields` rather than `build`, which is what it was called: the
         // receiver is `ContentProviderOperation.Builder`, which has a `build()`
@@ -117,7 +169,10 @@ object ContactsMirror {
         // exactly how #88's header bug worked. Renamed so that cannot happen.
         fun data(mime: String, fields: ContentProviderOperation.Builder.() -> Unit) {
             ops += ContentProviderOperation.newInsert(syncUri(ContactsContract.Data.CONTENT_URI))
-                .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, at)
+                .let {
+                    if (rawId == null) it.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, at)
+                    else it.withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
+                }
                 .withValue(ContactsContract.Data.MIMETYPE, mime)
                 .apply(fields)
                 .build()
@@ -222,6 +277,43 @@ object ContactsMirror {
         "work" -> CommonDataKinds.Email.TYPE_WORK
         else -> CommonDataKinds.Email.TYPE_OTHER
     }
+
+    /** Where each mirrored card is written: card UID to raw contact id. */
+    private fun rawIds(resolver: ContentResolver): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        resolver.query(
+            syncUri(ContactsContract.RawContacts.CONTENT_URI),
+            arrayOf(ContactsContract.RawContacts.SOURCE_ID, ContactsContract.RawContacts._ID),
+            "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND ${ContactsContract.RawContacts.ACCOUNT_NAME} = ?",
+            arrayOf(MirrorAccount.TYPE, MirrorAccount.NAME),
+            null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val uid = c.getString(0) ?: continue
+                out[uid] = c.getLong(1)
+            }
+        }
+        return out
+    }
+
+    /**
+     * The data rows this app owns, and so the only ones an update clears.
+     *
+     * Kept in step with [insert] by the gate for #204: a kind written there
+     * and missing here would be left behind on an update, which reads as the
+     * old number still being on the card.
+     */
+    private val MIRRORED = arrayOf(
+        CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,
+        CommonDataKinds.Phone.CONTENT_ITEM_TYPE,
+        CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+        CommonDataKinds.Event.CONTENT_ITEM_TYPE,
+        CommonDataKinds.Organization.CONTENT_ITEM_TYPE,
+        CommonDataKinds.Note.CONTENT_ITEM_TYPE,
+        CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE,
+        CommonDataKinds.Website.CONTENT_ITEM_TYPE,
+        CommonDataKinds.Nickname.CONTENT_ITEM_TYPE,
+    )
 
     /** The provider's batch limit is 500 operations; this leaves room. */
     private const val BATCH = 400
