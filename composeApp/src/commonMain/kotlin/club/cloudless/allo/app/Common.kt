@@ -134,6 +134,25 @@ fun OcrmTheme(
     content = content,
 )
 
+/**
+ * Whether a finished sync should leave something asking for the network
+ * (#310).
+ *
+ * Only when the attempt ended offline. That is the case the screen makes a
+ * promise about, and it is the one where a network constraint is the whole of
+ * the waiting: the system holds the request for free and runs it when there
+ * is a network again.
+ *
+ * **Not** for a server error, deliberately. "Server error. It will retry" is
+ * the hourly worker's promise, and a one-time request constrained on a
+ * network that is already there would run at once, fail again, and come back
+ * every thirty seconds against a server that is having a bad day. Nor for
+ * `unauthorized`, which needs a person and not a network - the same reason
+ * `SyncWorker` answers `failure` to it rather than `retry`.
+ */
+fun askTheSystemForNetwork(offline: Boolean, error: String?): Boolean =
+    offline && error != "unauthorized"
+
 /** Things only the platform can do. Desktop leaves most of them out. */
 interface PlatformActions {
     val canScan: Boolean get() = false
@@ -198,6 +217,26 @@ interface PlatformActions {
      * not held here - so this is what a screen reads instead.
      */
     val permissionEpoch: Int get() = 0
+
+    /**
+     * Asks the system to sync again as soon as there is a network (#310).
+     *
+     * The screen promises exactly this - "Changes are saved here and sent
+     * once you're back online" - and measured on a device it was not
+     * happening: a contact made in airplane mode was still unsent eleven
+     * minutes after the network came back, with the app in the background,
+     * and bringing it to the front did not send it either. The only thing
+     * that did was killing the app and opening it again, because the sync on
+     * open is a `LaunchedEffect(Unit)`. The hourly worker's job was sitting
+     * with `CONNECTIVITY` satisfied and `TIMING_DELAY` not: what the change
+     * was waiting for was the clock, not the network.
+     *
+     * Asked of the system rather than watched for here, for the same reason
+     * the mirror is: a one-time request with a network constraint is free
+     * until the network is there, and the system is better than this app at
+     * deciding the moment. No-op where there is nothing to ask.
+     */
+    fun syncWhenOnline() {}
 
     /**
      * Whether this platform can tell who is ringing. A desktop cannot, which

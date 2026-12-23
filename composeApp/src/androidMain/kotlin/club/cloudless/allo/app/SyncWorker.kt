@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -32,6 +34,26 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     companion object {
+        /**
+         * One sync, held by the system until there is a network (#310).
+         *
+         * What the sync screen has been promising: "Changes are saved here
+         * and sent once you're back online". Measured before this, with a
+         * contact made in airplane mode and the network then turned back on:
+         * eleven minutes, zero requests, still unsent. The periodic worker's
+         * job was waiting on `TIMING_DELAY` with `CONNECTIVITY` already
+         * satisfied, so what it was waiting for was its hourly turn.
+         *
+         * `KEEP`, so a dozen edits made on a train enqueue one request and
+         * not a dozen: the sync sends everything that is waiting anyway.
+         */
+        fun whenOnline(context: Context) {
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("allo-sync-online", ExistingWorkPolicy.KEEP, request)
+        }
+
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

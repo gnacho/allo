@@ -137,7 +137,15 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
         val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
 
         // Sync once when the app opens; the periodic worker does the rest.
-        LaunchedEffect(Unit) { ocrm.syncNow() }
+        //
+        // And if that one attempt found no network, the system is asked to
+        // try again when there is one. This effect runs once per composition,
+        // so without that the change waited for the hourly worker's turn -
+        // measured, eleven minutes online and still unsent (#310).
+        LaunchedEffect(Unit) {
+            val r = ocrm.syncNow()
+            if (askTheSystemForNetwork(r.offline, r.error)) platform.syncWhenOnline()
+        }
 
         val screen = nav.current
         val rootTab = TABS.firstOrNull { it.screen == screen }

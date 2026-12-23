@@ -402,6 +402,10 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     Button(enabled = !sync.running, onClick = {
                         scope.launch {
                             val r = ocrm.syncNow()
+                            // Pressed with no network, the line under this
+                            // button promises the change goes out when there
+                            // is one. Nothing was making that true (#310).
+                            if (askTheSystemForNetwork(r.offline, r.error)) platform.syncWhenOnline()
                             notify(if (r.offline) syncOfflineMsg else if (r.error != null) syncFailedMsg else syncDoneMsg)
                         }
                     }) {
