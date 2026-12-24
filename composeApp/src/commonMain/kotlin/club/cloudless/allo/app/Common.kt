@@ -335,6 +335,9 @@ interface PlatformActions {
      * was made from (#332). Null where the build has no version of its own.
      */
     val appVersion: String? get() = null
+
+    /** What brings a newer version in, where there is one to bring (#333). */
+    val updater: Updater? get() = null
     val canScan: Boolean get() = false
     fun scan(onCode: (String) -> Unit) {}
     /**

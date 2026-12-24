@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What UpdateFileProvider shares with the system installer: the downloaded
+     update and nothing else in the cache. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
