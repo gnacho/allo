@@ -759,6 +759,7 @@
     <string name="update_title">Allo %1$s</string>
     <string name="update_no_notes">Esta versión no cuenta qué ha cambiado.</string>
     <string name="update_page_only">Esta versión no se puede instalar desde la app. La descarga está en su página.</string>
+    <string name="update_debug_build">Esta es una build de pruebas y Android no deja que una versión publicada la sustituya. Desinstálala e instala la versión desde su página.</string>
     <string name="update_install">Descargar e instalar</string>
     <string name="update_open_page">Abrir la página de la versión</string>
     <string name="update_later">Más tarde</string>

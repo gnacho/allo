@@ -28,6 +28,8 @@ class ApkUpdater(private val context: Context, installed: String) : Updater {
     private val feed = AndroidPlatform.releases(installed)
     private val directory get() = File(context.cacheDir, DIRECTORY)
 
+    override val installsInPlace: Boolean = !BuildConfig.DEBUG
+
     override suspend fun check(): Updates.Check = feed.check()
 
     override fun allowedToInstall(): Boolean = context.packageManager.canRequestPackageInstalls()

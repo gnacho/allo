@@ -34,6 +34,13 @@ import org.jetbrains.compose.resources.stringResource
  * is built from source, so there is nothing for it to download.
  */
 interface Updater {
+    /**
+     * Whether a release can replace this build. A debug build is signed with
+     * the debug key and Android refuses a release over it, so it is pointed
+     * at the release page instead of being offered a download that fails.
+     */
+    val installsInPlace: Boolean get() = true
+
     /** Asks GitHub whether a release newer than this build is out. */
     suspend fun check(): Updates.Check
 
@@ -116,7 +123,7 @@ private fun UpdateDialog(updater: Updater, release: Updates.Release, onClose: ()
     var outcome by remember { mutableStateOf<Downloaded?>(null) }
     var askPermission by remember { mutableStateOf(false) }
     val downloading = job != null
-    val installable = Updates.installable(release.apk)
+    val installable = updater.installsInPlace && Updates.installable(release.apk)
 
     fun start() {
         if (!updater.allowedToInstall()) {
@@ -154,7 +161,7 @@ private fun UpdateDialog(updater: Updater, release: Updates.Release, onClose: ()
                 )
                 if (!installable) {
                     Text(
-                        stringResource(Res.string.update_page_only),
+                        stringResource(if (updater.installsInPlace) Res.string.update_page_only else Res.string.update_debug_build),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 12.dp),
                     )

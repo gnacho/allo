@@ -766,6 +766,7 @@
     <string name="update_title">Allo %1$s</string>
     <string name="update_no_notes">This release says nothing about what changed.</string>
     <string name="update_page_only">This release cannot be installed from the app. Its page has the download.</string>
+    <string name="update_debug_build">This is a test build, and Android does not let a release replace it. Uninstall it and install the release from its page.</string>
     <string name="update_install">Download and install</string>
     <string name="update_open_page">Open the release page</string>
     <string name="update_later">Later</string>
