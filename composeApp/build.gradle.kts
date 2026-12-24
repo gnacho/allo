@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -69,6 +70,22 @@ android {
     namespace = "club.cloudless.allo.app"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
+    // The release key lives outside the repository: `keystore.properties` at the
+    // root (ignored by git) points at it. Without that file a release build is
+    // left unsigned, which is what CI and anybody else's clone get.
+    val keystore = rootProject.file("keystore.properties")
+    if (keystore.exists()) {
+        val props = Properties().apply { keystore.inputStream().use { load(it) } }
+        signingConfigs {
+            create("release") {
+                storeFile = file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "club.cloudless.allo"
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -85,6 +102,7 @@ android {
         }
         release {
             buildConfigField("boolean", "ALLOW_HTTP", "false")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
