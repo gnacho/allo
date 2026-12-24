@@ -30,6 +30,12 @@ object Palette {
         val onSurfaceVariant: Long,
         val outline: Long,
         val outlineVariant: Long,
+        /** What sits on the page: groups of rows, sheets, the navigation bar. */
+        val card: Long,
+        /** The ring of somebody past their rhythm. A shape and not text, so it
+         *  answers to 3:1 where [tertiary], the same colour for words, answers
+         *  to 4.5:1. */
+        val late: Long,
     ) {
         /** Every pair that ends up as text or an icon on a background. */
         val pairs: List<Triple<String, Long, Long>> get() = listOf(
@@ -40,6 +46,11 @@ object Palette {
             Triple("onSurfaceVariant on surfaceVariant", onSurfaceVariant, surfaceVariant),
             Triple("tertiary on surface", tertiary, surface),
             Triple("primary on surface", primary, surface),
+            Triple("onSurface on card", onSurface, card),
+            Triple("onSurfaceVariant on card", onSurfaceVariant, card),
+            Triple("onSurfaceVariant on surface", onSurfaceVariant, surface),
+            Triple("tertiary on card", tertiary, card),
+            Triple("primary on card", primary, card),
         )
     }
 
@@ -91,6 +102,8 @@ object Palette {
         primary = accent.lightPrimary,
         primaryContainer = accent.container,
         onPrimaryContainer = accent.onContainer,
+        secondaryContainer = accent.container,
+        onSecondaryContainer = accent.onContainer,
     )
 
     /** The dark one. The container's light tone becomes the text on it. */
@@ -99,6 +112,8 @@ object Palette {
         onPrimary = accent.darkOnPrimary,
         primaryContainer = accent.darkContainer,
         onPrimaryContainer = accent.container,
+        secondaryContainer = accent.darkContainer,
+        onSecondaryContainer = accent.container,
     )
 
     /**
@@ -111,15 +126,17 @@ object Palette {
         onPrimary = 0xFFFFFFFF,
         primaryContainer = 0xFFE3DEFC,
         onPrimaryContainer = 0xFF50398A,
-        secondaryContainer = 0xFFC4EED0,
-        onSecondaryContainer = 0xFF0F5223,
-        tertiary = 0xFF8C5000,
-        surface = 0xFFFAFBFF,
-        onSurface = 0xFF1A1C1E,
-        surfaceVariant = 0xFFECEEF3,
-        onSurfaceVariant = 0xFF44474E,
-        outline = 0xFFC4C6D0,
-        outlineVariant = 0xFFE1E3EA,
+        secondaryContainer = 0xFFE3DEFC,
+        onSecondaryContainer = 0xFF50398A,
+        tertiary = 0xFFA14A00,
+        surface = 0xFFF5F4F9,
+        onSurface = 0xFF1B1725,
+        surfaceVariant = 0xFFE8E5F0,
+        onSurfaceVariant = 0xFF5E586C,
+        outline = 0xFF857F94,
+        outlineVariant = 0xFFDEDAE8,
+        card = 0xFFFFFFFF,
+        late = 0xFFC45A00,
     )
 
     /**
@@ -132,15 +149,40 @@ object Palette {
         onPrimary = 0xFF362064,
         primaryContainer = 0xFF4E308E,
         onPrimaryContainer = 0xFFE3DEFC,
-        secondaryContainer = 0xFF28513A,
-        onSecondaryContainer = 0xFFC4EED0,
+        secondaryContainer = 0xFF4E308E,
+        onSecondaryContainer = 0xFFE3DEFC,
         tertiary = 0xFFFFB871,
-        surface = 0xFF121316,
-        onSurface = 0xFFE3E2E6,
-        surfaceVariant = 0xFF44474E,
-        onSurfaceVariant = 0xFFC4C6D0,
-        outline = 0xFF8E9099,
-        outlineVariant = 0xFF44474E,
+        surface = 0xFF131118,
+        onSurface = 0xFFECE9F3,
+        surfaceVariant = 0xFF312D3B,
+        onSurfaceVariant = 0xFFABA5B9,
+        outline = 0xFF857F94,
+        outlineVariant = 0xFF443F51,
+        card = 0xFF1F1C27,
+        late = 0xFFF09A4A,
+    )
+
+    /**
+     * The eight circles, as a pale tone and a deep one of the same hue: deep
+     * letters on pale by day, the two swapped at night.
+     *
+     * They were eight saturated colours with white letters on all of them, and
+     * five of the eight missed 4.5:1 - 3.0 on the green, 3.1 on the amber -
+     * where no test looked, because the list lived with the composables. The
+     * order is the old one's, hue for hue, so nobody's circle changes colour
+     * family.
+     */
+    data class Tone(val pale: Long, val deep: Long)
+
+    val avatars: List<Tone> = listOf(
+        Tone(0xFFDCE3FF, 0xFF2B3BA6),
+        Tone(0xFFD3EEDD, 0xFF0B5A33),
+        Tone(0xFFFBE3C4, 0xFF7A3E00),
+        Tone(0xFFFADCE9, 0xFF8B1650),
+        Tone(0xFFE3DEFC, 0xFF4A2F96),
+        Tone(0xFFCDEBF2, 0xFF0A5266),
+        Tone(0xFFFBDAD6, 0xFF8C1D18),
+        Tone(0xFFE1EDCB, 0xFF3F5A0A),
     )
 }
 

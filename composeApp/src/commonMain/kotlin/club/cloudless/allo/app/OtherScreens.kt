@@ -1,5 +1,20 @@
 package club.cloudless.allo.app
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import club.cloudless.allo.core.CivilDate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,7 +71,6 @@ import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
-import club.cloudless.allo.core.Reminders
 import club.cloudless.allo.core.Transport
 import club.cloudless.allo.core.TransportMove
 import club.cloudless.allo.data.Ocrm
@@ -65,77 +79,116 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-private fun bucketLabel(b: Reminders.Bucket): String = stringResource(when (b) {
-    Reminders.Bucket.OVERDUE -> Res.string.bucket_overdue
-    Reminders.Bucket.THIS_WEEK -> Res.string.bucket_this_week
-    Reminders.Bucket.THIS_MONTH -> Res.string.bucket_this_month
-    Reminders.Bucket.LATER -> Res.string.bucket_later
-    Reminders.Bucket.DONE -> Res.string.bucket_done
-})
+private fun sectionLabel(s: Feed.Section, today: CivilDate): String = when (s) {
+    Feed.Section.Overdue -> stringResource(Res.string.bucket_overdue)
+    Feed.Section.Week -> stringResource(Res.string.bucket_this_week)
+    // The year only where the month alone would name the wrong one: a year
+    // from now is the same month as today.
+    is Feed.Section.Month -> longMonth(s.month).replaceFirstChar { it.uppercase() }.let { name ->
+        if (s.year == today.year || s.month < today.month) name else stringResource(Res.string.date_month_year, name, s.year)
+    }
+}
 
-/** Everything the book has coming - reminders and the anniversaries of
- *  important dates - by when it falls. Marking a reminder done works offline:
- *  it moves to its next date at once. A date has nothing to mark: it is a fact
- *  about somebody, and it comes round again next year regardless. */
+/** Everything the book has coming - reminders, tasks with a day on them and the
+ *  anniversaries of important dates - by when it falls. Marking a reminder done
+ *  works offline: it moves to its next date at once. A date has nothing to
+ *  mark: it is a fact about somebody, and it comes round again next year
+ *  regardless. */
 @Composable
 fun UpcomingScreen(ocrm: Ocrm, nav: Navigator, notify: (String) -> Unit, modifier: Modifier) {
     val book by ocrm.book.collectAsState()
     val data = load(ocrm, book, initial = null) {
-        // Across books (#127), like the notification that announces the same
-        // rows and unlike this screen until now: what is coming does not depend
-        // on which address book was last on screen.
         val contacts = ocrm.contactListEverywhere()
-        val items = Feed.UPCOMING_KINDS.flatMap { ocrm.itemsOfKindEverywhere(it) }
-        Triple(Feed.reminders(items, ocrm.peopleEverywhere(), ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
+        val items = (Feed.UPCOMING_KINDS + Kind.TASK).flatMap { ocrm.itemsOfKindEverywhere(it) }
+        Triple(Feed.agenda(items, ocrm.peopleEverywhere(), ocrm.today()), contacts.associate { it.uid to it.name }, contacts.associate { it.uid to it.href })
     } ?: return
     val (groups, names, hrefs) = data
     val today = ocrm.today()
     val doneLabel = stringResource(Res.string.action_done)
-    LazyColumn(modifier.fillMaxSize()) {
-        item { Text(stringResource(Res.string.upcoming_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(20.dp, 24.dp, 20.dp, 0.dp)) }
-        if (groups.isEmpty()) item { EmptyState(stringResource(Res.string.upcoming_empty), stringResource(Res.string.upcoming_empty_hint)) }
-        for ((bucket, list) in groups) {
-            item { SectionTitle(bucketLabel(bucket)) }
-            items(list, key = { Feed.key(it) }) { r ->
-                // Who it is about, what it is called, and what sort of thing
-                // it is - worked out per shape, because a birthday on a card
-                // has no row to read a label or a frequency off. Its title is
-                // the person, which is the whole of what the card says.
-                val uid = when (r) {
-                    is Feed.Attention.Reminder -> r.item.contact
-                    is Feed.Attention.Birthday -> r.person.uid
+    var choosing by remember { mutableStateOf(false) }
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize()) {
+            item { ScreenTitle(stringResource(Res.string.upcoming_title)) }
+            if (groups.isEmpty()) item { EmptyState(stringResource(Res.string.upcoming_empty), stringResource(Res.string.upcoming_empty_hint)) }
+            for ((section, list) in groups) {
+                item {
+                    SectionTitle(sectionLabel(section, today))
                 }
-                val name = names[uid].orEmpty()
-                val isDate = r is Feed.Attention.Birthday || (r as? Feed.Attention.Reminder)?.item?.kind == Kind.DATE
-                // A date says "Birthday" rather than "every year", which is
-                // true of all of them and so says nothing.
-                val what = when (r) {
-                    is Feed.Attention.Birthday -> dateKindLabel("birthday")
-                    is Feed.Attention.Reminder ->
-                        if (isDate) dateKindLabel(r.item.data.string("kind"))
-                        else frequencyLabel(r.item.data.string("frequency"), r.item.data.long("recur_every"))
+                itemsIndexed(list, key = { _, r -> Feed.plannedKey(r.what) }) { i, r ->
+                    val uid = when (val w = r.what) {
+                        is Feed.Attention.Reminder -> w.item.contact
+                        is Feed.Attention.Task -> w.item.contact
+                        is Feed.Attention.Birthday -> w.person.uid
+                        is Feed.Attention.Stale -> w.person.uid
+                    }
+                    GroupRow(i, list.size, Modifier.clickable { hrefs[uid]?.let { nav.go(Screen.Contact(it)) } }, inset = 72.dp) {
+                        PlannedLine(r, names[uid].orEmpty(), doneLabel) {
+                            when (val w = r.what) {
+                                is Feed.Attention.Reminder -> ocrm.dismiss(w.item.localId)
+                                is Feed.Attention.Task -> ocrm.edit(w.item.localId, jsonObj("completed" to true))
+                                else -> Unit
+                            }
+                            notify(doneLabel)
+                        }
+                    }
                 }
-                val title = when (r) {
-                    is Feed.Attention.Birthday -> name.ifBlank { what }
-                    is Feed.Attention.Reminder -> r.item.data.string("label").orEmpty()
-                }
-                // The name is already the title of a card birthday, so saying
-                // it twice on two lines would only take up the room.
-                val who = if (r is Feed.Attention.Birthday) "" else name
-                ListItem(
-                    headlineContent = { Text(title) },
-                    supportingContent = { Text(listOf(who, "${shortDate(r.date, today)} · ${countdown(r.days)}", what).filter { it.isNotEmpty() }.joinToString(" · ")) },
-                    leadingContent = { Avatar(name.ifEmpty { "?" }, uid ?: "?") },
-                    // A date has nothing to mark done: it is not something
-                    // somebody asked to be reminded of, and dismissing it
-                    // would have to mean hiding a birthday. A card birthday
-                    // has no row to dismiss even if it did.
-                    trailingContent = if (r !is Feed.Attention.Reminder || isDate) null else {
-                        { TextButton(onClick = { ocrm.dismiss(r.item.localId); notify(doneLabel) }) { Text(doneLabel) } }
-                    },
-                    modifier = Modifier.clickable { hrefs[uid]?.let { nav.go(Screen.Contact(it)) } },
-                )
             }
+            item { Box(Modifier.padding(48.dp)) }
+        }
+        LogButton(Modifier.align(Alignment.BottomEnd)) { choosing = true }
+    }
+    if (choosing) WhoSheet(ocrm, onDismiss = { choosing = false }) { choosing = false; nav.log(it.href) }
+}
+
+/** One line of the agenda: the day, what it is, and the way to be done with it
+ *  where there is one. */
+@Composable
+private fun PlannedLine(r: Feed.Planned, name: String, doneLabel: String, onDone: () -> Unit) {
+    val what = r.what
+    val item = when (what) {
+        is Feed.Attention.Reminder -> what.item
+        is Feed.Attention.Task -> what.item
+        else -> null
+    }
+    val born = (what as? Feed.Attention.Birthday)?.person?.birthday?.first
+    val age = born?.let { r.date.year - it }?.takeIf { it > 0 }
+    val title = when (what) {
+        // Said about the person, because the person is all there is: it is a
+        // field on their card and has no name of its own.
+        is Feed.Attention.Birthday -> when {
+            name.isBlank() -> dateKindLabel("birthday")
+            age != null -> pluralStringResource(Res.plurals.birthday_turns, age, name, age)
+            else -> stringResource(Res.string.birthday_of, name)
+        }
+        is Feed.Attention.Task -> itemTitle(what.item)
+        else -> item?.data?.string("label")?.takeIf { it.isNotBlank() } ?: dateKindLabel(item?.data?.string("kind"))
+    }
+    val kind = when (item?.kind) {
+        Kind.DATE -> dateKindLabel(item.data.string("kind"))
+        Kind.REMINDER -> frequencyLabel(item.data.string("frequency"), item.data.long("recur_every"))
+        Kind.TASK -> kindLabel(Kind.TASK)
+        else -> ""
+    }
+    val who = if (what is Feed.Attention.Birthday) "" else name
+    val ink = when {
+        r.days < 0 -> MaterialTheme.colorScheme.tertiary
+        r.days == 0L -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { DayMark(r.date, ink) }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                // A label that is only the word for the kind is not said twice.
+                listOf(who, countdown(r.days), kind.takeIf { !it.equals(title, ignoreCase = true) }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (item?.kind == Kind.REMINDER || item?.kind == Kind.TASK) {
+            FilledTonalButton(onClick = onDone, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(doneLabel) }
+        } else {
+            Icon(AlloIcons.Cake, null, Modifier.padding(end = 8.dp).size(21.dp), tint = MaterialTheme.colorScheme.outline)
         }
     }
 }
@@ -149,47 +202,73 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
     // Counts rows, so it has to be read again after a write: the phone's own
     // book appears in this list the moment it holds its first contact.
     val books = remember(version, book, connection) { ocrm.visibleBooks() }
+    val account = connection?.let { "${it.user} · ${it.server.removePrefix("https://")}" }
+    // The rows of the card of their data, gathered first because which of them there are
+    // depends on the platform, and a card has to know its last row to round it.
+    val yours = buildList<@Composable () -> Unit> {
+        if (platform.canImportContacts) add {
+            ListItem(
+                headlineContent = { Text(stringResource(Res.string.more_import)) },
+                leadingContent = { RowIcon(AlloIcons.Download) }, colors = onCard(),
+                modifier = Modifier.clickable { nav.go(Screen.Import) },
+            )
+        }
+        if (platform.canSaveFile) {
+            add { ExportRow(ocrm, platform, notify) }
+            add { BackupRow(ocrm, platform, accent, notify) }
+        }
+        if (platform.canReadFile) add { RestoreRow(ocrm, platform, accent, notify) }
+    }
     LazyColumn(modifier.fillMaxSize()) {
-        item { Text(stringResource(Res.string.more_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(20.dp, 24.dp, 20.dp, 8.dp)) }
+        item { ScreenTitle(stringResource(Res.string.more_title)) }
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tile(AlloIcons.Book, stringResource(Res.string.more_journal)) { nav.go(Screen.Journal) }
+                Tile(AlloIcons.Paw, stringResource(Res.string.more_pets)) { nav.go(Screen.Pets) }
+                Tile(AlloIcons.Task, stringResource(Res.string.more_tasks)) { nav.go(Screen.Tasks) }
+            }
+        }
         if (books.size > 1) {
             item { SectionTitle(stringResource(Res.string.more_book)) }
-            items(books) { b ->
+            itemsIndexed(books) { i, b ->
+                GroupRow(i, books.size, Modifier.selectable(selected = b == book, role = Role.RadioButton) { ocrm.selectBook(b) }, inset = 16.dp) {
+                    ListItem(headlineContent = { Text(bookName(b)) }, trailingContent = { RadioButton(selected = b == book, onClick = null) }, colors = onCard())
+                }
+            }
+        }
+        if (yours.isNotEmpty()) {
+            item { SectionTitle(stringResource(Res.string.more_things)) }
+            itemsIndexed(yours) { i, content -> GroupRow(i, yours.size, inset = 56.dp) { content() } }
+        }
+        item { SectionTitle(stringResource(Res.string.more_settings)) }
+        item { GroupRow(0, 2) { AccentRow(accent) } }
+        item {
+            GroupRow(1, 2, inset = 16.dp) {
                 ListItem(
-                    headlineContent = { Text(bookName(b)) },
-                    trailingContent = { if (b == book) Text("✓", color = MaterialTheme.colorScheme.primary) },
-                    modifier = Modifier.clickable { ocrm.selectBook(b) },
+                    headlineContent = { Text(stringResource(Res.string.more_sync_account)) },
+                    supportingContent = if (account != null) { { Text(account) } } else null,
+                    trailingContent = { Icon(AlloIcons.Chevron, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline) },
+                    colors = onCard(),
+                    modifier = Modifier.clickable { nav.go(Screen.Sync) },
                 )
             }
         }
-        item { SectionTitle(stringResource(Res.string.more_things)) }
-        item { ListItem(headlineContent = { Text(stringResource(Res.string.more_pets)) }, modifier = Modifier.clickable { nav.go(Screen.Pets) }) }
-        // The journal belongs to the book rather than to anybody in it, so
-        // this is the only way in: there is no sheet to hang it off.
-        item { ListItem(headlineContent = { Text(stringResource(Res.string.more_journal)) }, modifier = Modifier.clickable { nav.go(Screen.Journal) }) }
-        // Next to the things rather than to the settings: copying people in is
-        // something somebody does once, on purpose, not a preference.
-        if (platform.canImportContacts) {
-            item { ListItem(headlineContent = { Text(stringResource(Res.string.more_import)) }, modifier = Modifier.clickable { nav.go(Screen.Import) }) }
-        }
-        // Next to importing, and for the same reason: getting the lot out is
-        // something somebody does on purpose, not a setting they leave on.
-        if (platform.canSaveFile) {
-            item { ExportRow(ocrm, platform, notify) }
-            item { BackupRow(ocrm, platform, accent, notify) }
-        }
-        if (platform.canReadFile) {
-            item { RestoreRow(ocrm, platform, accent, notify) }
-        }
-        item { SectionTitle(stringResource(Res.string.more_settings)) }
-        item { AccentRow(accent) }
-        item {
-            ListItem(
-                headlineContent = { Text(stringResource(Res.string.more_sync_account)) },
-                supportingContent = { Text(connection?.let { "${it.user} · ${it.server.removePrefix("https://")}" }.orEmpty()) },
-                modifier = Modifier.clickable { nav.go(Screen.Sync) },
-            )
-        }
+        item { Box(Modifier.padding(12.dp)) }
+    }
+}
 
+@Composable
+private fun RowIcon(icon: ImageVector) = Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+
+/** A list of its own that is not a tab. */
+@Composable
+private fun RowScope.Tile(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(Allo.card).clickable(onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -831,20 +910,25 @@ private fun AccentRow(accent: AccentChoice) {
     ListItem(
         headlineContent = { Text(stringResource(Res.string.more_colour)) },
         supportingContent = { Text(accentLabel(accent.current)) },
+        colors = onCard(),
         trailingContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row {
                 for (a in Palette.Accent.entries) {
                     val chosen = a == accent.current
                     val label = accentLabel(a)
                     Box(
                         Modifier
-                            .size(30.dp)
-                            .border(2.dp, if (chosen) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
-                            .padding(4.dp)
+                            // The size of a finger, with the colour drawn
+                            // smaller inside it.
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .background(Color(a.swatch(dark)))
-                            .clickable(onClickLabel = label) { accent.choose(a) }
-                            .semantics { contentDescription = label },
+                            .selectable(selected = chosen, role = Role.RadioButton) { accent.choose(a) }
+                            .semantics { contentDescription = label }
+                            .padding(6.dp)
+                            .border(2.dp, if (chosen) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                            .padding(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(a.swatch(dark))),
                     )
                 }
             }
@@ -874,6 +958,8 @@ private fun ExportRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) ->
     ListItem(
         headlineContent = { Text(stringResource(Res.string.more_export)) },
         supportingContent = { Text(stringResource(Res.string.more_export_hint)) },
+        leadingContent = { RowIcon(AlloIcons.Note) },
+        colors = onCard(),
         modifier = Modifier.clickable {
             val (people, items) = ocrm.everything()
             val today = ocrm.today()
@@ -900,6 +986,8 @@ private fun BackupRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoic
     ListItem(
         headlineContent = { Text(stringResource(Res.string.more_backup)) },
         supportingContent = { Text(stringResource(Res.string.more_backup_hint)) },
+        leadingContent = { RowIcon(AlloIcons.Upload) },
+        colors = onCard(),
         modifier = Modifier.clickable {
             platform.saveText(Backup.fileName(ocrm.today()), Backup.write(ocrm.backup(platform.switches(accent))), "application/json") { written ->
                 notify(if (written) done else failed)
@@ -985,6 +1073,8 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoi
     ListItem(
         headlineContent = { Text(stringResource(Res.string.more_restore)) },
         supportingContent = { Text(stringResource(Res.string.more_restore_hint)) },
+        leadingContent = { RowIcon(AlloIcons.Book) },
+        colors = onCard(),
         modifier = Modifier.clickable { asking = true },
     )
     if (asking) {

@@ -86,6 +86,25 @@ class PaletteTest {
         assertEquals(Palette.Accent.BLUE, Palette.Accent.of("BLUE"))
     }
 
+    @Test
+    fun `the letters in every circle can be read`() {
+        // One pair per circle covers both schemes: night swaps the two tones,
+        // and contrast does not care which of them is behind.
+        for ((i, t) in Palette.avatars.withIndex()) {
+            val r = Contrast.ratio(t.pale, t.deep)
+            assertTrue(r >= 4.5, "avatar $i is ${fmt(r)}:1, needs 4.5")
+        }
+    }
+
+    @Test
+    fun `the ring of somebody late can be seen`() {
+        for (s in listOf(Palette.light, Palette.dark)) {
+            assertTrue(Contrast.ratio(s.late, s.card) >= 3.0, "on a card")
+            assertTrue(Contrast.ratio(s.late, s.surface) >= 3.0, "on the page")
+            assertTrue(Contrast.ratio(s.outline, s.card) >= 3.0, "the dashed one, on a card")
+        }
+    }
+
     /** Degrees on the colour wheel, which is all that is compared here. */
     private fun hue(argb: Long): Double {
         val r = ((argb shr 16) and 0xFF) / 255.0

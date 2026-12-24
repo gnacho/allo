@@ -140,6 +140,8 @@ Only interactions count as contact. A note is something written down about someb
 
 Somebody with a rhythm and nothing logged at all is listed as having nothing registered rather than skipped, because setting a rhythm and watching nothing happen would look broken, and rather than as "0 days ago", because the app does not know when they were last spoken to and a number it invented is how a list like this stops being believed.
 
+It is drawn as well as listed. The ring around somebody's avatar is what is left of their rhythm: it empties as the days go by, and turns orange and whole on the day the home screen starts listing them, which `RhythmTest` holds to be the same day. Dashed means a rhythm with nothing logged, and no ring means no rhythm.
+
 The rhythm is kept on the vCard as `X-ALLO-CADENCE`, which means it needs no server at all: a card in a local-only address book carries it exactly as a synced one does. Clients that do not know the field keep it anyway - this app and the web contacts app both write back the properties they do not understand.
 
 ### The weekly catch-up list
@@ -243,3 +245,6 @@ catches a released migration being edited after the fact.
 ## License
 
 [AGPL-3.0-or-later](LICENSE).
+
+The screens are set in [Onest](https://github.com/googlefonts/onest), which is under
+the [SIL Open Font License](licenses/Onest-OFL.txt).

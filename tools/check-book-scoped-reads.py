@@ -52,11 +52,6 @@ ALLOWED = {
         "the contacts tab is one address book with a picker on top of it. That "
         "is what the tab is.",
     ),
-    ("HomeScreen.kt", "contactList"): (
-        1,
-        "a door into that book rather than an inventory: tapping the count opens "
-        "the contacts tab. Every other count on this screen is Everywhere.",
-    ),
 }
 
 
