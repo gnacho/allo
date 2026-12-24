@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -65,19 +66,48 @@ compose.resources {
     generateResClass = always
 }
 
+/** The short hash of the commit being built, or `dev` outside a git checkout. */
+fun debugBuildId(): String = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "--short", "HEAD")
+        workingDir = rootDir
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.matches(Regex("[0-9a-f]{4,40}")) } ?: "dev"
+
 android {
     namespace = "club.cloudless.allo.app"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+
+    // The release key lives outside the repository: `keystore.properties` at the
+    // root (ignored by git) points at it. Without that file a release build is
+    // left unsigned, which is what CI and anybody else's clone get.
+    val keystore = rootProject.file("keystore.properties")
+    if (keystore.exists()) {
+        val props = Properties().apply { keystore.inputStream().use { load(it) } }
+        signingConfigs {
+            create("release") {
+                storeFile = file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "club.cloudless.allo"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildTypes {
         debug {
+            // Says which commit a debug build was made from (#332): two debug
+            // builds of 0.1.0 are otherwise indistinguishable on a phone. A
+            // release keeps the clean version the update check compares with.
+            versionNameSuffix = "-" + debugBuildId()
             // Lets a debug build talk to a local test server over plain http.
             // The platform has to agree as well, or the request never leaves
             // the phone: `src/debug/AndroidManifest.xml` is the other half.
@@ -85,6 +115,7 @@ android {
         }
         release {
             buildConfigField("boolean", "ALLOW_HTTP", "false")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }

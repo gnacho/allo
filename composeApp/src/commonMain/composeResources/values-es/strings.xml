@@ -748,4 +748,27 @@
         <item quantity="one">Hablasteis %1$d día en el último año</item>
         <item quantity="other">Hablasteis %1$d días en el último año</item>
     </plurals>
+    <string name="update_check">Buscar actualizaciones</string>
+    <string name="update_checking">Buscando…</string>
+    <string name="update_available">Ha salido la %1$s. Toca para ver qué cambia.</string>
+    <string name="update_latest">Tienes la última versión.</string>
+    <string name="update_no_releases">Todavía no se ha publicado ninguna versión.</string>
+    <string name="update_offline">No hay conexión. Vuelve a intentarlo cuando la haya.</string>
+    <string name="update_rate_limited">GitHub no admite más consultas desde esta red por ahora. Vuelve a intentarlo dentro de una hora.</string>
+    <string name="update_failed">GitHub ha respondido con un error (%1$s). Inténtalo más tarde.</string>
+    <string name="update_title">Allo %1$s</string>
+    <string name="update_no_notes">Esta versión no cuenta qué ha cambiado.</string>
+    <string name="update_page_only">Esta versión no se puede instalar desde la app. La descarga está en su página.</string>
+    <string name="update_debug_build">Esta es una build de pruebas y Android no deja que una versión publicada la sustituya. Desinstálala e instala la versión desde su página.</string>
+    <string name="update_install">Descargar e instalar</string>
+    <string name="update_open_page">Abrir la página de la versión</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_downloading">Descargando…</string>
+    <string name="update_download_offline">La descarga se ha cortado: no hay conexión. No se ha guardado nada.</string>
+    <string name="update_download_refused">GitHub ha rechazado la descarga. Inténtalo más tarde.</string>
+    <string name="update_download_mismatch">Lo descargado no es el fichero que publicó la versión, así que se ha descartado.</string>
+    <string name="update_download_failed">No se ha podido descargar o abrir la actualización.</string>
+    <string name="update_permission_title">Permitir instalar la actualización</string>
+    <string name="update_permission_body">Android pregunta antes de que una app instale otra versión de sí misma. Permite Allo en el ajuste que se abre, vuelve y toca otra vez Descargar e instalar.</string>
+    <string name="update_permission_open">Abrir el ajuste</string>
 </resources>

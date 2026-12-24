@@ -1,6 +1,7 @@
 package club.cloudless.allo.app
 
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -241,9 +242,11 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
             itemsIndexed(yours) { i, content -> GroupRow(i, yours.size, inset = 56.dp) { content() } }
         }
         item { SectionTitle(stringResource(Res.string.more_settings)) }
-        item { GroupRow(0, 2) { AccentRow(accent) } }
+        val updater = platform.updater
+        val settingsRows = if (updater != null) 3 else 2
+        item { GroupRow(0, settingsRows) { AccentRow(accent) } }
         item {
-            GroupRow(1, 2, inset = 16.dp) {
+            GroupRow(1, settingsRows, inset = 16.dp) {
                 ListItem(
                     headlineContent = { Text(stringResource(Res.string.more_sync_account)) },
                     supportingContent = if (account != null) { { Text(account) } } else null,
@@ -253,7 +256,19 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
                 )
             }
         }
-        item { Box(Modifier.padding(12.dp)) }
+        if (updater != null) item { GroupRow(2, settingsRows, inset = 16.dp) { UpdateRow(updater) } }
+        // Which build this is, last and quiet: it is what somebody reporting a
+        // problem is asked for, and nothing anybody does every day (#332).
+        item {
+            val name = stringResource(Res.string.app_title)
+            Text(
+                platform.appVersion?.let { "$name $it" } ?: name,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+            )
+        }
     }
 }
 

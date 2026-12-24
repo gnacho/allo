@@ -755,4 +755,27 @@
         <item quantity="one">In touch on %1$d day this past year</item>
         <item quantity="other">In touch on %1$d days this past year</item>
     </plurals>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_available">%1$s is out. Tap to see what changed.</string>
+    <string name="update_latest">This is the latest version.</string>
+    <string name="update_no_releases">No version has been published yet.</string>
+    <string name="update_offline">No connection. Try again when there is one.</string>
+    <string name="update_rate_limited">GitHub is refusing more checks from this network for now. Try again in an hour.</string>
+    <string name="update_failed">GitHub answered with an error (%1$s). Try again later.</string>
+    <string name="update_title">Allo %1$s</string>
+    <string name="update_no_notes">This release says nothing about what changed.</string>
+    <string name="update_page_only">This release cannot be installed from the app. Its page has the download.</string>
+    <string name="update_debug_build">This is a test build, and Android does not let a release replace it. Uninstall it and install the release from its page.</string>
+    <string name="update_install">Download and install</string>
+    <string name="update_open_page">Open the release page</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_download_offline">The download stopped: no connection. Nothing was kept.</string>
+    <string name="update_download_refused">GitHub refused the download. Try again later.</string>
+    <string name="update_download_mismatch">The download is not the file the release published, so it was thrown away.</string>
+    <string name="update_download_failed">The update could not be downloaded or opened.</string>
+    <string name="update_permission_title">Allow installing the update</string>
+    <string name="update_permission_body">Android asks before an app installs another version of itself. Allow Allo in the setting that opens, then come back and tap Download and install again.</string>
+    <string name="update_permission_open">Open the setting</string>
 </resources>
