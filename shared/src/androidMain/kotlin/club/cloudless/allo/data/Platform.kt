@@ -79,4 +79,7 @@ object AndroidPlatform {
             allowHttp,
         ).also { instance = it }
     }
+
+    /** The app's releases on GitHub, for the build named [installed] (#333). */
+    fun releases(installed: String): ReleaseFeed = ReleaseFeed(HttpClient(OkHttp), installed)
 }

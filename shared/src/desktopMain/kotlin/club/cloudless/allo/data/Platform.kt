@@ -35,4 +35,7 @@ object DesktopPlatform {
         Migrations.open(driver)
         return Ocrm(OcrmDatabase(driver), FileSecretStore(File(dir, "connection")), HttpClient(CIO), allowHttp = true)
     }
+
+    /** The app's releases on GitHub, for the build named [installed] (#333). */
+    fun releases(installed: String): ReleaseFeed = ReleaseFeed(HttpClient(CIO), installed)
 }
