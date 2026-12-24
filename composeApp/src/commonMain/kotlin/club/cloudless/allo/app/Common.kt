@@ -329,6 +329,12 @@ fun syncRest(pending: Long, lastSyncAt: Long?): SyncRest = when {
 
 /** Things only the platform can do. Desktop leaves most of them out. */
 interface PlatformActions {
+    /**
+     * The version of the build that is running, as the platform names it: on
+     * Android the `versionName`, which a debug build ends with the commit it
+     * was made from (#332). Null where the build has no version of its own.
+     */
+    val appVersion: String? get() = null
     val canScan: Boolean get() = false
     fun scan(onCode: (String) -> Unit) {}
     /**

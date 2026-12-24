@@ -66,6 +66,15 @@ compose.resources {
     generateResClass = always
 }
 
+/** The short hash of the commit being built, or `dev` outside a git checkout. */
+fun debugBuildId(): String = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "--short", "HEAD")
+        workingDir = rootDir
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.matches(Regex("[0-9a-f]{4,40}")) } ?: "dev"
+
 android {
     namespace = "club.cloudless.allo.app"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -95,6 +104,10 @@ android {
     }
     buildTypes {
         debug {
+            // Says which commit a debug build was made from (#332): two debug
+            // builds of 0.1.0 are otherwise indistinguishable on a phone. A
+            // release keeps the clean version the update check compares with.
+            versionNameSuffix = "-" + debugBuildId()
             // Lets a debug build talk to a local test server over plain http.
             // The platform has to agree as well, or the request never leaves
             // the phone: `src/debug/AndroidManifest.xml` is the other half.

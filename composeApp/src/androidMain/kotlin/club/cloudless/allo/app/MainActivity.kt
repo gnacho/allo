@@ -57,6 +57,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private val actions = object : PlatformActions {
+        override val appVersion: String = BuildConfig.VERSION_NAME
         override val canScan = true
         override fun scan(onCode: (String) -> Unit) {
             onScanned = onCode

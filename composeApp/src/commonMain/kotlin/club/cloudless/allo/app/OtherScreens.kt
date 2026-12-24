@@ -1,6 +1,7 @@
 package club.cloudless.allo.app
 
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -253,7 +254,18 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
                 )
             }
         }
-        item { Box(Modifier.padding(12.dp)) }
+        // Which build this is, last and quiet: it is what somebody reporting a
+        // problem is asked for, and nothing anybody does every day (#332).
+        item {
+            val name = stringResource(Res.string.app_title)
+            Text(
+                platform.appVersion?.let { "$name $it" } ?: name,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+            )
+        }
     }
 }
 
