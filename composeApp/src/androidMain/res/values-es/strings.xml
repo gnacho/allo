@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<resources>
+    <!-- El nombre de la app no se traduce: está solo en values. -->
+    <string name="widget_label">Hoy</string>
+    <string name="widget_description">Quién se ha quedado callado más allá de su ritmo y lo que viene esta semana.</string>
+</resources>

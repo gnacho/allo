@@ -332,6 +332,9 @@ class RecordCallReceiver : BroadcastReceiver() {
                     Calls.record(call, summary, howLong(call.seconds)),
                     openTheirBook = false,
                 )
+                // A call is what ends a silence, so this is the change the
+                // widget's people are most likely to be waiting for (#335).
+                TodayWidgets.changed(app)
             } finally {
                 pending.finish()
             }

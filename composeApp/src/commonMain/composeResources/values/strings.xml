@@ -801,4 +801,13 @@
     <string name="update_permission_title">Allow installing the update</string>
     <string name="update_permission_body">Android asks before an app installs another version of itself. Allow Allo in the setting that opens, then come back and tap Download and install again.</string>
     <string name="update_permission_open">Open the setting</string>
+    <!-- The home-screen widget (#335). Everything else it says is the home
+         screen's own words, read from the strings above. -->
+    <string name="widget_coming">Coming up</string>
+    <string name="widget_locked">Allo is locked</string>
+    <string name="widget_locked_hint">Open it to see Today.</string>
+    <plurals name="widget_more">
+        <item quantity="one">%1$d more in the app</item>
+        <item quantity="other">%1$d more in the app</item>
+    </plurals>
 </resources>

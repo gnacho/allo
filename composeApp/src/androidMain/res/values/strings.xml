@@ -7,4 +7,11 @@
          A name, so it is the same in every language and has no translated
          copy: a Spanish phone shows "Allo" too. -->
     <string name="app_name">Allo</string>
+
+    <!-- The home-screen widget (#335): only what the launcher reads before
+         any of the app's code runs, the name and the line in the widget
+         picker. What the widget says once it is placed is written by the
+         app from the Compose strings, like every other screen. -->
+    <string name="widget_label">Today</string>
+    <string name="widget_description">Who has gone quiet past their rhythm, and what is coming up this week.</string>
 </resources>

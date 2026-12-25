@@ -158,6 +158,14 @@ Three rules follow from that:
 
 Nothing is sent on a week when everybody is up to date. A weekly "all caught up" is a notification you can do nothing with, and the way the useful ones stop being read.
 
+### On the home screen
+
+A widget, **Today**, puts the home screen of the app on the phone's: what is coming up this week - reminders, dates, birthdays, tasks - and who has gone quiet for longer than their rhythm. It is the same list the app shows, worked out by the same code, so the two cannot disagree; when there is not room for all of it, the rows are shared out so that a busy week does not push every person off, and a last line says how many more are in the app.
+
+It is read-only, for the reason the digest has no buttons, and tapping it opens the app. It is redrawn after every change, after a sync that brought something, and once a day after midnight, when "tomorrow" becomes "today".
+
+**While the app is locked, the widget says so and nothing else** - not names, and not a count. A widget can be seen by anybody holding the phone, often without unlocking it, and "three people you have not called" is already something about somebody's life.
+
 ## Sharing into it
 
 Anything that shares plain text - a browser, a messaging app, a notes app - offers Allo as a destination. The text arrives on a screen that asks who it is about, with a search box over the address book and the people most recently opened at the top, and the form it opens is the ordinary one, so the text can be edited before it is kept.
@@ -248,7 +256,6 @@ catches a released migration being edited after the fact.
 - **Pending:**
   - creating relationships (the app only lists them);
   - life events and the journal (they sync, but have no screen yet);
-  - widgets and reminder notifications;
   - moving the strings to resources for translation (they are in Spanish in the code);
   - app icon and visual identity.
 

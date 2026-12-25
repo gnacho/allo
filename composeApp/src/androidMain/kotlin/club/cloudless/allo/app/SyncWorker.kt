@@ -21,7 +21,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val ocrm = AndroidPlatform.ocrm(applicationContext, BuildConfig.ALLOW_HTTP)
         if (ocrm.connection.value == null) return Result.success()
+        val before = ocrm.version.value
         val r = ocrm.syncNow()
+        // Rows may have arrived from another device, and nobody may be in the
+        // app to see them: the widget is the screen that is on (#335).
+        if (ocrm.version.value != before) TodayWidgets.changed(applicationContext)
         // Cards may have arrived, so the address book may be out of date.
         // Asked for rather than done here: the mirror is the sync adapter's
         // job, and the system is better than this worker at deciding when.

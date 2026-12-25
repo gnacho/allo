@@ -85,6 +85,27 @@
             </intent-filter>
         </receiver>
 
+        <!-- The home-screen widget (#335). Exported because the sender is the
+             system's widget host. It only draws: no broadcast it accepts
+             changes anything, and the three below only ask for a redraw
+             because the words and "tomorrow" depend on them. All three are
+             still delivered to receivers declared here on Android 8 and
+             later. -->
+        <receiver
+            android:name=".TodayWidget"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+
         <!-- Exported because the binder is the system's account manager, not
              this app. The authenticator answers nothing: there is no login,
              the account is a label the mirror's rows belong to. -->

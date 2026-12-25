@@ -794,4 +794,12 @@
     <string name="update_permission_title">Permitir instalar la actualización</string>
     <string name="update_permission_body">Android pregunta antes de que una app instale otra versión de sí misma. Permite Allo en el ajuste que se abre, vuelve y toca otra vez Descargar e instalar.</string>
     <string name="update_permission_open">Abrir el ajuste</string>
+    <!-- El widget de la pantalla de inicio (#335). -->
+    <string name="widget_coming">Lo próximo</string>
+    <string name="widget_locked">Allo está bloqueada</string>
+    <string name="widget_locked_hint">Ábrela para ver Hoy.</string>
+    <plurals name="widget_more">
+        <item quantity="one">%1$d más en la app</item>
+        <item quantity="other">%1$d más en la app</item>
+    </plurals>
 </resources>
