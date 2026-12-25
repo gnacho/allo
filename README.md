@@ -27,10 +27,11 @@ Android 8 or later. The three ways below install the same app signed with the
 same key, so you can move from one to another without reinstalling or losing
 anything.
 
-- **F-Droid client** (F-Droid, Droid-ify, Neo Store...): add the repository
-  `https://allo.cloudless.club/fdroid/repo` with the fingerprint
-  `7D195F722D85E391C0668D75112C7AB51E700B04BB111A2AB27007FE30946B94`,
-  or open [this link](fdroidrepos://allo.cloudless.club/fdroid/repo?fingerprint=7d195f722d85e391c0668d75112c7ab51e700b04bb111a2ab27007fe30946b94)
+- **F-Droid client** (F-Droid, Droid-ify, Neo Store...): add the repository of
+  the cloudless.club apps
+  `https://fdroid.cloudless.club/repo` with the fingerprint
+  `A48781F4D34B36BD22F64093BEFD5AA184047E42388758EFD7167FD224176F4A`,
+  or open [this link](fdroidrepos://fdroid.cloudless.club/repo?fingerprint=a48781f4d34b36bd22f64093befd5aa184047e42388758efd7167fd224176f4a)
   on the phone. Updates then arrive with the rest of your apps. Allo is not in
   the main F-Droid catalogue yet (#341): new apps wait six months there.
 - **[Obtainium](https://obtainium.imranr.dev/)**: add `https://github.com/gnacho/allo`.
@@ -247,7 +248,7 @@ check GitHub for a newer release and install it; `fdroid` cannot, and has
 neither the `REQUEST_INSTALL_PACKAGES` permission nor the code, because an
 F-Droid client updates it. The `fdroid` release, signed with the same key as
 the GitHub one, is what the self-hosted repository serves; publishing it is
-described in [fdroid/README.md](fdroid/README.md). The release APK is
+done from [gnacho/cloudless-fdroid](https://github.com/gnacho/cloudless-fdroid), the repository of all the cloudless.club apps. The release APK is
 `composeApp/build/outputs/apk/github/release/composeApp-github-release.apk`;
 it was `composeApp/build/outputs/apk/release/composeApp-release.apk` before
 the flavours, and the asset can still be uploaded under that name. F-Droid

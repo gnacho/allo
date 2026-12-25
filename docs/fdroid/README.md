@@ -3,8 +3,9 @@
 Notes for getting Allo into the main F-Droid repository (#341): what was
 changed in this repository and why, what was checked, and what is left.
 
-Until then the app is served from a repository of our own, described in
-[fdroid/README.md](../../fdroid/README.md).
+Until then the app is served from the F-Droid repository of the cloudless.club
+apps, https://fdroid.cloudless.club/repo, maintained in
+[gnacho/cloudless-fdroid](https://github.com/gnacho/cloudless-fdroid).
 
 ## Sources
 
