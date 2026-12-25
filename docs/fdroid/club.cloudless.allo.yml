@@ -18,12 +18,12 @@ Repo: https://github.com/gnacho/allo.git
 
 Builds:
     # v0.2.0 predates the fdroid flavour, so the first build is v0.3.0.
-    # Fill in the FULL commit hash of that tag
+    # The FULL commit hash of the v0.3.0 tag
     # (fdroiddata asks for the hash, not the tag name, so a moved tag cannot
     # change what gets built).
   - versionName: 0.3.0
     versionCode: 3
-    commit: '0000000000000000000000000000000000000000'
+    commit: '8cd05d632442dc148c37b463b195dcbbef83c42d'
     subdir: composeApp
     gradle:
       - fdroid

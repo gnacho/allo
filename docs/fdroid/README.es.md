@@ -101,10 +101,12 @@ una instalación limpia del APK debug de fdroid.
 
 ## Qué falta
 
-1. Etiquetar una release que contenga las variantes (el borrador asume la
-   0.3.0, código 3), con `fastlane/metadata/android/*/changelogs/3.txt`.
-2. Poner el hash completo del commit de esa etiqueta en `club.cloudless.allo.yml`.
-3. Abrir un merge request en https://gitlab.com/fdroid/fdroiddata con ese
+La v0.3.0 (código 3) está etiquetada con las variantes y `changelogs/3.txt`, y el
+borrador ya lleva el hash completo de esa etiqueta (`8cd05d6`). Mientras tanto,
+la app se sirve desde el repositorio propio de las apps de cloudless.club,
+https://fdroid.cloudless.club/repo ([gnacho/cloudless-fdroid](https://github.com/gnacho/cloudless-fdroid)).
+
+1. Abrir un merge request en https://gitlab.com/fdroid/fdroiddata con ese
    fichero como `metadata/club.cloudless.allo.yml`, siguiendo su CONTRIBUTING, y
    ejecutar allí `fdroid lint` / `fdroid build` si hay un fdroidserver local a
    mano.
