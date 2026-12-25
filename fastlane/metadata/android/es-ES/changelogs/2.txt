@@ -1,0 +1,6 @@
+Primera versión firmada.
+
+- Rediseño en torno al ritmo: Hoy muestra a quién toca escribir y lo que se acerca, un contacto son dos mitades en vez de siete pestañas y una sola hoja sirve para apuntar cualquier cosa.
+- Nueva tipografía Onest, iconos propios y colores de avatar con contraste de al menos 4,5:1.
+- Más indica qué versión está instalada.
+- La versión de GitHub puede buscar actualizaciones cuando se le pide.

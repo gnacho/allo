@@ -1,0 +1,35 @@
+Allo es un CRM personal: una libreta sobre la gente de tu vida que vive en tu móvil. Funciona sin conexión y puede guardar una copia en tu propio servidor OpenCloud.
+
+Lo que guarda de cada persona:
+- contactos, con sus teléfonos, direcciones y notas;
+- interacciones, notas, tareas, recordatorios y fechas importantes;
+- relaciones, mascotas, regalos, deudas, acontecimientos y un diario.
+
+Mantener el contacto: a cada persona se le puede poner un ritmo (semanal, mensual, cada tres meses, una vez al año) y la pantalla de inicio muestra a quienes llevan más tiempo sin hablar contigo que el suyo. No hay nada puesto por defecto, así que en la lista solo aparece quien tú hayas puesto. Una vez a la semana, el día que elijas, una notificación dice con quién vas tarde.
+
+Sincronización, si la quieres:
+- Contactos por CardDAV, con escrituras condicionales: si un contacto cambió en el servidor mientras tanto, se guardan las dos versiones y eliges tú.
+- Todo lo demás a través del módulo prm de ocapps o, en un servidor que no lo tenga, como ficheros por WebDAV.
+- Cada cambio se escribe primero en el móvil. Las pantallas nunca esperan a la red.
+- Sin ninguna cuenta, todo funciona y nada sale del móvil.
+
+Te conectas con un único código, en QR o en texto, que genera la app web de contactos de OpenCloud.
+
+Otras cosas que hace:
+- Compartir texto desde cualquier app a las notas de una persona.
+- Mostrar, si lo pides, a tu gente en los contactos del propio móvil, en un solo sentido y bajo una cuenta propia que se lleva esas filas al desactivarlo.
+- Decir, si lo pides, quién te está llamando y qué apuntaste de esa persona.
+- Exportar todo como un único fichero Markdown legible, y hacer o restaurar una copia de seguridad en JSON.
+- Bloqueo opcional con huella o PIN.
+
+Privacidad y seguridad:
+- El token del servidor es una contraseña de aplicación de OpenCloud, cifrada con una clave guardada en el Android Keystore y excluida de las copias de seguridad.
+- Rechaza los servidores http sin cifrar y nunca sigue redirecciones.
+- Los permisos de contactos, llamadas y notificaciones solo se piden al activar la función que los necesita.
+- Sin Google Play Services, sin analíticas y sin anuncios.
+
+Esta versión la actualiza F-Droid y no trae actualizador propio.
+
+Requisitos del servidor: OpenCloud con la app de contactos y su parche de enlace móvil, que es el que genera el código de emparejamiento. El módulo prm de ocapps es opcional.
+
+Allo es software libre bajo la licencia AGPL-3.0-or-later.
