@@ -28,7 +28,7 @@ SCREENS = pathlib.Path("composeApp/src/commonMain/kotlin/club/cloudless/allo/app
 # Reads that answer "in the book on screen". Their `…Everywhere` siblings are
 # the ones a screen about the phone should be using.
 SCOPED = re.compile(
-    r"ocrm\.(itemsOfKind|itemsOf|contactList|people|allItems|orphans|recents|favorites|contactUids|nameOf)\s*\("
+    r"ocrm\.(itemsOfKind|itemsOf|contactList|people|allItems|orphans|recents|favorites|contactUids|nameOf|duplicates)\s*\("
 )
 
 ALLOWED = {
@@ -46,6 +46,12 @@ ALLOWED = {
         1,
         "mentions are picked from, and shown from, the same book as the entry, "
         "which is the book this screen is about.",
+    ),
+    ("DuplicatesScreen.kt", "duplicates"): (
+        1,
+        "two cards for one person are offered within the open book only: merging "
+        "cards in two books is a move between books as well, which is out of "
+        "scope on purpose (#338).",
     ),
     ("PeopleScreen.kt", "contactList"): (
         1,

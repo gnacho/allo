@@ -44,6 +44,7 @@ object ScreenState {
         Screen.Refused -> "refused"
         Screen.Conflicts -> "conflicts"
         Screen.Import -> "import"
+        Screen.Duplicates -> "duplicates"
         is Screen.Contact -> "contact"
         is Screen.Connect -> "connect"
         is Screen.FileShared -> "shared"
@@ -80,6 +81,7 @@ object ScreenState {
                 "sync" -> Screen.Sync
                 "refused" -> Screen.Refused
                 "conflicts" -> Screen.Conflicts
+                "duplicates" -> Screen.Duplicates
                 "import" -> Screen.Import
                 // A contact screen with no href has nobody to show, so it is
                 // dropped rather than restored as an empty one.

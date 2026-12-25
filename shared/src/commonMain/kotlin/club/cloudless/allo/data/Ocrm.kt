@@ -13,6 +13,9 @@ import club.cloudless.allo.core.ConnectionCode
 import club.cloudless.allo.core.ContactSync
 import club.cloudless.allo.core.Contacts
 import club.cloudless.allo.core.Crm
+import club.cloudless.allo.core.Duplicates
+import club.cloudless.allo.core.Inputs
+import club.cloudless.allo.core.without
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.FileBase
 import club.cloudless.allo.core.FileSync
@@ -1791,6 +1794,177 @@ class Ocrm(
         if (mended > 0) changed()
         return mended
     }
+
+    // --- Duplicates (#338) ---------------------------------------------------
+
+    /**
+     * Pairs of cards in the open book that share a number or an email, for
+     * somebody to look at and decide about (#338).
+     *
+     * The open book and nothing else, unlike almost every other read here:
+     * merging two cards in two books is a move as well, and that is not
+     * offered. Groups are left out by `visibleContacts`, since a group sharing
+     * an email with a person is not a person twice.
+     */
+    fun duplicates(): List<Duplicates.Pair> = Duplicates.find(
+        q.visibleContacts(_book.value).executeAsList().map { Duplicates.Candidate(it.href, it.uid, it.name, VCard.parse(it.vcard)) },
+    )
+
+    /**
+     * What merging [lose] into [keep] would do, for the screen that asks
+     * before doing it: the details the surviving card gains, how many rows
+     * move to it, how many are dropped as saying nothing any more, and - when
+     * it cannot be done - why, so the screen can say so before the button is
+     * pressed rather than after.
+     */
+    data class MergePreview(
+        val keep: ContactRow,
+        val lose: ContactRow,
+        val added: List<String>,
+        val moving: Int,
+        val dropped: Int,
+        val refusal: Duplicates.Refusal?,
+    )
+
+    fun mergePreview(keep: String, lose: String): MergePreview? {
+        val k = q.contactByHref(keep).executeAsOneOrNull()?.takeIf { it.deleted == 0L } ?: return null
+        val l = q.contactByHref(lose).executeAsOneOrNull()?.takeIf { it.deleted == 0L } ?: return null
+        val kc = VCard.parse(k.vcard)
+        val lc = VCard.parse(l.vcard)
+        val merged = Duplicates.mergeCards(kc, lc)
+        val added = merged.phones.filter { p -> kc.phones.none { Import.sameNumber(it, p) } } +
+            merged.emails.filter { e -> kc.emails.none { Import.sameEmail(it, e) } } +
+            merged.addresses.filter { a -> kc.addresses.none { Import.sameAddress(it, a) } } +
+            merged.websites.filter { w -> kc.websites.none { Import.sameWebsite(it, w) } }
+        val plan = if (k.uid == l.uid) emptyList() else Duplicates.plan(rowsAbout(l), k.uid, l.uid)
+        return MergePreview(
+            k.row(), l.row(), added,
+            moving = plan.count { it.second !is Duplicates.Rewrite.Drop },
+            dropped = plan.count { it.second is Duplicates.Rewrite.Drop },
+            refusal = mergeRefusal(k, l, plan),
+        )
+    }
+
+    /**
+     * Every row that could name the loser, the survivor's included.
+     *
+     * Their own book always. Every book when this card is the last one under
+     * that UID, which is [deleteOne]'s rule for the same reason: a row filed
+     * under another book about somebody whose only card is going is a row that
+     * would be left pointing at nobody. When the loser's UID lives on in
+     * another book, the rows there are still that card's, and stay.
+     */
+    private fun rowsAbout(lose: club.cloudless.allo.db.Contact): List<Item> {
+        val elsewhere = q.allContacts().executeAsList().any { it.uid == lose.uid && it.href != lose.href }
+        val books = if (elsewhere) listOf(lose.book) else everyBookHere()
+        return books.flatMap { b -> q.itemsOfBook(b).executeAsList() }.mapNotNull { it.toItem() }
+    }
+
+    private fun mergeRefusal(
+        k: club.cloudless.allo.db.Contact,
+        l: club.cloudless.allo.db.Contact,
+        plan: List<Pair<Item, Duplicates.Rewrite>>,
+    ): Duplicates.Refusal? {
+        if (k.href == l.href) return Duplicates.Refusal.GONE
+        if (k.book != l.book) return Duplicates.Refusal.OTHER_BOOK
+        if (k.conflict != null || l.conflict != null) return Duplicates.Refusal.CONFLICT
+        // A card in the phone's own book is always "dirty" and its rows always
+        // have a create queued: they are waiting to be moved into an account,
+        // not to be sent, which is `pendingCount`'s rule. Only an account's
+        // book can have something in flight.
+        if (l.dirty == 1L && !LocalBook.isLocal(l.book)) return Duplicates.Refusal.PENDING
+        val queued = store.pendingOps().map { it.localId }.toSet()
+        for ((row, _) in plan) {
+            if (row.rejected) return Duplicates.Refusal.PENDING
+            if (!LocalBook.isLocal(row.book) && row.localId in queued) return Duplicates.Refusal.PENDING
+        }
+        return null
+    }
+
+    /**
+     * Makes [lose] and everything about it part of [keep], in one step (#338).
+     *
+     * One transaction, so a crash halfway cannot leave the history split
+     * between a card that is gone and one that does not have it yet:
+     *
+     * - the surviving card gets [Duplicates.mergeCards] of the two and is
+     *   marked to be sent, the way an edit is;
+     * - every row about the loser follows [Duplicates.plan]: a change of owner
+     *   goes as a delete of the old row and a create of the new one, a name
+     *   changed inside a row goes as an edit, and a relationship between the
+     *   two is deleted;
+     * - the losing card is deleted the way deleting it by hand would, so the
+     *   next sync removes it from the server.
+     *
+     * Everything it queues is what the sync already sends - a dirty card, a
+     * tombstone, creates, edits, deletes - so neither the CardDAV half nor
+     * either transport for rows needs to know a merge happened.
+     *
+     * Checked before anything is written, against the same refusals the
+     * preview showed, because a sync can run between the two. Merging the
+     * same pair again is refused as [Duplicates.Refusal.GONE] and changes
+     * nothing.
+     */
+    fun mergeDuplicates(keep: String, lose: String): Duplicates.Result {
+        val result = store.transaction {
+            val k = q.contactByHref(keep).executeAsOneOrNull()?.takeIf { it.deleted == 0L }
+                ?: return@transaction Duplicates.Result.Refused(Duplicates.Refusal.GONE)
+            val l = q.contactByHref(lose).executeAsOneOrNull()?.takeIf { it.deleted == 0L }
+                ?: return@transaction Duplicates.Result.Refused(Duplicates.Refusal.GONE)
+            // Two cards under one UID are one person already: their rows are
+            // shared, so there is nothing to move, only the card to fold.
+            val plan = if (k.uid == l.uid) emptyList() else Duplicates.plan(rowsAbout(l), k.uid, l.uid)
+            mergeRefusal(k, l, plan)?.let { return@transaction Duplicates.Result.Refused(it) }
+
+            val kept = store.contact(keep)!!
+            val gone = store.contact(lose)!!
+            val card = Duplicates.mergeCards(VCard.parse(kept.vcard), VCard.parse(gone.vcard))
+            store.upsertContact(kept.copy(vcard = card.write(), dirty = true, favorite = kept.favorite || gone.favorite))
+
+            var moved = 0
+            var rewritten = 0
+            var dropped = 0
+            for ((row, rewrite) in plan) when (rewrite) {
+                Duplicates.Rewrite.Drop -> { crm.delete(row.localId); dropped++ }
+                is Duplicates.Rewrite.Patch -> { crm.update(row.localId, rewrite.input); rewritten++ }
+                is Duplicates.Rewrite.Move -> { moveRow(row, rewrite); moved++ }
+            }
+            contacts.delete(lose)
+            Duplicates.Result.Merged(moved, rewritten, dropped)
+        }
+        if (result is Duplicates.Result.Merged) changed()
+        return result
+    }
+
+    /**
+     * One row, under its new owner.
+     *
+     * A row no server has seen is changed where it is and its queued create
+     * follows it, which is all a row in the phone's own book ever is. A row a
+     * server has is deleted there and created again under a new id: on the
+     * file transport the owner decides which folder the file is in, and an
+     * edit would write the new file and leave the old one behind, to be read
+     * back under the loser on the next sync. A new local id rather than the
+     * old one, because the delete just queued carries the old one, and
+     * anything later done to the new row - an edit, a delete - must not reach
+     * the queued delete as well.
+     */
+    private fun moveRow(row: Item, to: Duplicates.Rewrite.Move) {
+        if (row.remoteId == null) {
+            store.pendingOps().filter { it.localId == row.localId }.forEach { store.removeOp(it.opId) }
+            store.upsertItem(row.copy(contact = to.contact, data = to.data, updatedAt = now()))
+            store.enqueue(
+                PendingOp.Create(store.nextOpId(), row.localId, row.kind, row.book, to.contact, Inputs.of(row.kind, to.data.without("id"))),
+            )
+            return
+        }
+        crm.delete(row.localId)
+        val id = newId()
+        val data = to.data.without("id")
+        store.upsertItem(Item(id, null, row.kind, row.book, to.contact, data, now()))
+        store.enqueue(PendingOp.Create(store.nextOpId(), id, row.kind, row.book, to.contact, Inputs.of(row.kind, data)))
+    }
+
     fun keepMine(href: String) { contacts.keepMine(href); changed() }
     fun keepServer(href: String) { contacts.keepServer(href); changed() }
 }

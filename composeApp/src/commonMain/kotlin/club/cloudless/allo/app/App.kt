@@ -54,6 +54,11 @@ sealed interface Screen {
     /** Copying people out of the phone's own address book. */
     data object Import : Screen
 
+    /** Two cards in the open book that may be one person, to merge on
+     *  purpose (#338). Reached from More, next to the import that is the
+     *  usual way two of them come to exist. */
+    data object Duplicates : Screen
+
     /** Pairing an account from inside the app, once it is already in use.
      *  [code] is filled in when a link brought one, so the field is not empty
      *  in front of somebody who just tapped a link that had the code in it. */
@@ -190,6 +195,7 @@ fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navig
                     Screen.Refused -> RefusedScreen(ocrm, nav, notify, m)
                     Screen.Conflicts -> ConflictsScreen(ocrm, nav, m)
                     Screen.Import -> ImportScreen(ocrm, nav, platform, notify, m)
+                    Screen.Duplicates -> DuplicatesScreen(ocrm, nav, notify, m)
                     // Connecting after the fact: the same screen, without the
                     // offer to carry on without an account, since the person is
                     // already doing exactly that.

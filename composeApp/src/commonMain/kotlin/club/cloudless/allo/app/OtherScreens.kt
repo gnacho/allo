@@ -222,6 +222,15 @@ fun MoreScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, accent: Ac
                 modifier = Modifier.clickable { nav.go(Screen.Import) },
             )
         }
+        // On every platform: two cards for one person come from typing
+        // somebody twice as much as from importing them (#338).
+        add {
+            ListItem(
+                headlineContent = { Text(stringResource(Res.string.more_duplicates)) },
+                leadingContent = { RowIcon(AlloIcons.People) }, colors = onCard(),
+                modifier = Modifier.clickable { nav.go(Screen.Duplicates) },
+            )
+        }
         if (platform.canSaveFile) {
             add { ExportRow(ocrm, platform, notify) }
             add { BackupRow(ocrm, platform, accent, notify) }

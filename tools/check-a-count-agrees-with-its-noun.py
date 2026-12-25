@@ -44,6 +44,7 @@ LANGS = {
 SCREENS = (
     ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/OtherScreens.kt",
     ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/ImportScreen.kt",
+    ROOT / "composeApp/src/commonMain/kotlin/club/cloudless/allo/app/DuplicatesScreen.kt",
 )
 
 # Must be plurals, in every language, with both forms.
@@ -59,6 +60,9 @@ COUNTED = (
     "restore_added_entries",
     "restore_done_kept",
     "restore_done_orphans",
+    # What a merge moves and what it removes (#338).
+    "merge_moving",
+    "merge_dropped",
 )
 
 # Sentences built from pluralised pieces: they take strings, never counts.
