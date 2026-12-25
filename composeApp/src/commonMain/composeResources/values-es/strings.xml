@@ -313,6 +313,19 @@
     <string name="more_backup">Hacer una copia</string>
     <string name="more_backup_hint">Un fichero con todo, incluido lo que aún no se ha subido, para dejar un móvil nuevo igual que este.</string>
     <string name="backup_done">Copia guardada</string>
+    <string name="backup_lock">Protegerla con una contraseña</string>
+    <string name="backup_lock_hint">El fichero va cifrado y nadie puede abrirlo sin la contraseña. Tampoco se puede recuperar, así que si se olvida, la copia se pierde. La exportación legible nunca se cifra.</string>
+    <string name="backup_passphrase">Contraseña</string>
+    <string name="backup_passphrase_repeat">Repite la contraseña</string>
+    <plurals name="backup_passphrase_short">
+        <item quantity="one">Al menos %1$d carácter</item>
+        <item quantity="other">Al menos %1$d caracteres</item>
+    </plurals>
+    <string name="backup_passphrase_mismatch">No coinciden</string>
+    <string name="restore_locked_title">Esta copia está protegida</string>
+    <string name="restore_locked_body">Escribe la contraseña con la que se hizo. No se restaura nada hasta que se abra.</string>
+    <string name="restore_locked_wrong">Esa contraseña no abre este fichero, o el fichero ha cambiado desde que se hizo. No se ha restaurado nada.</string>
+    <string name="action_restore_open">Abrir</string>
     <string name="more_restore">Restaurar una copia</string>
     <string name="more_restore_hint">Lee un fichero de copia y repone lo que falte. Si tiene una versión más nueva de algo que ya está aquí, gana esa. No borra nada nunca.</string>
     <string name="restore_confirm_title">¿Restaurar una copia?</string>
@@ -440,6 +453,8 @@
     <string name="sync_token_expires">El token caduca</string>
     <string name="sync_lock">Bloquear con huella o PIN</string>
     <string name="sync_lock_hint">Pide desbloquear al abrir la app.</string>
+    <string name="sync_hide_screen">Ocultar en capturas y recientes</string>
+    <string name="sync_hide_screen_hint">Las capturas de pantalla se bloquean o salen en negro, y la pantalla de apps recientes no muestra lo que había abierto.</string>
     <string name="sync_disconnect_action">Desconectar la cuenta</string>
     <string name="disconnect_confirm_title">¿Desconectar?</string>
     <string name="disconnect_confirm_body">Se borrará el token y la copia de la cuenta que hay en este móvil. Lo que hayas escrito en la libreta de este móvil se queda.</string>

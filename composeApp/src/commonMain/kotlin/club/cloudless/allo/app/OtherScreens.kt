@@ -70,6 +70,14 @@ import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.core.Backup
+import club.cloudless.allo.core.SealedBackup
+import club.cloudless.allo.data.sealingPrimitives
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Transport
@@ -393,6 +401,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     var moveConfirm by remember { mutableStateOf(false) }
     var skipped by remember { mutableStateOf<Int?>(null) }
     var lock by remember { mutableStateOf(platform.lockEnabled) }
+    var hideScreen by remember { mutableStateOf(platform.hideScreen) }
     var notify by remember { mutableStateOf(platform.notifyEnabled) }
     var calls by remember { mutableStateOf(platform.callsEnabled) }
     var hour by remember { mutableStateOf(platform.notifyHour) }
@@ -723,6 +732,17 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     trailingContent = { Switch(checked = lock, onCheckedChange = { lock = it; platform.lockEnabled = it }) },
                 )
             }
+            // Next to the lock, because it closes the gap the lock leaves: the
+            // app asks to be unlocked, and the recents screen still shows the
+            // last thing it had open (#340). Not behind `canLock`, which is
+            // about the phone having a screen lock, not about this.
+            if (platform.canHideScreen) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.sync_hide_screen)) },
+                    supportingContent = { Text(stringResource(Res.string.sync_hide_screen_hint)) },
+                    trailingContent = { Switch(checked = hideScreen, onCheckedChange = { hideScreen = it; platform.hideScreen = it }) },
+                )
+            }
             if (connection != null) {
                 HorizontalDivider()
                 OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
@@ -998,16 +1018,102 @@ private fun ExportRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) ->
 private fun BackupRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoice, notify: (String) -> Unit) {
     val done = stringResource(Res.string.backup_done)
     val failed = stringResource(Res.string.export_failed)
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
     ListItem(
         headlineContent = { Text(stringResource(Res.string.more_backup)) },
         supportingContent = { Text(stringResource(Res.string.more_backup_hint)) },
         leadingContent = { RowIcon(AlloIcons.Upload) },
         colors = onCard(),
-        modifier = Modifier.clickable {
-            platform.saveText(Backup.fileName(ocrm.today()), Backup.write(ocrm.backup(platform.switches(accent))), "application/json") { written ->
-                notify(if (written) done else failed)
+        modifier = Modifier.clickable(enabled = !working) { asking = true },
+    )
+    if (asking) {
+        BackupDialog(
+            working = working,
+            onDismiss = { asking = false },
+            onSave = { passphrase ->
+                working = true
+                scope.launch {
+                    // Off the main thread: the rounds that make a passphrase
+                    // slow to guess are about a second on a phone (#339).
+                    val (name, text) = withContext(Dispatchers.Default) {
+                        val plain = Backup.write(ocrm.backup(platform.switches(accent)))
+                        if (passphrase == null) Backup.fileName(ocrm.today()) to plain
+                        else SealedBackup.fileName(ocrm.today()) to SealedBackup.seal(plain, passphrase, sealingPrimitives())
+                    }
+                    working = false
+                    asking = false
+                    platform.saveText(name, text, "application/json") { written ->
+                        notify(if (written) done else failed)
+                    }
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Asked before every backup, with the passphrase off: a plain file stays the
+ * default, because a forgotten passphrase is a lost backup and that has to be
+ * chosen rather than met (#339). Typed twice, since a typo here is found out
+ * on the day the file is needed and not before.
+ *
+ * Answers `null` for a plain file.
+ */
+@Composable
+private fun BackupDialog(working: Boolean, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
+    var locked by remember { mutableStateOf(false) }
+    var passphrase by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    val short = locked && passphrase.isNotEmpty() && !SealedBackup.acceptable(passphrase)
+    val mismatch = locked && repeat.isNotEmpty() && repeat != passphrase
+    val ready = !locked || (SealedBackup.acceptable(passphrase) && repeat == passphrase)
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text(stringResource(Res.string.more_backup)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.backup_lock)) },
+                    supportingContent = { Text(stringResource(Res.string.backup_lock_hint)) },
+                    trailingContent = { Switch(checked = locked, onCheckedChange = { locked = it }, enabled = !working) },
+                )
+                if (locked) {
+                    OutlinedTextField(
+                        value = passphrase,
+                        onValueChange = { passphrase = it },
+                        label = { Text(stringResource(Res.string.backup_passphrase)) },
+                        singleLine = true,
+                        enabled = !working,
+                        isError = short,
+                        supportingText = { if (short) Text(pluralStringResource(Res.plurals.backup_passphrase_short, SealedBackup.MIN_PASSPHRASE, SealedBackup.MIN_PASSPHRASE)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = repeat,
+                        onValueChange = { repeat = it },
+                        label = { Text(stringResource(Res.string.backup_passphrase_repeat)) },
+                        singleLine = true,
+                        enabled = !working,
+                        isError = mismatch,
+                        supportingText = { if (mismatch) Text(stringResource(Res.string.backup_passphrase_mismatch)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (working) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             }
         },
+        confirmButton = {
+            TextButton(enabled = ready && !working, onClick = { onSave(if (locked) passphrase else null) }) {
+                Text(stringResource(Res.string.action_save))
+            }
+        },
+        dismissButton = { TextButton(enabled = !working, onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 
@@ -1026,6 +1132,7 @@ private fun PlatformActions.switches(accent: AccentChoice) = Backup.Settings(
     calls = callsEnabled.takeIf { canWatchCalls },
     mirror = mirrorContacts.takeIf { canMirrorContacts },
     lock = lockEnabled.takeIf { canLock },
+    hideScreen = hideScreen.takeIf { canHideScreen },
 )
 
 /**
@@ -1055,6 +1162,9 @@ private fun PlatformActions.put(s: Backup.Settings, accent: AccentChoice): List<
     apply.calls?.let { callsEnabled = it }
     apply.mirror?.let { mirrorContacts = it }
     apply.lock?.let { lockEnabled = it }
+    // Nothing can refuse it, so there is nothing to hold; only a platform
+    // without the flag leaves it alone.
+    if (canHideScreen) apply.hideScreen?.let { hideScreen = it }
     return held
 }
 
@@ -1085,6 +1195,22 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoi
     }
     val notBackup = stringResource(Res.string.restore_not_a_backup)
     val cancelled = stringResource(Res.string.restore_nothing_chosen)
+    val scope = rememberCoroutineScope()
+    /** A locked file waiting for its passphrase. */
+    var sealed by remember { mutableStateOf<String?>(null) }
+    var wrong by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf(false) }
+    fun restore(text: String) {
+        val content = Backup.read(text)
+        // Told apart on purpose: "you picked the wrong file" and "nothing
+        // happened" are different things to have just done.
+        if (content == null) {
+            notify(notBackup)
+        } else {
+            result = ocrm.restore(content)
+            held = platform.put(content.settings, accent)
+        }
+    }
     ListItem(
         headlineContent = { Text(stringResource(Res.string.more_restore)) },
         supportingContent = { Text(stringResource(Res.string.more_restore_hint)) },
@@ -1101,24 +1227,62 @@ private fun RestoreRow(ocrm: Ocrm, platform: PlatformActions, accent: AccentChoi
                 TextButton(onClick = {
                     asking = false
                     platform.readTextFile("application/json") { text ->
-                        if (text == null) {
-                            notify(cancelled)
-                        } else {
-                            val content = Backup.read(text)
-                            // Told apart on purpose: "you picked the wrong
-                            // file" and "nothing happened" are different
-                            // things to have just done.
-                            if (content == null) {
-                                notify(notBackup)
-                            } else {
-                                result = ocrm.restore(content)
-                                held = platform.put(content.settings, accent)
-                            }
+                        when {
+                            text == null -> notify(cancelled)
+                            // Asked for before anything else is read: a
+                            // locked file is a backup, it just is not one
+                            // yet (#339).
+                            SealedBackup.isSealed(text) -> sealed = text
+                            else -> restore(text)
                         }
                     }
                 }) { Text(stringResource(Res.string.action_restore)) }
             },
             dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    sealed?.let { text ->
+        var passphrase by remember(text) { mutableStateOf("") }
+        val close = { sealed = null; wrong = false }
+        AlertDialog(
+            onDismissRequest = { if (!opening) close() },
+            title = { Text(stringResource(Res.string.restore_locked_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(Res.string.restore_locked_body))
+                    OutlinedTextField(
+                        value = passphrase,
+                        onValueChange = { passphrase = it; wrong = false },
+                        label = { Text(stringResource(Res.string.backup_passphrase)) },
+                        singleLine = true,
+                        enabled = !opening,
+                        isError = wrong,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    // Said in the dialog, which stays open for another try,
+                    // and saying that nothing was touched: the file is
+                    // somebody's only copy and the phone is what they have.
+                    if (wrong) Text(stringResource(Res.string.restore_locked_wrong), color = MaterialTheme.colorScheme.error)
+                    if (opening) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = passphrase.isNotEmpty() && !opening, onClick = {
+                    opening = true
+                    scope.launch {
+                        val opened = withContext(Dispatchers.Default) { SealedBackup.open(text, passphrase, sealingPrimitives()) }
+                        opening = false
+                        when (opened) {
+                            is SealedBackup.Opened.Text -> { close(); restore(opened.text) }
+                            SealedBackup.Opened.WrongPassphrase -> wrong = true
+                            SealedBackup.Opened.Unreadable -> { close(); notify(notBackup) }
+                        }
+                    }
+                }) { Text(stringResource(Res.string.action_restore_open)) }
+            },
+            dismissButton = { TextButton(enabled = !opening, onClick = close) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
     result?.let { plan ->

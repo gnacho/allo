@@ -9,6 +9,18 @@ kotlin {
     jvm("desktop")
     jvmToolchain(17)
 
+    // Both targets are a JVM, and what they share beyond the common code is
+    // javax.crypto: one implementation of the backup's cipher rather than two
+    // copies that could drift apart (#339).
+    applyDefaultHierarchyTemplate {
+        common {
+            group("jvmShared") {
+                withAndroidTarget()
+                withJvm()
+            }
+        }
+    }
+
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)

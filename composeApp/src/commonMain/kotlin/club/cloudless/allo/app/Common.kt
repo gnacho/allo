@@ -361,6 +361,17 @@ interface PlatformActions {
     var lockEnabled: Boolean
 
     /**
+     * Whether this platform can keep the app out of screenshots and the
+     * recents preview (#340). Separate from [canLock]: the lock covers the
+     * app being opened, not the picture of it the system keeps once it has
+     * been, and a phone with no screen lock can still want this.
+     */
+    val canHideScreen: Boolean get() = false
+    var hideScreen: Boolean
+        get() = false
+        set(_) {}
+
+    /**
      * The accent, by name, kept wherever this platform keeps things. It is a
      * preference about this phone rather than data about anybody, so it never
      * goes near the server.

@@ -79,6 +79,9 @@ object Backup {
         val calls: Boolean? = null,
         val mirror: Boolean? = null,
         val lock: Boolean? = null,
+        /** Kept out of screenshots and the recents preview (#340). No
+         *  permission is behind it, so a restore always honours it. */
+        val hideScreen: Boolean? = null,
     ) {
         companion object {
             /** Nothing said, which is what a file from before #232 says. */
@@ -229,6 +232,7 @@ object Backup {
         "calls" to s.calls,
         "mirror" to s.mirror,
         "lock" to s.lock,
+        "hide_screen" to s.hideScreen,
     )
 
     /** `allo-backup-2026-12-20.json`, so a folder of them sorts by date. */
@@ -316,6 +320,7 @@ object Backup {
             calls = o.bool("calls"),
             mirror = o.bool("mirror"),
             lock = o.bool("lock"),
+            hideScreen = o.bool("hide_screen"),
         )
     }
 
