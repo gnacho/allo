@@ -18,7 +18,7 @@ document.documentElement.lang=lang;
 for(const e of document.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
 for(const e of document.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
 document.title=t('meta_title');document.querySelector('meta[name=description]').content=t('meta_desc');
-const v=document.querySelector('video');if(v)v.poster=t('poster');
+const v=document.querySelector('video');if(v){v.poster=t('poster');if(v.getAttribute('src')!==t('video_src'))v.src=t('video_src')}
 const lb=$('lang');lb.textContent=t('lang_btn');lb.setAttribute('aria-label',t('lang_aria'));lb.lang=lang==='en'?'es':'en';
 draw($('seg').querySelectorAll('button')[cur]);
 $('hist').innerHTML=one(t('dad_ini'),'b',null,t('dad'),t('d23_talk'),'')+[1,2,3].map(n=>`<div class="h"><b>${t('h'+n+'_t')}</b><time>${t('h'+n+'_d')}</time><small>${t('h'+n+'_s')}</small></div>`).join('');

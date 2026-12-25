@@ -8,8 +8,9 @@ JavaScript with no build step: the folder is served as it is.
   picks the language (`?lang=` in the URL, then the visitor's last choice, then
   the browser language, then English), applies it and draws the animated
   examples.
-- `portada.jpg` and `portada-en.jpg` are the video poster in each language; the
-  English one is also the image shown when the link is shared.
+- `allo-promo-en.mp4` and `allo-promo.mp4` are the promo video in English and
+  Spanish; `portada-en.jpg` and `portada.jpg` are their posters (a frame of each
+  video). The English poster is also the image shown when the link is shared.
 - Visits to this page are counted with GoatCounter. The app itself has no
   analytics.
 
