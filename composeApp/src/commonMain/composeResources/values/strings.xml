@@ -316,6 +316,19 @@
     <string name="more_backup">Make a backup</string>
     <string name="more_backup_hint">One file with everything, including what has not been uploaded yet, so a new phone can be put back the way this one is.</string>
     <string name="backup_done">Backup saved</string>
+    <string name="backup_lock">Lock it with a passphrase</string>
+    <string name="backup_lock_hint">The file is encrypted and nobody can open it without the passphrase. Nobody can recover it either, so if it is forgotten the backup is lost. The readable export is never locked.</string>
+    <string name="backup_passphrase">Passphrase</string>
+    <string name="backup_passphrase_repeat">Repeat the passphrase</string>
+    <plurals name="backup_passphrase_short">
+        <item quantity="one">At least %1$d character</item>
+        <item quantity="other">At least %1$d characters</item>
+    </plurals>
+    <string name="backup_passphrase_mismatch">The two do not match</string>
+    <string name="restore_locked_title">This backup is locked</string>
+    <string name="restore_locked_body">Type the passphrase it was made with. Nothing is restored until it opens.</string>
+    <string name="restore_locked_wrong">That passphrase does not open this file, or the file has been changed since it was made. Nothing was restored.</string>
+    <string name="action_restore_open">Open</string>
     <string name="more_restore">Restore a backup</string>
     <string name="more_restore_hint">Reads a backup file and puts back what is missing. Where it has a newer version of something already here, that one wins. It never deletes anything.</string>
     <string name="restore_confirm_title">Restore a backup?</string>
