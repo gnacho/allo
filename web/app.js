@@ -17,6 +17,7 @@ const render=()=>{
 document.documentElement.lang=lang;
 for(const e of document.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
 for(const e of document.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
+for(const e of document.querySelectorAll('[data-i18n-alt]'))e.alt=t(e.dataset.i18nAlt);
 document.title=t('meta_title');document.querySelector('meta[name=description]').content=t('meta_desc');
 const v=document.querySelector('video');if(v){v.poster=t('poster');if(v.getAttribute('src')!==t('video_src'))v.src=t('video_src')}
 const lb=$('lang');lb.textContent=t('lang_btn');lb.setAttribute('aria-label',t('lang_aria'));lb.lang=lang==='en'?'es':'en';
