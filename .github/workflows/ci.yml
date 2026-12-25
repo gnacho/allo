@@ -328,6 +328,14 @@ jobs:
       - name: Every doc comment documents something
         run: python3 tools/check-no-doc-comment-is-stranded.py
 
+      # F-Droid's inclusion policy does not let an app fetch and install
+      # executables without an opt-in that says it bypasses F-Droid, and
+      # F-Droid signs with its own key, so the updater from #333 is only in
+      # the `github` flavour (#341). One line moved back into a shared source
+      # set puts it in the F-Droid build again, and nothing else fails.
+      - name: The F-Droid build has no updater
+        run: python3 tools/check-the-fdroid-build-has-no-updater.py
+
       # Schema changes break the phones that already have the app, never the
       # build, so this is the one check that has to be named out loud: it fails
       # when the CREATE statements and the migrations stop describing the same
@@ -370,12 +378,20 @@ jobs:
       # Debug only. Release means R8, and R8 keeping something it should not is
       # a release-time question; what matters per commit is that the app still
       # assembles and that the resources still resolve.
+      # Both flavours (#341): `github` with the updater, `fdroid` without.
       - run: ./gradlew :composeApp:assembleDebug --console=plain
+
+      # The same promise as the gate in the job above, read off the APKs that
+      # were just built rather than off the source: the F-Droid one has no
+      # REQUEST_INSTALL_PACKAGES and no update provider, the GitHub one has
+      # both.
+      - name: The F-Droid APK cannot install anything, the GitHub one can
+        run: python3 tools/check-the-fdroid-build-has-no-updater.py --apk-dir composeApp/build/outputs/apk
 
       # Installable from the run page, which is how this gets onto a phone
       # before there is a signed release.
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: composeApp/build/outputs/apk/debug/*.apk
+          path: composeApp/build/outputs/apk/*/debug/*.apk
           retention-days: 14
