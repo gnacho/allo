@@ -1,0 +1,6 @@
+- Home-screen widget: who is past their rhythm and what is coming up. Shows only "Allo is locked" while the app lock is on.
+- Contacts show the photo their card carries.
+- Groups from the card's categories, to filter People by.
+- Find and merge duplicate people, moving their history to the card that stays.
+- Backups can be locked with a passphrase.
+- Optional switch to hide the app from screenshots and recents.
