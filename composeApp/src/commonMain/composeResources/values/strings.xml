@@ -810,4 +810,31 @@
         <item quantity="one">%1$d more in the app</item>
         <item quantity="other">%1$d more in the app</item>
     </plurals>
+
+    <!-- Finding and merging two cards for one person (#338). -->
+    <string name="more_duplicates">Find duplicates</string>
+    <string name="duplicates_title">Possible duplicates</string>
+    <string name="duplicates_hint">Cards in this book that share a phone number or an email. Nothing is merged until you choose which card stays.</string>
+    <string name="duplicates_empty">No duplicates</string>
+    <string name="duplicates_empty_hint">No two cards in this book share a phone number or an email.</string>
+    <string name="duplicates_shared">Both have %1$s</string>
+    <string name="merge_title">Merge into one card</string>
+    <string name="merge_keep_which">Which card stays?</string>
+    <string name="merge_gains">%1$s gains: %2$s</string>
+    <string name="merge_gains_nothing">%1$s already has every phone, email, address and website of the other card.</string>
+    <plurals name="merge_moving">
+        <item quantity="one">One entry about %2$s moves to the card that stays.</item>
+        <item quantity="other">%1$d entries about %2$s move to the card that stays.</item>
+    </plurals>
+    <plurals name="merge_dropped">
+        <item quantity="one">One relationship that no longer makes sense is removed.</item>
+        <item quantity="other">%1$d relationships that no longer make sense are removed.</item>
+    </plurals>
+    <string name="merge_lose_deleted">%1$s is deleted, here and on the server. This cannot be undone.</string>
+    <string name="merge_action">Merge</string>
+    <string name="merge_done">Merged into %1$s</string>
+    <string name="merge_refused_pending">Sync first: there are changes about this person still waiting to be sent, or refused by the server.</string>
+    <string name="merge_refused_conflict">One of the two cards was changed in two places. Decide that first.</string>
+    <string name="merge_refused_gone">One of the two cards is no longer here.</string>
+    <string name="merge_refused_other_book">The two cards are in different books. Merging across books is not supported.</string>
 </resources>

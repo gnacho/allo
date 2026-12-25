@@ -190,6 +190,18 @@ Three things are worth knowing about how it behaves:
 
 Everything written is keyed by the card's UID, so renaming somebody is a rename rather than a new person plus an orphan.
 
+## Two cards for one person
+
+Under More, **Find duplicates** lists pairs of cards in the open book that share a phone number or an email (a number written two ways counts as one). Never by name alone: two people with the same name are normal. Nothing is merged on its own. Tapping a pair asks which card stays, and says what it gains, how many entries move to it and that the other card will be deleted.
+
+The merge is one step. The card that stays gets every number, email, address, website and unknown field of the other one, keeping its own name, birthday and rhythm where it has them, and both notes when they differ. Every entry about the other card moves to it, people mentioned in activities, life events and journal entries are rewritten, and a relationship between the two is removed. What reaches the server is ordinary sync: an edited card, a deleted card, and for each moved entry a delete of the old one and a create of the new one, so both the module and the files over WebDAV take it as they take anything else.
+
+Three limits, on purpose:
+
+- **One book.** Two cards in two books are a move between books as well as a merge, and that is not offered.
+- **Not over pending changes.** If the card that goes, or an entry about it, has a change still waiting to be sent or refused by the server, or either card was changed in two places, the merge is refused until that is synced or decided.
+- **No undo.** A moved entry is a new entry, so a snooze set on it before the merge does not follow it.
+
 ## Requirements on the server
 
 - opencloud-contacts with the mobile-link patch (it generates the code). This is the one requirement: it is what writes the pairing code.

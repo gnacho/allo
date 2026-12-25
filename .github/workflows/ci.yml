@@ -142,6 +142,12 @@ jobs:
       - name: A move between transports leaves the source alone
         run: python3 tools/check-a-move-leaves-the-source-alone.py
 
+      # Merging two cards for one person moves a whole history. It has to be
+      # one transaction, refused before it writes, under new ids for synced
+      # rows, and within one book (#338).
+      - name: A merge of two cards is one step
+        run: python3 tools/check-a-merge-is-one-step.py
+
       # Nothing was said while the phone rang unless a conversation had been
       # recorded before or something fell due that morning - a note about
       # somebody was read by nobody at the moment it is worth most.

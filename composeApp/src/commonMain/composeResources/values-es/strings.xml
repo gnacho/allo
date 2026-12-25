@@ -802,4 +802,31 @@
         <item quantity="one">%1$d más en la app</item>
         <item quantity="other">%1$d más en la app</item>
     </plurals>
+
+    <!-- Buscar y fusionar dos tarjetas de una misma persona (#338). -->
+    <string name="more_duplicates">Buscar duplicados</string>
+    <string name="duplicates_title">Posibles duplicados</string>
+    <string name="duplicates_hint">Tarjetas de esta libreta que comparten teléfono o email. No se fusiona nada hasta que elijas qué tarjeta se queda.</string>
+    <string name="duplicates_empty">Sin duplicados</string>
+    <string name="duplicates_empty_hint">No hay dos tarjetas en esta libreta que compartan teléfono o email.</string>
+    <string name="duplicates_shared">Las dos tienen %1$s</string>
+    <string name="merge_title">Fusionar en una tarjeta</string>
+    <string name="merge_keep_which">¿Qué tarjeta se queda?</string>
+    <string name="merge_gains">%1$s gana: %2$s</string>
+    <string name="merge_gains_nothing">%1$s ya tiene todos los teléfonos, emails, direcciones y webs de la otra tarjeta.</string>
+    <plurals name="merge_moving">
+        <item quantity="one">Una entrada de %2$s pasa a la tarjeta que se queda.</item>
+        <item quantity="other">%1$d entradas de %2$s pasan a la tarjeta que se queda.</item>
+    </plurals>
+    <plurals name="merge_dropped">
+        <item quantity="one">Se quita una relación que ya no tiene sentido.</item>
+        <item quantity="other">Se quitan %1$d relaciones que ya no tienen sentido.</item>
+    </plurals>
+    <string name="merge_lose_deleted">%1$s se borra, aquí y en el servidor. No se puede deshacer.</string>
+    <string name="merge_action">Fusionar</string>
+    <string name="merge_done">Fusionada en %1$s</string>
+    <string name="merge_refused_pending">Sincroniza primero: hay cambios de esta persona pendientes de enviar o rechazados por el servidor.</string>
+    <string name="merge_refused_conflict">Una de las dos tarjetas se cambió en dos sitios. Resuélvelo primero.</string>
+    <string name="merge_refused_gone">Una de las dos tarjetas ya no está.</string>
+    <string name="merge_refused_other_book">Las dos tarjetas están en libretas distintas. No se puede fusionar entre libretas.</string>
 </resources>
