@@ -393,6 +393,7 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
     var moveConfirm by remember { mutableStateOf(false) }
     var skipped by remember { mutableStateOf<Int?>(null) }
     var lock by remember { mutableStateOf(platform.lockEnabled) }
+    var hideScreen by remember { mutableStateOf(platform.hideScreen) }
     var notify by remember { mutableStateOf(platform.notifyEnabled) }
     var calls by remember { mutableStateOf(platform.callsEnabled) }
     var hour by remember { mutableStateOf(platform.notifyHour) }
@@ -723,6 +724,17 @@ fun SyncScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     trailingContent = { Switch(checked = lock, onCheckedChange = { lock = it; platform.lockEnabled = it }) },
                 )
             }
+            // Next to the lock, because it closes the gap the lock leaves: the
+            // app asks to be unlocked, and the recents screen still shows the
+            // last thing it had open (#340). Not behind `canLock`, which is
+            // about the phone having a screen lock, not about this.
+            if (platform.canHideScreen) {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.sync_hide_screen)) },
+                    supportingContent = { Text(stringResource(Res.string.sync_hide_screen_hint)) },
+                    trailingContent = { Switch(checked = hideScreen, onCheckedChange = { hideScreen = it; platform.hideScreen = it }) },
+                )
+            }
             if (connection != null) {
                 HorizontalDivider()
                 OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
@@ -1026,6 +1038,7 @@ private fun PlatformActions.switches(accent: AccentChoice) = Backup.Settings(
     calls = callsEnabled.takeIf { canWatchCalls },
     mirror = mirrorContacts.takeIf { canMirrorContacts },
     lock = lockEnabled.takeIf { canLock },
+    hideScreen = hideScreen.takeIf { canHideScreen },
 )
 
 /**
@@ -1055,6 +1068,9 @@ private fun PlatformActions.put(s: Backup.Settings, accent: AccentChoice): List<
     apply.calls?.let { callsEnabled = it }
     apply.mirror?.let { mirrorContacts = it }
     apply.lock?.let { lockEnabled = it }
+    // Nothing can refuse it, so there is nothing to hold; only a platform
+    // without the flag leaves it alone.
+    if (canHideScreen) apply.hideScreen?.let { hideScreen = it }
     return held
 }
 

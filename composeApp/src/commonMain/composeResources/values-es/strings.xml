@@ -440,6 +440,8 @@
     <string name="sync_token_expires">El token caduca</string>
     <string name="sync_lock">Bloquear con huella o PIN</string>
     <string name="sync_lock_hint">Pide desbloquear al abrir la app.</string>
+    <string name="sync_hide_screen">Ocultar en capturas y recientes</string>
+    <string name="sync_hide_screen_hint">Las capturas de pantalla se bloquean o salen en negro, y la pantalla de apps recientes no muestra lo que había abierto.</string>
     <string name="sync_disconnect_action">Desconectar la cuenta</string>
     <string name="disconnect_confirm_title">¿Desconectar?</string>
     <string name="disconnect_confirm_body">Se borrará el token y la copia de la cuenta que hay en este móvil. Lo que hayas escrito en la libreta de este móvil se queda.</string>

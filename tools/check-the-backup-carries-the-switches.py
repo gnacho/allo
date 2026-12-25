@@ -51,6 +51,7 @@ CARRIED = {
     "digestWeekday": "digestWeekday",
     "callsEnabled": "calls",
     "mirrorContacts": "mirror",
+    "hideScreen": "hideScreen",
 }
 
 # Settings the file deliberately does not carry, each with the reason. Empty

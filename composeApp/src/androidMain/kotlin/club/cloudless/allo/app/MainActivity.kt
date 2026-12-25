@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,6 +73,16 @@ class MainActivity : FragmentActivity() {
         override var lockEnabled: Boolean
             get() = prefs().getBoolean("lock", false)
             set(v) { prefs().edit().putBoolean("lock", v).apply() }
+
+        override val canHideScreen = true
+        override var hideScreen: Boolean
+            get() = prefs().getBoolean("hide_screen", false)
+            set(v) {
+                prefs().edit().putBoolean("hide_screen", v).apply()
+                // Now, not at the next launch: somebody who has just switched
+                // it on is about to check the recents screen.
+                applyHideScreen(v)
+            }
 
         override var accentName: String
             get() = prefs().getString("accent", null) ?: Palette.Accent.DEFAULT.name
@@ -396,8 +407,22 @@ class MainActivity : FragmentActivity() {
         outState.putString(STATE_STACK, ScreenState.write(nav.stack))
     }
 
+    /**
+     * FLAG_SECURE on the window (#340): screenshots and screen recordings are
+     * refused or come out black, and the recents screen shows no picture of
+     * the app. Compose dialogs inherit it from this window, so a sheet open
+     * on top is covered too.
+     */
+    private fun applyHideScreen(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Before anything is drawn, so the first frame is not the one the
+        // recents screen keeps.
+        applyHideScreen(actions.hideScreen)
         val ocrm = AndroidPlatform.ocrm(this, BuildConfig.ALLOW_HTTP)
         SyncWorker.schedule(this)
         if (settings.notifyEnabled) ReminderWorker.schedule(this)

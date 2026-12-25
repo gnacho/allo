@@ -35,6 +35,7 @@ class BackupCarriesTheSwitchesTest {
         calls = true,
         mirror = true,
         lock = true,
+        hideScreen = true,
     )
 
     private fun content(s: Backup.Settings) =
@@ -116,6 +117,10 @@ class BackupCarriesTheSwitchesTest {
         assertEquals(7, apply.notifyHour)
         assertEquals(3, apply.digestWeekday)
         assertEquals("FOREST", apply.accent, "the accent needs nobody's permission")
+        // Neither does hiding the app from screenshots: no permission is
+        // behind it, so nothing can make it a switch that says ON and does
+        // nothing (#340).
+        assertEquals(true, apply.hideScreen)
         assertTrue(Backup.Held.NOTIFY in held)
     }
 

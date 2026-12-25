@@ -443,6 +443,8 @@
     <string name="sync_token_expires">Token expires</string>
     <string name="sync_lock">Lock with fingerprint or PIN</string>
     <string name="sync_lock_hint">Asks to unlock when opening the app.</string>
+    <string name="sync_hide_screen">Hide from screenshots and recents</string>
+    <string name="sync_hide_screen_hint">Screenshots are blocked or come out black, and the recent apps screen does not show what was open.</string>
     <string name="sync_disconnect_action">Disconnect the account</string>
     <string name="disconnect_confirm_title">Disconnect?</string>
     <string name="disconnect_confirm_body">The token and this phone's copy of the account will be deleted. What you wrote in this phone's own book stays.</string>
