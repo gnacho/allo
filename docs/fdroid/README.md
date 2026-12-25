@@ -89,7 +89,7 @@ fresh install of the fdroid debug APK.
 
 ## What is left
 
-1. Tag a release that contains the flavours (the draft assumes 0.2.1, code 3),
+1. Tag a release that contains the flavours (the draft assumes 0.3.0, code 3),
    with `fastlane/metadata/android/*/changelogs/3.txt`.
 2. Put the full commit hash of that tag in `club.cloudless.allo.yml`.
 3. Open a merge request to https://gitlab.com/fdroid/fdroiddata with that file

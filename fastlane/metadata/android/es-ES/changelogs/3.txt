@@ -1,0 +1,6 @@
+- Widget de escritorio: quién ha pasado su ritmo y lo que se acerca. Con el bloqueo activo solo dice "Allo está bloqueada".
+- Los contactos muestran la foto de su ficha.
+- Grupos a partir de las categorías de la ficha, para filtrar Personas.
+- Buscar y fusionar duplicados, pasando su historia a la ficha que se queda.
+- Las copias pueden protegerse con contraseña.
+- Opción para ocultar la app en capturas y en recientes.
