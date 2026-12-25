@@ -250,6 +250,17 @@ class Settings(context: Context) {
         get() = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty()
         set(v) = prefs.edit().putStringSet(KEY_IDS, v).apply()
 
+    /**
+     * Whether the app asks for a fingerprint or PIN before showing anything.
+     *
+     * Here as well as behind the activity's switch because the home-screen
+     * widget (#335) has to know, and it has no activity to ask: while this is
+     * on, the widget says the app is locked and nothing else.
+     */
+    var lockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LOCK, false)
+        set(v) = prefs.edit().putBoolean(KEY_LOCK, v).apply()
+
     /** Whether the phone's own calls are watched at all. Off until asked for. */
     var callsEnabled: Boolean
         get() = prefs.getBoolean(KEY_CALLS, false)
@@ -283,6 +294,7 @@ class Settings(context: Context) {
         const val KEY_DIGEST_DAY = "digest_weekday"
         const val KEY_DIGEST_SENT = "digest_sent_day"
         const val KEY_CALLS = "calls"
+        const val KEY_LOCK = "lock"
         const val KEY_LAST_CALL = "last_call_at"
     }
 }

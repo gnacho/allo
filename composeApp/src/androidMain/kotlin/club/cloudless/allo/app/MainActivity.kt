@@ -71,8 +71,14 @@ class MainActivity : FragmentActivity() {
         override val canLock: Boolean
             get() = BiometricManager.from(this@MainActivity).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         override var lockEnabled: Boolean
-            get() = prefs().getBoolean("lock", false)
-            set(v) { prefs().edit().putBoolean("lock", v).apply() }
+            get() = settings.lockEnabled
+            set(v) {
+                settings.lockEnabled = v
+                // The widget shows nothing while the app is locked (#335), so
+                // switching the lock on has to reach it, and so does a backup
+                // restored with the lock in it - which comes through here too.
+                TodayWidgets.changed(this@MainActivity)
+            }
 
         override val canHideScreen = true
         override var hideScreen: Boolean
@@ -425,6 +431,7 @@ class MainActivity : FragmentActivity() {
         applyHideScreen(actions.hideScreen)
         val ocrm = AndroidPlatform.ocrm(this, BuildConfig.ALLOW_HTTP)
         SyncWorker.schedule(this)
+        TodayWidgets.watch(this, ocrm)
         if (settings.notifyEnabled) ReminderWorker.schedule(this)
         // Asked on the first run rather than buried in settings, because a
         // reminder app that never asked is a reminder app that never reminds.

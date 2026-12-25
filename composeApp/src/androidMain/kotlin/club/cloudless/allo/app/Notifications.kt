@@ -245,6 +245,9 @@ class DoneReceiver : BroadcastReceiver() {
                 // month arrives next month able to be put off again.
                 Settings(context.applicationContext).let { it.snoozed = it.snoozed.forget(localId) }
                 NotificationManagerCompat.from(context).cancel(Notifications.idOf(localId))
+                // Done from the shade, with the app closed: the widget would
+                // otherwise go on listing it until midnight (#335).
+                TodayWidgets.changed(context)
             } finally {
                 pending.finish()
             }

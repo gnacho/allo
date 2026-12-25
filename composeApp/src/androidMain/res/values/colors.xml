@@ -5,4 +5,11 @@
          can check it reads. These two have to agree with Palette.light.surface
          and Palette.dark.surface. -->
     <color name="surface">#F5F4F9</color>
+    <!-- The home-screen widget (#335) is drawn by the launcher from these,
+         not by Compose, so its text colours need copies too: onSurface,
+         onSurfaceVariant and tertiary. Checked against Palette.kt by the same
+         build step as the surface. -->
+    <color name="widget_text">#1B1725</color>
+    <color name="widget_text_variant">#5E586C</color>
+    <color name="widget_late">#A14A00</color>
 </resources>

@@ -49,6 +49,7 @@ import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Rhythm
+import club.cloudless.allo.core.Widget
 import club.cloudless.allo.core.jsonObj
 import club.cloudless.allo.data.Ocrm
 import org.jetbrains.compose.resources.pluralStringResource
@@ -387,16 +388,20 @@ private fun BirthdayCard(b: Birthday, who: Ocrm.ContactRow?, onOpen: () -> Unit,
  *  here; a date cannot, and shows what it is where the others have a box. */
 @Composable
 private fun SoonRow(a: Feed.Attention, nameOf: (String?) -> String?, open: (String?) -> Unit, onDone: () -> Unit) {
-    val (uid, title, days) = when (a) {
-        is Feed.Attention.Reminder -> Triple(
-            a.item.contact,
-            a.item.data.string("label")?.takeIf { it.isNotBlank() }
-                ?: stringResource(if (a.item.kind == Kind.DATE) Res.string.kind_date else Res.string.kind_reminder),
-            a.days,
-        )
-        is Feed.Attention.Task -> Triple(a.item.contact, a.item.data.string("title")?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.kind_task), a.days)
-        is Feed.Attention.Birthday -> Triple(a.person.uid, dateKindLabel("birthday"), a.days)
-        is Feed.Attention.Stale -> return
+    if (a is Feed.Attention.Stale) return
+    // Which field a row is called by is the widget's too (#335), so it is read
+    // from the one place both draw from: a home screen and a widget naming the
+    // same reminder differently would be two answers to one question.
+    val line = Widget.line(a)
+    val uid = line.uid
+    val days = line.days ?: 0L
+    val title = line.label.ifBlank {
+        when (line.what) {
+            Widget.What.DATE -> stringResource(Res.string.kind_date)
+            Widget.What.TASK -> stringResource(Res.string.kind_task)
+            Widget.What.BIRTHDAY -> dateKindLabel("birthday")
+            Widget.What.REMINDER, Widget.What.QUIET -> stringResource(Res.string.kind_reminder)
+        }
     }
     val canDo = a is Feed.Attention.Task || (a is Feed.Attention.Reminder && a.item.kind == Kind.REMINDER)
     Row(Modifier.fillMaxWidth().clickable { open(uid) }.heightIn(min = 64.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {

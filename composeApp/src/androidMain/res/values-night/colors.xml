@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="surface">#131118</color>
+    <color name="widget_text">#ECE9F3</color>
+    <color name="widget_text_variant">#ABA5B9</color>
+    <color name="widget_late">#FFB871</color>
 </resources>
