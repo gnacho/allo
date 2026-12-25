@@ -10,6 +10,8 @@ for development). It works fully offline and syncs with OpenCloud:
   does not have it, as files over plain WebDAV.
 
 Every feature works on every server, and all of them work with no server at all.
+
+Website: [allo.cloudless.club](https://allo.cloudless.club) (source in [`web/`](web/)).
 An earlier version hid the lot when the module was missing - no history on a
 contact, no reminders, no pets - which had it backwards: the notebook is the
 app, and the server is where a copy of it is kept.
@@ -275,5 +277,5 @@ catches a released migration being edited after the fact.
 
 [AGPL-3.0-or-later](LICENSE).
 
-The screens are set in [Onest](https://github.com/googlefonts/onest), which is under
+The screens and the website are set in [Onest](https://github.com/googlefonts/onest), which is under
 the [SIL Open Font License](licenses/Onest-OFL.txt).

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://allo.cloudless.club/sitemap.xml
