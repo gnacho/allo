@@ -1,0 +1,3 @@
+- Status bar icons are readable on the light theme.
+- The connection screen points to the web's real "Phone app" section.
+- Spanish wording made consistent ("libreta", "móvil").

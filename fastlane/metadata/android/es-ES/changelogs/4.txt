@@ -1,0 +1,3 @@
+- Los iconos de la barra de estado se leen en el tema claro.
+- La pantalla de conexión apunta a la sección real de la web, "Aplicación del móvil".
+- En español se dice "libreta" y "móvil" en todas partes.
