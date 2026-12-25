@@ -355,7 +355,7 @@ private fun PersonRow(plan: Import.Plan, chosen: Boolean?, onToggle: () -> Unit)
         supportingContent = if (subtitle.isBlank()) null else {
             { Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         },
-        leadingContent = { Avatar(p.name.ifBlank { "?" }, "import" + p.id, 40.dp) },
+        leadingContent = { Avatar(p.name.ifBlank { "?" }, "import" + p.id, 40.dp, photo = false) },
         trailingContent = chosen?.let { on -> { Checkbox(checked = on, onCheckedChange = { onToggle() }) } },
         colors = if (chosen == null) {
             ListItemDefaults.colors(headlineColor = MaterialTheme.colorScheme.onSurfaceVariant)

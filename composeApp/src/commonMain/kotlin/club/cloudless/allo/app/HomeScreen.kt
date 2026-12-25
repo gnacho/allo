@@ -210,7 +210,7 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
                     ListItem(
                         headlineContent = { Text(pluralStringResource(Res.plurals.orphans_found, data.orphans.size, data.orphans.size)) },
                         supportingContent = { Text(stringResource(Res.string.orphans_hint)) },
-                        leadingContent = { Avatar("?", "?") },
+                        leadingContent = { Avatar("?", "?", photo = false) },
                         modifier = Modifier.clickable { reviewOrphans = true },
                     )
                 }

@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import club.cloudless.allo.core.Share
 import club.cloudless.allo.core.Palette
 import androidx.compose.runtime.LaunchedEffect
@@ -119,78 +120,82 @@ class Navigator {
 @Composable
 fun App(ocrm: Ocrm, platform: PlatformActions, nav: Navigator = remember { Navigator() }, incomingCode: String? = null) {
     val accent = remember(platform) { AccentChoice(Palette.Accent.of(platform.accentName)) { platform.accentName = it.name } }
-    OcrmTheme(accent.current) {
-        val connection by ocrm.connection.collectAsState()
-        val standalone by ocrm.standalone.collectAsState()
-        // The pairing screen is the way in only until there is a way in: an
-        // account, or the decision to use the app without one. After that this
-        // is a notebook that happens to sync, and a notebook does not ask who
-        // you are before opening.
-        val action = ConnectionCode.action(incomingCode, connected = connection != null, standalone = standalone)
-        if (connection == null && !standalone) {
-            ConnectScreen(ocrm, platform, incomingCode, onSkip = ocrm::useWithoutAccount)
-            return@OcrmTheme
-        }
-        // A link arriving while the app is in use without an account: the
-        // pairing screen goes on top, with the code already in the field.
-        // Keyed on the code so a second link opens it again, and going back
-        // does not reopen the one just dismissed.
-        LaunchedEffect(incomingCode) {
-            if (action == CodeAction.PAIR_FROM_INSIDE) nav.go(Screen.Connect(incomingCode))
-        }
-        val snackbar = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope()
-        val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    // Every circle reads its photo from here rather than being handed one, so
+    // the call sites that know only a UID - Today, the call log - get it too.
+    CompositionLocalProvider(LocalOcrm provides ocrm) {
+        OcrmTheme(accent.current) {
+            val connection by ocrm.connection.collectAsState()
+            val standalone by ocrm.standalone.collectAsState()
+            // The pairing screen is the way in only until there is a way in: an
+            // account, or the decision to use the app without one. After that this
+            // is a notebook that happens to sync, and a notebook does not ask who
+            // you are before opening.
+            val action = ConnectionCode.action(incomingCode, connected = connection != null, standalone = standalone)
+            if (connection == null && !standalone) {
+                ConnectScreen(ocrm, platform, incomingCode, onSkip = ocrm::useWithoutAccount)
+                return@OcrmTheme
+            }
+            // A link arriving while the app is in use without an account: the
+            // pairing screen goes on top, with the code already in the field.
+            // Keyed on the code so a second link opens it again, and going back
+            // does not reopen the one just dismissed.
+            LaunchedEffect(incomingCode) {
+                if (action == CodeAction.PAIR_FROM_INSIDE) nav.go(Screen.Connect(incomingCode))
+            }
+            val snackbar = remember { SnackbarHostState() }
+            val scope = rememberCoroutineScope()
+            val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
 
-        // Sync once when the app opens; the periodic worker does the rest.
-        //
-        // And if that one attempt found no network, the system is asked to
-        // try again when there is one. This effect runs once per composition,
-        // so without that the change waited for the hourly worker's turn -
-        // measured, eleven minutes online and still unsent (#310).
-        LaunchedEffect(Unit) {
-            val r = ocrm.syncNow()
-            if (askTheSystemForNetwork(r.offline, r.error)) platform.syncWhenOnline()
-        }
+            // Sync once when the app opens; the periodic worker does the rest.
+            //
+            // And if that one attempt found no network, the system is asked to
+            // try again when there is one. This effect runs once per composition,
+            // so without that the change waited for the hourly worker's turn -
+            // measured, eleven minutes online and still unsent (#310).
+            LaunchedEffect(Unit) {
+                val r = ocrm.syncNow()
+                if (askTheSystemForNetwork(r.offline, r.error)) platform.syncWhenOnline()
+            }
 
-        val screen = nav.current
-        val rootTab = TABS.firstOrNull { it.screen == screen }
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = {
-                if (rootTab != null) {
-                    NavigationBar {
-                        for (t in TABS) {
-                            NavigationBarItem(
-                                selected = t.screen == screen,
-                                onClick = { nav.tab(t.screen) },
-                                icon = { Icon(t.icon, contentDescription = null) },
-                                label = { Text(stringResource(t.label)) },
-                            )
+            val screen = nav.current
+            val rootTab = TABS.firstOrNull { it.screen == screen }
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = {
+                    if (rootTab != null) {
+                        NavigationBar {
+                            for (t in TABS) {
+                                NavigationBarItem(
+                                    selected = t.screen == screen,
+                                    onClick = { nav.tab(t.screen) },
+                                    icon = { Icon(t.icon, contentDescription = null) },
+                                    label = { Text(stringResource(t.label)) },
+                                )
+                            }
                         }
                     }
+                },
+            ) { padding ->
+                val m = Modifier.padding(padding)
+                when (screen) {
+                    Screen.Home -> HomeScreen(ocrm, nav, platform, notify, m)
+                    Screen.People -> PeopleScreen(ocrm, nav, platform, notify, m)
+                    Screen.Upcoming -> UpcomingScreen(ocrm, nav, notify, m)
+                    Screen.More -> MoreScreen(ocrm, nav, platform, accent, notify, m)
+                    is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
+                    Screen.Pets -> PetsScreen(ocrm, nav, m)
+                    Screen.Tasks -> TasksScreen(ocrm, nav, m)
+                    Screen.Journal -> JournalScreen(ocrm, nav, notify, m)
+                    Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
+                    Screen.Refused -> RefusedScreen(ocrm, nav, notify, m)
+                    Screen.Conflicts -> ConflictsScreen(ocrm, nav, m)
+                    Screen.Import -> ImportScreen(ocrm, nav, platform, notify, m)
+                    // Connecting after the fact: the same screen, without the
+                    // offer to carry on without an account, since the person is
+                    // already doing exactly that.
+                    is Screen.Connect -> ConnectScreen(ocrm, platform, incomingCode = screen.code, onBack = { nav.back() })
+                    is Screen.FileShared -> ShareScreen(ocrm, nav, screen.shared, notify, m)
                 }
-            },
-        ) { padding ->
-            val m = Modifier.padding(padding)
-            when (screen) {
-                Screen.Home -> HomeScreen(ocrm, nav, platform, notify, m)
-                Screen.People -> PeopleScreen(ocrm, nav, platform, notify, m)
-                Screen.Upcoming -> UpcomingScreen(ocrm, nav, notify, m)
-                Screen.More -> MoreScreen(ocrm, nav, platform, accent, notify, m)
-                is Screen.Contact -> ContactScreen(ocrm, nav, platform, screen.href, notify, m)
-                Screen.Pets -> PetsScreen(ocrm, nav, m)
-                Screen.Tasks -> TasksScreen(ocrm, nav, m)
-                Screen.Journal -> JournalScreen(ocrm, nav, notify, m)
-                Screen.Sync -> SyncScreen(ocrm, nav, platform, notify, m)
-                Screen.Refused -> RefusedScreen(ocrm, nav, notify, m)
-                Screen.Conflicts -> ConflictsScreen(ocrm, nav, m)
-                Screen.Import -> ImportScreen(ocrm, nav, platform, notify, m)
-                // Connecting after the fact: the same screen, without the
-                // offer to carry on without an account, since the person is
-                // already doing exactly that.
-                is Screen.Connect -> ConnectScreen(ocrm, platform, incomingCode = screen.code, onBack = { nav.back() })
-                is Screen.FileShared -> ShareScreen(ocrm, nav, screen.shared, notify, m)
             }
         }
     }

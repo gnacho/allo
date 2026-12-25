@@ -314,6 +314,10 @@ SELECT uid FROM contact WHERE book = ? AND deleted = 0;
 contactNameByUid:
 SELECT name FROM contact WHERE uid = ? AND deleted = 0 ORDER BY is_new LIMIT 1;
 
+-- Every card for one person, whichever book, for the photo on their circle.
+cardsByUid:
+SELECT vcard FROM contact WHERE uid = ? AND deleted = 0 ORDER BY is_new;
+
 remindersByNext:
 SELECT * FROM item WHERE book = ? AND kind = 'reminder' ORDER BY next_at IS NULL, next_at;
 
