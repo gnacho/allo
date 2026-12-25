@@ -1,5 +1,10 @@
 # Allo on F-Droid
 
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.es.md">Español</a>
+</p>
+
 Notes for getting Allo into the main F-Droid repository (#341): what was
 changed in this repository and why, what was checked, and what is left.
 

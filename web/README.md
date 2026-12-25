@@ -1,5 +1,10 @@
 # Website
 
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.es.md">Español</a>
+</p>
+
 Source of [allo.cloudless.club](https://allo.cloudless.club). Plain HTML, CSS and
 JavaScript with no build step: the folder is served as it is.
 
