@@ -320,7 +320,7 @@ fun PetsScreen(ocrm: Ocrm, nav: Navigator, modifier: Modifier) {
                 ListItem(
                     headlineContent = { Text(p.data.string("name").orEmpty() + if (died) " †" else "") },
                     supportingContent = { Text(listOfNotNull(speciesLabel(p.data.string("species")), p.data.string("breed")?.ifBlank { null }, owner?.name).joinToString(" · ")) },
-                    leadingContent = { Avatar(p.data.string("name").orEmpty(), "pet" + p.localId, 40.dp) },
+                    leadingContent = { Avatar(p.data.string("name").orEmpty(), "pet" + p.localId, 40.dp, photo = false) },
                     modifier = Modifier.clickable { editing = p },
                 )
             }

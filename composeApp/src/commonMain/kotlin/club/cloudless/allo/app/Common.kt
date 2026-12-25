@@ -1,11 +1,13 @@
 package club.cloudless.allo.app
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -646,15 +649,29 @@ private val HANGS_ON = setOf(
     CharCategory.ENCLOSING_MARK,
 )
 
+/**
+ * Somebody's circle: the photo their card carries when it has one (#336), the
+ * initials on their colour otherwise and while the photo is being read.
+ *
+ * [photo] is false where [seed] is not a card's UID - a pet, a person still
+ * being imported - so those do not ask the database for a card that is not
+ * there. It carries no description: every place that draws it writes the name
+ * beside it.
+ */
 @Composable
-fun Avatar(name: String, seed: String = name, size: Dp = 40.dp) {
+fun Avatar(name: String, seed: String = name, size: Dp = 40.dp, photo: Boolean = true) {
     val tone = Palette.avatars[avatarIndex(seedHash(seed.ifEmpty { "?" }))]
     val dark = Allo.dark
+    val picture = if (photo && seed.isNotEmpty()) cardPhoto(seed, size) else null
     Box(
         Modifier.size(size).clip(CircleShape).background(Color(if (dark) tone.deep else tone.pale)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials(name), color = Color(if (dark) tone.pale else tone.deep), fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+        if (picture != null) {
+            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(initials(name), color = Color(if (dark) tone.pale else tone.deep), fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+        }
     }
 }
 
