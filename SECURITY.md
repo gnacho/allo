@@ -1,5 +1,10 @@
 # Security Policy
 
+<p align="center">
+  <a href="SECURITY.md">English</a> |
+  <a href="SECURITY.es.md">Español</a>
+</p>
+
 ## Supported versions
 
 Only the latest release receives security fixes. Please keep your
