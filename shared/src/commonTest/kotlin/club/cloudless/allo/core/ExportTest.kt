@@ -25,6 +25,7 @@ class ExportTest {
         address = "Dirección",
         website = "Web",
         nickname = "Apodo",
+        groups = "Grupos",
         note = "Nota",
         type = "Tipo",
         due = "Fecha",
@@ -231,6 +232,23 @@ class ExportTest {
         assertTrue("- Dirección: Calle Mayor 1, Madrid, 28001, ES" in out, out)
         assertTrue("- Web: https://ana.test" in out, out)
         assertTrue("- Apodo: Anita" in out, out)
+    }
+
+    @Test
+    fun `the groups somebody is in are written on one line`() {
+        // Sorted by hand, here or in another client, and filtered by on the
+        // People screen: an archive without them has lost the sorting (#337).
+        val out = Export.markdown(listOf(ana.copy(groups = listOf("Familia", "Amigos, viejos"))), emptyList(), today, words)
+        assertTrue("- Grupos: Familia, Amigos, viejos" in out, out)
+        assertFalse("- Grupos:" in Export.markdown(listOf(ana), emptyList(), today, words))
+    }
+
+    @Test
+    fun `a group in two books is one group, whatever the capitals`() {
+        val merged = Export.merge(
+            listOf(ana.copy(groups = listOf("Family", "Work")), ana.copy(groups = listOf("family", "Climbing"))),
+        )
+        assertEquals(listOf("Family", "Work", "Climbing"), merged.groups)
     }
 
     @Test

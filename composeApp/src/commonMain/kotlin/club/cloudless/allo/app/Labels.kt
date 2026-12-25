@@ -325,6 +325,7 @@ fun exportWords(): Export.Words {
         address = stringResource(Res.string.export_address),
         website = stringResource(Res.string.export_website),
         nickname = stringResource(Res.string.export_nickname),
+        groups = stringResource(Res.string.export_groups),
         note = stringResource(Res.string.export_note),
         type = stringResource(Res.string.export_type),
         due = stringResource(Res.string.export_date),

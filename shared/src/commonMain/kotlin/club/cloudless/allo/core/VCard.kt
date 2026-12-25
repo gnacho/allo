@@ -162,6 +162,27 @@ class VCard private constructor(private val props: MutableList<Property>) {
         return this
     }
 
+    /**
+     * Writes a comma-separated list as one [name] property, replacing every
+     * line of that name (#337).
+     *
+     * [set] cannot do this: it escapes the commas, which is right for a value
+     * somebody typed and turns `Family,Work` into one item called
+     * `Family\,Work`. Here each item is escaped on its own and the separators
+     * are left bare. The first line's group and parameters are kept, and so is
+     * its place in the card, for the reason [set] keeps it. An empty list
+     * removes the property rather than writing an empty line.
+     */
+    fun setList(name: String, values: List<String>): VCard {
+        val at = props.indexOfFirst { it.name.equals(name, true) }
+        val first = props.getOrNull(at)
+        props.removeAll { it.name.equals(name, true) }
+        if (values.isEmpty()) return this
+        val insertAt = if (at < 0) props.size else minOf(at, props.size)
+        props.add(insertAt, Property(first?.group, first?.name ?: name.uppercase(), first?.params.orEmpty(), values.joinToString(",") { escape(it) }))
+        return this
+    }
+
     fun setStructured(name: String, parts: List<String>): VCard {
         // Same as [set]: the property stays where it was, so a diff of the card
         // stays small.
@@ -363,6 +384,29 @@ class VCard private constructor(private val props: MutableList<Property>) {
                     cur.append(c).append(v[i + 1]); i += 2; continue
                 }
                 if (c == ';') { out += unescape(cur.toString()); cur.clear() } else cur.append(c)
+                i++
+            }
+            out += unescape(cur.toString())
+            return out
+        }
+
+        /**
+         * Splits a list value on unescaped `,` and unescapes each item (#337).
+         *
+         * Unescaping first and splitting after, which is what a plain
+         * `split(',')` does, cuts `Friends\, old` into two items, and the
+         * backslash is the card saying that comma is part of the name.
+         */
+        fun splitList(v: String): List<String> {
+            val out = mutableListOf<String>()
+            val cur = StringBuilder()
+            var i = 0
+            while (i < v.length) {
+                val c = v[i]
+                if (c == '\\' && i + 1 < v.length) {
+                    cur.append(c).append(v[i + 1]); i += 2; continue
+                }
+                if (c == ',') { out += unescape(cur.toString()); cur.clear() } else cur.append(c)
                 i++
             }
             out += unescape(cur.toString())

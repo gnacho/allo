@@ -16,6 +16,7 @@ import club.cloudless.allo.core.Crm
 import club.cloudless.allo.core.Export
 import club.cloudless.allo.core.FileBase
 import club.cloudless.allo.core.FileSync
+import club.cloudless.allo.core.Groups
 import club.cloudless.allo.core.Feed
 import club.cloudless.allo.core.Import
 import club.cloudless.allo.core.Item
@@ -616,6 +617,26 @@ class Ocrm(
     fun contactList(query: String = ""): List<ContactRow> = inBook(_book.value, query).map { it.row() }
 
     /**
+     * The groups used in [book], for suggesting one on somebody's sheet
+     * (#337).
+     *
+     * Asked by book rather than of the open one, and of that book only: a
+     * group is a word written on the cards of one address book, and a work
+     * account's `Clients` offered on a card in the phone's own book would be a
+     * suggestion from somewhere the card is not.
+     */
+    fun groupsIn(book: String): List<String> =
+        Groups.inBook(q.visibleContacts(book).executeAsList().map { VCard.parse(it.vcard) })
+
+    /** Puts somebody in exactly [groups], and leaves the card alone when that
+     *  is where they already are: an edit rewrites the card and sends it. */
+    fun setGroups(href: String, groups: List<String>) {
+        val c = contact(href) ?: return
+        if (!Groups.differs(c.card, groups)) return
+        editContact(href) { Groups.put(it, groups) }
+    }
+
+    /**
      * The cards holding an edit the server would not take, from every book.
      *
      * The same read `rejectedRows` is, and for the same reason (#138, #272):
@@ -980,6 +1001,7 @@ class Ocrm(
                     addresses = card?.addresses.orEmpty(),
                     websites = card?.websites.orEmpty(),
                     nickname = card?.nickname,
+                    groups = card?.let(Groups::of).orEmpty(),
                 )
             }
             .groupBy { it.uid }

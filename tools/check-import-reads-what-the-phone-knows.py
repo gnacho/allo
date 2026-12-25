@@ -51,7 +51,16 @@ FROM_PHONE = {
 # other address book has one to copy. The name used to be here too, as the
 # person rather than something about them, which held right up until a card went
 # on being called `+34600999888` with the phone knowing better (#292).
-NOT_ON_A_PHONE = {"uid", "cadence"}
+#
+# Groups (#337) are left out deliberately, not because the phone has no idea
+# of them: it does, but as rows of the account that owns each contact. Read
+# through `GroupMembership`, a Google contact arrives in "My Contacts" and
+# "Starred in Android", which are that account's bookkeeping rather than
+# somebody's sorting, and telling the two apart needs a device to measure on.
+# Importing them blind would offer "Adds groups" on nearly every row and write
+# those words onto server cards. Until that is measured, the phone's groups
+# stay where they are and the card's own CATEGORIES are what the app reads.
+NOT_ON_A_PHONE = {"uid", "cadence", "groups"}
 
 problems = []
 

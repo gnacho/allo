@@ -43,6 +43,7 @@ class ExportMergesCardsTest {
         address = "Dirección",
         website = "Web",
         nickname = "Apodo",
+        groups = "Grupos",
         note = "Nota",
         type = "Tipo",
         due = "Fecha",

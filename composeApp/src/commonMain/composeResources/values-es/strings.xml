@@ -249,6 +249,12 @@
     <string name="contact_address">Dirección</string>
     <string name="contact_website">Web</string>
     <string name="contact_nickname">Apodo</string>
+    <string name="contact_groups">Grupos</string>
+    <string name="contact_groups_hint">Se guardan en la tarjeta, así que las demás apps que leen esta libreta ven los mismos grupos. Al filtrar da igual si van en mayúsculas o minúsculas.</string>
+    <string name="contact_groups_new">Grupo nuevo</string>
+    <string name="contact_groups_add">Añadir</string>
+    <string name="contact_groups_remove">Quitar de %1$s</string>
+    <string name="contact_groups_existing">En esta libreta</string>
     <string name="contact_birthday">Cumpleaños</string>
     <string name="contact_empty">Sin datos</string>
     <string name="contact_empty_hint">Edita el contacto en la web para añadir teléfonos o correos.</string>
@@ -352,6 +358,7 @@
     <string name="export_address">Dirección</string>
     <string name="export_website">Web</string>
     <string name="export_nickname">Apodo</string>
+    <string name="export_groups">Grupos</string>
     <string name="export_note">Nota</string>
     <string name="export_amount">Cantidad</string>
     <string name="export_status">Estado</string>
@@ -718,6 +725,7 @@
     <string name="people_filter_empty">Nadie por aquí</string>
     <string name="people_filter_empty_favorites">Marca a alguien con la estrella en su ficha y aparecerá aquí.</string>
     <string name="people_filter_empty_quiet">Nadie con un ritmo puesto se ha pasado de él.</string>
+    <string name="people_filter_empty_group">Nadie de %1$s cumple también el otro filtro.</string>
     <string name="contact_tab_history">Historia</string>
     <string name="contact_tab_about">Sobre %1$s</string>
     <string name="filter_all">Todo</string>

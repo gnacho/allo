@@ -20,11 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
@@ -57,12 +61,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.Feed
+import club.cloudless.allo.core.Groups
 import club.cloudless.allo.core.Item
 import club.cloudless.allo.core.Journal
 import club.cloudless.allo.core.JsonValue
@@ -136,6 +142,9 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     val related = load(ocrm, href, contact?.uid, initial = emptyList<club.cloudless.allo.core.Relationships.Existing>()) {
         contact?.uid?.let(ocrm::relationshipsAbout).orEmpty()
     }
+    // The groups used in the book this card is in, to suggest from (#337).
+    // That book and no other: a group is a word on one address book's cards.
+    val bookGroups = load(ocrm, href, contact?.book, initial = emptyList<String>()) { contact?.book?.let(ocrm::groupsIn).orEmpty() }
     var half by remember { mutableStateOf(Half.HISTORY) }
     var only by remember { mutableStateOf<Kind?>(null) }
     var sheet by remember(href) { mutableStateOf(nav.takeLog(href)) }
@@ -145,6 +154,7 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
     var editing by remember { mutableStateOf<Item?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var editingGroups by remember { mutableStateOf(false) }
 
     // Their book, not the one that happened to be open (#127). The sheet is
     // reached from screens that span books now, and everything on it except the
@@ -363,6 +373,16 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
                             DetailLine(row)
                         }
                     }
+                    // The card's own CATEGORIES (#337), which the search
+                    // finds somebody by and People filters on: shown where
+                    // the rest of the card is, and edited from here.
+                    val groups = Groups.of(c.card)
+                    item(key = "groups") { ShelfTitle(stringResource(Res.string.contact_groups)) { editingGroups = true } }
+                    if (groups.isNotEmpty()) item(key = "groups-list") {
+                        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (g in groups) FilterChip(selected = true, onClick = { editingGroups = true }, label = { Text(g) })
+                        }
+                    }
                     for (shelf in SHELVES) {
                         val on = Feed.inOrder(items.filter { it.kind in shelf.kinds })
                         item(key = shelf.adds.name) { ShelfTitle(stringResource(shelf.label)) { form = shelf.adds } }
@@ -438,6 +458,16 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
+    if (editingGroups) {
+        GroupsEditor(
+            current = Groups.of(c.card),
+            offered = bookGroups,
+            onDismiss = { editingGroups = false },
+        ) { picked ->
+            ocrm.setGroups(href, picked)
+            editingGroups = false
+        }
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -452,6 +482,74 @@ fun ContactScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, href: S
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
+}
+
+/**
+ * Which groups somebody is in (#337): the ones they are in, to take them out
+ * of, a field for a new one, and the book's others to pick from, narrowed by
+ * what is typed.
+ *
+ * A name typed that the book already has in other capitals becomes that
+ * group, spelt as the book spells it: `familia` typed next to an existing
+ * `Familia` is somebody meaning the same people, and a second spelling would
+ * only be told apart from the first by the filter treating them as one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupsEditor(current: List<String>, offered: List<String>, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
+    var chosen by remember { mutableStateOf(current) }
+    var typed by remember { mutableStateOf("") }
+    fun withTyped(): List<String> {
+        val name = typed.trim()
+        if (name.isEmpty()) return chosen
+        val spelt = offered.firstOrNull { Groups.same(it, name) } ?: name
+        return if (chosen.any { Groups.same(it, spelt) }) chosen else chosen + spelt
+    }
+    val add = { chosen = withTyped(); typed = "" }
+    val left = offered.filter { g ->
+        chosen.none { Groups.same(it, g) } && (typed.isBlank() || Groups.key(g).contains(Groups.key(typed)))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.contact_groups)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(Res.string.contact_groups_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (chosen.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (g in chosen) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { chosen = chosen.filterNot { Groups.same(it, g) } },
+                            label = { Text(g) },
+                            trailingIcon = { Icon(Icons.Filled.Close, stringResource(Res.string.contact_groups_remove, g), Modifier.size(18.dp)) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    typed, { typed = it },
+                    label = { Text(stringResource(Res.string.contact_groups_new)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                    trailingIcon = { TextButton(enabled = typed.isNotBlank(), onClick = add) { Text(stringResource(Res.string.contact_groups_add)) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (left.isNotEmpty()) {
+                    Text(stringResource(Res.string.contact_groups_existing), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (g in left) FilterChip(selected = false, onClick = { chosen = chosen + g; typed = "" }, label = { Text(g) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            // What is typed and not yet added counts: Save is how most people
+            // finish, and dropping the group they just wrote would be a save
+            // that did not save.
+            TextButton(onClick = { onSave(withTyped()) }) { Text(stringResource(Res.string.action_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
+    )
 }
 
 @Composable

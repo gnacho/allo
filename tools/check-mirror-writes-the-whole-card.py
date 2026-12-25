@@ -51,7 +51,16 @@ AS_A_ROW = {
 # has anywhere to put it; `uid` is the key the row is found again by, and it is
 # written as SOURCE_ID rather than as something about a person.
 AS_THE_ARCHIVE_CALLS_IT = {"name": "displayName"}
-NOT_IN_AN_ADDRESS_BOOK = {"cadence", "uid"}
+#
+# Groups (#337) are not written either, deliberately. The phone keeps a group
+# as a row of its own in the account, which the mirror would have to create
+# with a title, keep in step when the word changes and remove when nobody is
+# left in it - a second thing to write, with its own way of going stale. A
+# membership row naming a group that does not exist makes the provider create
+# one with no title, which shows in Contacts as a blank label. And leaving them
+# out clears nothing the phone had: an update clears only the kinds in
+# `MIRRORED`, and a group membership is not one of them.
+NOT_IN_AN_ADDRESS_BOOK = {"cadence", "uid", "groups"}
 
 problems = []
 
