@@ -118,7 +118,7 @@
 
     <!-- Connect (ConnectScreen.kt) -->
     <string name="connect_title">Connect to your OpenCloud</string>
-    <string name="connect_intro">The app works offline and syncs with your OpenCloud contacts when there's a network. On the web, open Contacts → Settings → Connect the mobile app and scan the QR code or paste the code.</string>
+    <string name="connect_intro">The app works offline and syncs with your OpenCloud contacts when there's a network. On the web, open Contacts → Settings → Phone app and scan the QR code or paste the code.</string>
     <string name="connect_scan_qr">Scan QR code</string>
     <string name="connect_code_label">Connection code</string>
     <string name="connect_action">Connect</string>
@@ -461,7 +461,7 @@
     <string name="sync_disconnect_action">Disconnect the account</string>
     <string name="disconnect_confirm_title">Disconnect?</string>
     <string name="disconnect_confirm_body">The token and this phone's copy of the account will be deleted. What you wrote in this phone's own book stays.</string>
-    <string name="disconnect_confirm_revoke">To also invalidate the token on the server, revoke it on the web (Settings → Connect the mobile app).</string>
+    <string name="disconnect_confirm_revoke">To also invalidate the token on the server, revoke it on the web (Settings → Phone app).</string>
     <string name="action_disconnect">Disconnect</string>
     <plurals name="changes_pending_send">
         <item quantity="one">%1$d change pending to send</item>

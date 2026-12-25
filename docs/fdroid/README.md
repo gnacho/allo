@@ -98,9 +98,11 @@ fresh install of the fdroid debug APK.
 
 ## What is left
 
-1. Tag a release that contains the flavours (the draft assumes 0.3.0, code 3),
-   with `fastlane/metadata/android/*/changelogs/3.txt`.
-2. Put the full commit hash of that tag in `club.cloudless.allo.yml`.
-3. Open a merge request to https://gitlab.com/fdroid/fdroiddata with that file
+v0.3.0 (code 3) is tagged with the flavours and `changelogs/3.txt`, and the
+draft already carries the full hash of that tag (`8cd05d6`). Meanwhile the app
+is served from the self-hosted repository of the cloudless.club apps,
+https://fdroid.cloudless.club/repo ([gnacho/cloudless-fdroid](https://github.com/gnacho/cloudless-fdroid)).
+
+1. Open a merge request to https://gitlab.com/fdroid/fdroiddata with that file
    as `metadata/club.cloudless.allo.yml`, following their CONTRIBUTING, and
    run `fdroid lint` / `fdroid build` there if a local fdroidserver is at hand.

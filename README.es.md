@@ -23,7 +23,7 @@ la ficha, ni recordatorios, ni mascotas), y eso era entenderlo al revés: la
 libreta es la app, y el servidor es donde se guarda una copia.
 
 Se conecta con un único código (QR o texto). La app web lo genera en
-**Contactos → Ajustes → Conectar la app móvil**. El código sigue empezando por
+**Contactos → Ajustes → Aplicación del móvil**. El código sigue empezando por
 `ocrm1:`: lo escribe el servidor, así que es un formato de intercambio y no un
 nombre, y cambiarlo solo serviría para romper el emparejamiento con servidores
 que ya funcionan.
