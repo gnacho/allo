@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The window behind Compose. It is only visible for the instant between
          the activity starting and the first frame, which is exactly long
          enough to flash white at somebody who set their phone to dark: see
@@ -9,5 +9,9 @@
     <style name="Theme.Allo" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/surface</item>
+        <!-- The bars are transparent over a light surface: dark icons, or the
+             clock and battery are white on white. -->
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>
 </resources>
