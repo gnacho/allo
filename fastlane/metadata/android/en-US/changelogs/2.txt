@@ -1,0 +1,6 @@
+First signed release.
+
+- Redesign around the rhythm: Today lists the people to get back to and what is coming up, a contact is two halves instead of seven tabs, and one sheet writes anything down.
+- New Onest typeface, own icons, and avatar colours with at least 4.5:1 contrast.
+- More shows which version is installed.
+- The GitHub build can check for updates when asked.

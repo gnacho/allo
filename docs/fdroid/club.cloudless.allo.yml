@@ -1,0 +1,43 @@
+# Draft of metadata/club.cloudless.allo.yml for fdroiddata (#341).
+# Not read by anything in this repository: it is kept here so the merge request
+# to https://gitlab.com/fdroid/fdroiddata starts from something already checked
+# against the Build Metadata Reference. See docs/fdroid/README.md.
+Categories:
+  - Connectivity
+  - Phone & SMS
+License: AGPL-3.0-or-later
+AuthorName: gnacho
+SourceCode: https://github.com/gnacho/allo
+IssueTracker: https://github.com/gnacho/allo/issues
+Changelog: https://github.com/gnacho/allo/releases
+
+AutoName: Allo
+
+RepoType: git
+Repo: https://github.com/gnacho/allo.git
+
+Builds:
+    # v0.2.0 predates the fdroid flavour, so the first build has to come from
+    # the next tag. Fill in the version and the FULL commit hash of that tag
+    # (fdroiddata asks for the hash, not the tag name, so a moved tag cannot
+    # change what gets built).
+  - versionName: 0.2.1
+    versionCode: 3
+    commit: '0000000000000000000000000000000000000000'
+    subdir: composeApp
+    gradle:
+      - fdroid
+
+    # Optional, once a signed fdroid APK is attached to the GitHub release:
+    # F-Droid then rebuilds it, checks the result is identical, and ships the
+    # developer's signature, so moving between F-Droid and GitHub builds does
+    # not need an uninstall. Needs AllowedAPKSigningKeys below as well.
+    # binary: https://github.com/gnacho/allo/releases/download/v%v/allo-%v-fdroid.apk
+
+# SHA-256 of the certificate that signed allo-0.2.0.apk:
+# AllowedAPKSigningKeys: 38869c15f1a548ad2440a617bf5a7f47941d41c3e8d989132d27c71675b81844
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.2.1
+CurrentVersionCode: 3

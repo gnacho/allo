@@ -194,13 +194,23 @@ Needs JDK 17 and the Android SDK with platform `android-36`. Point Gradle at the
 SDK with a `local.properties` file (`sdk.dir=/path/to/Android/Sdk`).
 
 ```sh
-./gradlew :composeApp:assembleDebug      # APK
-./gradlew :composeApp:assembleRelease    # minified APK (unsigned)
-./gradlew :composeApp:run                # desktop window, for working on the screens
-./gradlew :shared:desktopTest            # core tests
+./gradlew :composeApp:assembleGithubDebug     # APK
+./gradlew :composeApp:assembleGithubRelease   # minified APK, the one attached to GitHub Releases
+./gradlew :composeApp:assembleFdroidRelease   # minified APK without the updater, what F-Droid builds
+./gradlew :composeApp:run                     # desktop window, for working on the screens
+./gradlew :shared:desktopTest                 # core tests
 ```
 
 Debug builds accept `http://` to test against a local server.
+
+The Android app comes in two flavours that differ in one thing. `github` can
+check GitHub for a newer release and install it; `fdroid` cannot, and has
+neither the `REQUEST_INSTALL_PACKAGES` permission nor the code, because F-Droid
+updates it and signs it with its own key. The release APK is
+`composeApp/build/outputs/apk/github/release/composeApp-github-release.apk`;
+it was `composeApp/build/outputs/apk/release/composeApp-release.apk` before
+the flavours, and the asset can still be uploaded under that name. F-Droid
+notes are in [docs/fdroid](docs/fdroid/README.md).
 
 Without Gradle, the core is tested with only the Kotlin compiler and JUnit 4:
 

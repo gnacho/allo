@@ -29,9 +29,9 @@
          removed without them. -->
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
-    <!-- Handing a downloaded update to the system installer (#333). Android
-         still asks the person in its own setting before the first one. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- No REQUEST_INSTALL_PACKAGES here: the in-app updater and its
+         permission and provider are only in the GitHub build, in
+         src/androidGithub/AndroidManifest.xml (#341). -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -84,17 +84,6 @@
                 <action android:name="android.intent.action.PHONE_STATE" />
             </intent-filter>
         </receiver>
-
-        <!-- Lends the downloaded update, and only it, to the system installer. -->
-        <provider
-            android:name=".UpdateFileProvider"
-            android:authorities="${applicationId}.updates"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_paths" />
-        </provider>
 
         <!-- Exported because the binder is the system's account manager, not
              this app. The authenticator answers nothing: there is no login,

@@ -120,6 +120,53 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
+    // Where the APK is going to be installed from (#341). The two differ in
+    // one thing: whether the app can fetch and install its own updates.
+    //
+    // `github` is what is attached to GitHub Releases, and it carries the
+    // updater from #333, because nothing else will tell somebody who
+    // installed it by hand that a new version exists.
+    //
+    // `fdroid` is what F-Droid builds, and it has no updater at all: no
+    // REQUEST_INSTALL_PACKAGES, no provider, no request to api.github.com.
+    // F-Droid's inclusion policy only allows an app to download executables
+    // after an opt-in that says it bypasses F-Droid's checks, and F-Droid
+    // signs what it builds with its own key, so a GitHub APK offered to an
+    // F-Droid install would be refused by Android anyway. The store is the
+    // updater there. Same applicationId, so the listing is the app's own.
+    //
+    // The difference lives in source sets rather than in a flag: the
+    // `androidGithub` manifest and Kotlin are simply not in the other
+    // build, which is something `aapt2 dump` and the dex can prove.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("github") {
+            dimension = "distribution"
+            isDefault = true
+        }
+        create("fdroid") {
+            dimension = "distribution"
+        }
+    }
+    // Kotlin finds a flavour's code in `src/androidGithub/kotlin`, while AGP
+    // looks for its manifest and resources in `src/github`. Measured: with
+    // the manifest under `androidGithub` and no mapping, the GitHub APK came
+    // out without the permission or the provider. One folder per flavour.
+    for (flavor in listOf("github", "fdroid")) {
+        sourceSets.getByName(flavor) {
+            val dir = "src/android" + flavor.replaceFirstChar { it.uppercase() }
+            manifest.srcFile("$dir/AndroidManifest.xml")
+            res.srcDir("$dir/res")
+        }
+    }
+    // AGP otherwise writes the dependency list into the APK signing block,
+    // encrypted with a key only Google Play can read. fdroidserver's scanner
+    // counts that block (0x504B4453, "Dependency metadata") as a problem, and
+    // nothing outside Play ever reads it (#341).
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

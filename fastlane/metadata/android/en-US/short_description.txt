@@ -1,0 +1,1 @@
+Personal CRM that works offline and syncs with your own OpenCloud server

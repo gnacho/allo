@@ -1,0 +1,1 @@
+CRM personal que funciona sin conexión y se sincroniza con tu servidor OpenCloud
