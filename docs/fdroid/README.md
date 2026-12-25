@@ -3,6 +3,9 @@
 Notes for getting Allo into the main F-Droid repository (#341): what was
 changed in this repository and why, what was checked, and what is left.
 
+Until then the app is served from a repository of our own, described in
+[fdroid/README.md](../../fdroid/README.md).
+
 ## Sources
 
 - Inclusion Policy: https://f-droid.org/docs/Inclusion_Policy/

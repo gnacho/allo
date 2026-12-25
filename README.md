@@ -21,6 +21,23 @@ You connect with a single code (QR or text). The web app generates it at
 server writes it, so it is a wire format rather than a name, and renaming it
 would only break pairing against servers that already work.
 
+## Install
+
+Android 8 or later. The three ways below install the same app signed with the
+same key, so you can move from one to another without reinstalling or losing
+anything.
+
+- **F-Droid client** (F-Droid, Droid-ify, Neo Store...): add the repository
+  `https://allo.cloudless.club/fdroid/repo` with the fingerprint
+  `7D195F722D85E391C0668D75112C7AB51E700B04BB111A2AB27007FE30946B94`,
+  or open [this link](fdroidrepos://allo.cloudless.club/fdroid/repo?fingerprint=7d195f722d85e391c0668d75112c7ab51e700b04bb111a2ab27007fe30946b94)
+  on the phone. Updates then arrive with the rest of your apps. Allo is not in
+  the main F-Droid catalogue yet (#341): new apps wait six months there.
+- **[Obtainium](https://obtainium.imranr.dev/)**: add `https://github.com/gnacho/allo`.
+- **APK**: download `allo-X.Y.Z.apk` from
+  [the latest release](https://github.com/gnacho/allo/releases/latest). This
+  build can check for a newer release itself, when you ask it to.
+
 ## Modules
 
 | Module | What it holds |
@@ -227,8 +244,10 @@ Debug builds accept `http://` to test against a local server.
 
 The Android app comes in two flavours that differ in one thing. `github` can
 check GitHub for a newer release and install it; `fdroid` cannot, and has
-neither the `REQUEST_INSTALL_PACKAGES` permission nor the code, because F-Droid
-updates it and signs it with its own key. The release APK is
+neither the `REQUEST_INSTALL_PACKAGES` permission nor the code, because an
+F-Droid client updates it. The `fdroid` release, signed with the same key as
+the GitHub one, is what the self-hosted repository serves; publishing it is
+described in [fdroid/README.md](fdroid/README.md). The release APK is
 `composeApp/build/outputs/apk/github/release/composeApp-github-release.apk`;
 it was `composeApp/build/outputs/apk/release/composeApp-release.apk` before
 the flavours, and the asset can still be uploaded under that name. F-Droid
