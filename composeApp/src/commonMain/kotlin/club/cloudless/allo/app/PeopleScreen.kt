@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import club.cloudless.allo.app.resources.*
 import club.cloudless.allo.core.Cadence
 import club.cloudless.allo.core.Feed
+import club.cloudless.allo.core.Groups
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.LocalBook
 import club.cloudless.allo.core.Rhythm
@@ -80,6 +81,15 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
     val last = load(ocrm, initial = emptyMap<String, Long>()) { Feed.lastActivity(ocrm.itemsOfKindEverywhere(Kind.ACTIVITY)) }
     val now = ocrm.nowSeconds()
     val rhythms = remember(found, last) { found.associate { it.href to Rhythm.of(Cadence.of(it.card), last[it.uid], now) } }
+    // The groups written on this book's cards (#337), from the list already on
+    // screen rather than a read of their own: a group is a word on the cards
+    // of one address book, and the list is that book. Only while browsing,
+    // which is when the chips are shown.
+    val groups = remember(found, query) { if (query.isBlank()) Groups.inBook(found.map { it.card }) else emptyList() }
+    var group by remember { mutableStateOf<String?>(null) }
+    // A group nobody is in any more - the last card left it, or the book
+    // changed under it - is no filter at all, rather than an empty list.
+    val inGroup = group?.let { g -> groups.firstOrNull { Groups.same(it, g) } }
     // A filter narrows what is being browsed and steps aside for a search,
     // which is after somebody in particular: finding nobody because a chip was
     // left on is a search that lies.
@@ -88,7 +98,7 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
             PeopleFilter.ALL -> true
             PeopleFilter.FAVORITES -> it.favorite
             PeopleFilter.QUIET -> rhythms[it.href] is Rhythm.State.Past || rhythms[it.href] == Rhythm.State.Unknown
-        }
+        } && (inGroup == null || Groups.has(it.card, inGroup))
     }
     // Who is in the other books, for the moment this screen would otherwise
     // say "try another part of the name" about somebody the phone is holding
@@ -107,7 +117,7 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
     // A selection does not outlive the book it was made in: the list is one
     // address book's, and hrefs from the old one would be deleted from under
     // somebody who thought they had left.
-    LaunchedEffect(book) { picked = emptySet() }
+    LaunchedEffect(book) { picked = emptySet(); group = null }
     // Back closes the selection instead of leaving the screen. Cleared on the
     // way out so back works normally everywhere else, including on this screen
     // once the mode is off.
@@ -151,11 +161,24 @@ fun PeopleScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: 
                         for (f in PeopleFilter.entries) {
                             FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(f.label)) })
                         }
+                        // After the three above and on top of them, so "the
+                        // family I have not called in a while" is two taps. A
+                        // second tap on a group lets go of it.
+                        for (g in groups) {
+                            val on = inGroup != null && Groups.same(inGroup, g)
+                            FilterChip(selected = on, onClick = { group = if (on) null else g }, label = { Text(g) })
+                        }
                     }
                 }
             }
             if (query.isBlank() && found.isNotEmpty() && rows.isEmpty()) {
-                EmptyState(stringResource(Res.string.people_filter_empty), stringResource(if (filter == PeopleFilter.QUIET) Res.string.people_filter_empty_quiet else Res.string.people_filter_empty_favorites))
+                EmptyState(
+                    stringResource(Res.string.people_filter_empty),
+                    // A group is only offered when somebody is in it, so an
+                    // empty list with one picked is the other chip's doing.
+                    if (inGroup != null) stringResource(Res.string.people_filter_empty_group, inGroup)
+                    else stringResource(if (filter == PeopleFilter.QUIET) Res.string.people_filter_empty_quiet else Res.string.people_filter_empty_favorites),
+                )
             } else if (rows.isEmpty()) {
                 EmptyState(
                     if (query.isBlank()) stringResource(Res.string.people_empty)

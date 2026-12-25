@@ -59,6 +59,11 @@ object Export {
         /** How often somebody decided to keep in touch with this person, picked
          *  by hand on their sheet and nowhere else (#162). */
         val cadence: Cadence? = null,
+        /** The card's `CATEGORIES`, as [Groups] reads them (#337). Sorted into
+         *  family, work and friends by hand, here or in another client, and
+         *  the People screen filters by them, so an archive without them
+         *  would have lost the sorting. */
+        val groups: List<String> = emptyList(),
     )
 
     /**
@@ -116,6 +121,9 @@ object Export {
             nickname = copies.firstNotNullOfOrNull { it.nickname?.takeIf(String::isNotBlank) },
             birthday = copies.firstNotNullOfOrNull { it.birthday },
             cadence = copies.firstNotNullOfOrNull { it.cadence },
+            // One group whatever the capitals, as the filter has it: `Family`
+            // in one book and `family` in the other is somebody in one group.
+            groups = copies.flatMap { it.groups }.distinctOn(Groups::same),
         )
     }
 
@@ -156,6 +164,8 @@ object Export {
         val address: String,
         val website: String,
         val nickname: String,
+        /** The heading for the groups somebody is in, written on one line. */
+        val groups: String,
         val note: String,
         val type: String,
         val due: String,
@@ -297,6 +307,9 @@ object Export {
             p.websites.filter { it.isNotBlank() }.forEach { add(w.website to it) }
             p.birthday?.let { (year, month, day) -> add(w.born to date(year, month, day)) }
             p.cadence?.let { add(w.howOften to (w.cadences[it] ?: it.wire)) }
+            // One line for all of them, as the sheet shows them: a line per
+            // group reads as a list of facts when it is one fact.
+            p.groups.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { add(w.groups to it.joinToString(", ")) }
         }
         if (facts.isNotEmpty()) {
             for ((label, value) in facts) append("- ").append(label).append(": ").append(oneLine(value)).append('\n')

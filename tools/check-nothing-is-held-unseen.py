@@ -44,13 +44,16 @@ SHOWN_BY = {
     "birthday": r"c\.card\.birthday",
     "note": r"c\.card\.note",
     "cadence": r"Cadence\.of\(c\.card\)",
+    # The card's CATEGORIES (#337): searchable since #190 like everything a
+    # person wrote, so the sheet has to show them - checked on the sheet below.
+    "groups": r"Groups\.of\(c\.card\)",
 }
 # An identity rather than something about a person: it is on no screen on
 # purpose, because nobody has ever wanted to read one.
 EXEMPT = {"uid"}
 # What the rows are labelled with. A row with no label is a value with no idea
 # what it is, and a missing string is a crash at the moment it is shown.
-LABELS = ("contact_address", "contact_website", "contact_nickname")
+LABELS = ("contact_address", "contact_website", "contact_nickname", "contact_groups")
 
 problems = []
 
@@ -106,6 +109,15 @@ for field in ("nickname", "addresses", "websites"):
             f"the details tab does not build a row from `c.card.{field}`: it is archived and "
             f"searchable, and the sheet is where somebody looks after a search answers (#200)"
         )
+
+# The groups on the sheet itself and not only as chips on People (#337): a
+# search for "family" answers with somebody, and their sheet is where it has
+# to say why.
+if not re.search(r"Groups\.of\(c\.card\)", sheet):
+    problems.append(
+        "the sheet does not read `Groups.of(c.card)`: a search finds somebody by a group "
+        "and their sheet has nothing to show for it (#337)"
+    )
 
 for lang, path in STRINGS.items():
     text = path.read_text()

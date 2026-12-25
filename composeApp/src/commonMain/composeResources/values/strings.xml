@@ -252,6 +252,12 @@
     <string name="contact_address">Address</string>
     <string name="contact_website">Website</string>
     <string name="contact_nickname">Known as</string>
+    <string name="contact_groups">Groups</string>
+    <string name="contact_groups_hint">Written on the card, so other apps reading this address book see the same groups. Capitals do not matter when filtering.</string>
+    <string name="contact_groups_new">New group</string>
+    <string name="contact_groups_add">Add</string>
+    <string name="contact_groups_remove">Remove from %1$s</string>
+    <string name="contact_groups_existing">In this address book</string>
     <string name="contact_birthday">Birthday</string>
     <string name="contact_empty">No data</string>
     <string name="contact_empty_hint">Edit the contact on the web to add phones or emails.</string>
@@ -355,6 +361,7 @@
     <string name="export_address">Address</string>
     <string name="export_website">Website</string>
     <string name="export_nickname">Known as</string>
+    <string name="export_groups">Groups</string>
     <string name="export_note">Note</string>
     <string name="export_amount">Amount</string>
     <string name="export_status">Status</string>
@@ -725,6 +732,7 @@
     <string name="people_filter_empty">Nobody here</string>
     <string name="people_filter_empty_favorites">Star somebody on their page and they show up here.</string>
     <string name="people_filter_empty_quiet">Everybody with a rhythm is within it.</string>
+    <string name="people_filter_empty_group">Nobody in %1$s fits the other filter as well.</string>
     <string name="contact_tab_history">History</string>
     <string name="contact_tab_about">About %1$s</string>
     <string name="filter_all">Everything</string>
