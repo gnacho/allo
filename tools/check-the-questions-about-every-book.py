@@ -66,6 +66,7 @@ MUST_BE_WIDE = {
 # nothing is right only while its query stays book-blind.
 ASKS_NO_BOOKS = {
     "nameAnywhere": "`contactNameByUid` selects by uid alone, with no book in the where clause.",
+    "photoAnywhere": "`cardsByUid` selects by uid alone, with no book in the where clause (#336).",
 }
 
 # Promise everywhere in their name and still ask `books()`. Measured: one

@@ -4,6 +4,7 @@ import club.cloudless.allo.core.Names
 import club.cloudless.allo.core.Phones
 import club.cloudless.allo.core.Backup
 import club.cloudless.allo.core.Calls
+import club.cloudless.allo.core.CardPhoto
 import club.cloudless.allo.core.Cards
 import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.CodeResult
@@ -1255,6 +1256,18 @@ class Ocrm(
     }
 
     fun nameAnywhere(uid: String?): String = uid?.let { q.contactNameByUid(it).executeAsOneOrNull() } ?: ""
+
+    /**
+     * The photo somebody's card carries, from whichever book has one (#336).
+     *
+     * By UID across books, like [nameAnywhere], because the circles are drawn
+     * on screens about the phone - Today, the call log - as well as inside the
+     * open book, and the same person must not have a face on one screen and
+     * an initial on the next. A person in two books with a photo in only one
+     * of them gets that one.
+     */
+    fun photoAnywhere(uid: String): ByteArray? =
+        q.cardsByUid(uid).executeAsList().firstNotNullOfOrNull { v -> runCatching { CardPhoto.of(VCard.parse(v)) }.getOrNull() }
 
     /**
      * Somebody and what is known about them, whichever book they are in (#123).
