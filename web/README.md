@@ -16,8 +16,8 @@ JavaScript with no build step: the folder is served as it is.
 - `allo-promo-en.mp4` and `allo-promo.mp4` are the promo video in English and
   Spanish; `portada-en.jpg` and `portada.jpg` are their posters (a frame of each
   video). The English poster is also the image shown when the link is shared.
-- Visits to this page are counted with GoatCounter. The app itself has no
-  analytics.
+- Visits to this page are counted with GoatCounter and Umami. Neither sets a
+  cookie, so the page needs no consent banner. The app itself has no analytics.
 
 To try it locally:
 

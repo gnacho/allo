@@ -17,8 +17,9 @@ JavaScript sin más, sin paso de compilación: la carpeta se sirve tal cual.
   español; `portada-en.jpg` y `portada.jpg` son sus carteles (un fotograma de
   cada vídeo). El cartel inglés es también la imagen que se ve al compartir el
   enlace.
-- Las visitas a esta página se cuentan con GoatCounter. La app en sí no tiene
-  analítica.
+- Las visitas a esta página se cuentan con GoatCounter y con Umami. Ninguno de
+  los dos pone cookies, así que la página no necesita banner de consentimiento.
+  La app en sí no tiene analítica.
 
 Para probarla en local:
 
