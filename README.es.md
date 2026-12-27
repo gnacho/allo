@@ -323,5 +323,5 @@ publicada.
 
 [AGPL-3.0-or-later](LICENSE).
 
-Las pantallas y la web usan la tipografía [Onest](https://github.com/googlefonts/onest),
+Las pantallas y la web usan la tipografía [Onest](https://github.com/simpals/onest),
 bajo la [SIL Open Font License](licenses/Onest-OFL.txt).
