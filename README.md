@@ -316,5 +316,5 @@ catches a released migration being edited after the fact.
 
 [AGPL-3.0-or-later](LICENSE).
 
-The screens and the website are set in [Onest](https://github.com/googlefonts/onest), which is under
+The screens and the website are set in [Onest](https://github.com/simpals/onest), which is under
 the [SIL Open Font License](licenses/Onest-OFL.txt).
