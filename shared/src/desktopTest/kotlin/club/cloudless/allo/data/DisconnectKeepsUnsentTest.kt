@@ -161,6 +161,26 @@ class DisconnectKeepsUnsentTest {
     }
 
     @Test
+    fun `a card edited or deleted here and not sent is counted`() {
+        fromServer("uid-ada", "Ada Lovelace")
+        fromServer("uid-vera", "Vera Rubin")
+        fromServer("uid-lise", "Lise Meitner")
+        o.editContact("${work}uid-ada.vcf") { it.set("NOTE", "edited here") }
+        o.deleteContact("${work}uid-vera.vcf")
+
+        assertEquals(2, o.unsentLostOnDisconnect())
+    }
+
+    @Test
+    fun `a card the server never had is not counted, deleted or not`() {
+        // Alive it stays in the phone's book, and deleted it is nothing to lose.
+        o.newContact("Vera Rubin")
+        o.deleteContact(o.newContact("Lise Meitner").href)
+
+        assertEquals(0, o.unsentLostOnDisconnect())
+    }
+
+    @Test
     fun `what stays is in the backup and in the readable file afterwards`() {
         // The point of keeping it: it has to be reachable, not just present.
         o.newContact("Vera Rubin")
