@@ -620,7 +620,21 @@ object Backup {
         val present = mine.keys + write.map { it.localId }
         val already = queued.map { it.localId to it::class }.toSet()
         val uploaded = (mine.values + write).filter { it.remoteId != null }.map { it.localId }.toSet()
-        val queue = content.pending.filter {
+        // An upload follows its row to the name the row has here, and an
+        // edit older than the row kept here is left out: sent, it would put the
+        // older text on the server and the next sync would bring it back.
+        val hereFor = content.items.mapNotNull { row -> here(row)?.let { row.localId to it } }.toMap()
+        val outdated = content.items.filter { row -> hereFor[row.localId]?.let { it.updatedAt > row.updatedAt } == true }
+            .map { it.localId }.toSet()
+        val queue = content.pending.filterNot { it is PendingOp.Update && it.localId in outdated }.map { op ->
+            val id = hereFor[op.localId]?.localId ?: op.localId
+            when (op) {
+                is PendingOp.Create -> op.copy(localId = id)
+                is PendingOp.Update -> op.copy(localId = id)
+                is PendingOp.Delete -> op.copy(localId = id)
+                is PendingOp.Dismiss -> op.copy(localId = id)
+            }
+        }.filter {
             it.localId in present &&
                 it !is PendingOp.Delete &&
                 (it.localId to it::class) !in already &&
