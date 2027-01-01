@@ -132,11 +132,10 @@ class PrmSync(
             is PendingOp.Create -> {
                 val row = written("create ${op.kind.wire}", remote.create(op.kind, op.book, op.contact, op.input), null)
                 store.transaction {
-                    val current = store.item(op.localId)
-                    if (current != null) {
-                        store.upsertItem(current.copy(remoteId = row.text("id"), data = row, updatedAt = now()))
+                    val latest = outbox.isLatest(op)
+                    outbox.created(op, row.text("id")!!) {
+                        it.copy(data = if (latest) row else it.data, updatedAt = now())
                     }
-                    store.removeOp(op.opId)
                 }
             }
             is PendingOp.Update -> {
@@ -148,7 +147,7 @@ class PrmSync(
                     if (outbox.isLatest(op)) {
                         store.upsertItem(item.copy(data = row, updatedAt = now()))
                     }
-                    store.removeOp(op.opId)
+                    outbox.sent(op)
                 }
             }
             is PendingOp.Dismiss -> {

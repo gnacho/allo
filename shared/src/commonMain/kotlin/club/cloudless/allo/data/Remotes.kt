@@ -31,8 +31,18 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.CancellationException
 
-/** One HTTP client for both servers, authenticated with the app token. */
-class Http(private val client: HttpClient, private val connection: Connection) {
+/**
+ * One HTTP client for both servers, authenticated with the app token.
+ *
+ * @param current whether the phone is still paired with [connection]. Asked
+ *   after every answer: one that arrives once the account is gone must not
+ *   write the account's rows back onto the phone.
+ */
+class Http(
+    private val client: HttpClient,
+    private val connection: Connection,
+    private val current: () -> Boolean = { true },
+) {
     private val auth = connection.basicAuth()
 
     /**
@@ -62,6 +72,7 @@ class Http(private val client: HttpClient, private val connection: Connection) {
             // DNS, TLS, timeouts, no route: the phone is offline as far as sync goes.
             throw OfflineException(e.message ?: "network error", e)
         }
+        if (!current()) throw OfflineException("disconnected")
         if (response.status.value >= 400) {
             throw ServerException(response.status.value, response.bodyAsText().take(300))
         }

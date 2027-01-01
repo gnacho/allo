@@ -77,7 +77,10 @@ class Outbox(
     suspend fun push(book: String, start: PrmSync.Report, send: Send): PrmSync.Report {
         var report = start
         // A snapshot: ops queued while this runs wait for the next run.
-        for (op in store.pendingOps()) {
+        for (queued in store.pendingOps()) {
+            // Read again, because an earlier request in this same run took time
+            // and this op may have been edited or dropped meanwhile.
+            val op = store.pendingOps().firstOrNull { it.opId == queued.opId } ?: continue
             val item = store.item(op.localId)
             if (op !is PendingOp.Delete && item?.book != book) continue
             if (op is PendingOp.Delete && op.book != book) continue
@@ -105,6 +108,9 @@ class Outbox(
                     report = report.copy(offline = true)
                     break
                 }
+                // What was refused is not what the row says any more, so the
+                // newer words wait for their own answer.
+                if (amended(op)) continue
                 store.transaction {
                     store.removeOp(op.opId)
                     when (op) {
@@ -177,12 +183,52 @@ class Outbox(
      * Whether the answer to a write still has to land on the row.
      *
      * False when another edit of the same row was queued while the request was
-     * in flight: that edit is the newer truth and will be sent next time, so
-     * overwriting it with the server's answer to the older one would undo
-     * something somebody typed.
+     * in flight, as an op of its own or folded into this one: that edit is the
+     * newer truth and will be sent next time, so overwriting it with the
+     * server's answer to the older one would undo something somebody typed.
      */
     fun isLatest(op: PendingOp): Boolean =
-        store.pendingOps().none { it.localId == op.localId && it.opId != op.opId }
+        store.pendingOps().none { it.localId == op.localId && it.opId != op.opId } && !amended(op)
+
+    /**
+     * Whether this op was edited after it was read from the queue.
+     *
+     * [Crm.update] folds an edit into the op already waiting for that row and
+     * keeps its id, so the id alone says nothing about what was sent.
+     */
+    private fun amended(op: PendingOp): Boolean =
+        store.pendingOps().any { it.opId == op.opId && it != op }
+
+    /** Takes a sent op off the queue, unless it now carries something newer. */
+    fun sent(op: PendingOp) {
+        if (!amended(op)) store.removeOp(op.opId)
+    }
+
+    /**
+     * The server took a new row and calls it [remoteId].
+     *
+     * What happened to the row during the request is queued against that name:
+     * an edit becomes an update, because the create is done, and a delete
+     * becomes a delete the server hears about. [Crm.delete] could not queue it
+     * itself: as far as it knew, the row had never been sent.
+     */
+    fun created(op: PendingOp.Create, remoteId: String, land: (Item) -> Item) {
+        store.transaction {
+            val current = store.item(op.localId)
+            // By row as well: an id is free again once its op is gone, so after
+            // a delete it can belong to somebody else's op.
+            val waiting = store.pendingOps().firstOrNull { it.opId == op.opId && it.localId == op.localId }
+            if (waiting != null) store.removeOp(op.opId)
+            if (current == null) {
+                store.enqueue(PendingOp.Delete(store.nextOpId(), op.localId, op.kind, remoteId, op.book))
+                return@transaction
+            }
+            store.upsertItem(land(current).copy(remoteId = remoteId))
+            if (waiting is PendingOp.Create && waiting != op) {
+                store.enqueue(PendingOp.Update(store.nextOpId(), op.localId, op.kind, waiting.input))
+            }
+        }
+    }
 }
 
 /**
