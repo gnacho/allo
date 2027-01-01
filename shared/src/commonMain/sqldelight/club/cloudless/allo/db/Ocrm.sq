@@ -516,14 +516,20 @@ WHERE book NOT LIKE 'local:%' AND remote_id IS NULL;
 -- of something on the server and goes with the account, so what is lost is the
 -- change, not the row - and an operation whose row is gone altogether is a
 -- delete that will never be sent, which the next pairing undoes by bringing
--- the row back.
+-- the row back. Cards have no queue: an unsent edit or delete of one the
+-- server has is a mark on the card itself, so they are counted on their own.
 unsentLostOnDisconnect:
-SELECT count(*) FROM pending_op
-LEFT JOIN item ON item.local_id = pending_op.local_id
-WHERE
-  ((pending_op.book IS NULL AND item.book IS NOT NULL AND item.book NOT LIKE 'local:%')
-   OR (pending_op.book IS NOT NULL AND pending_op.book NOT LIKE 'local:%'))
-  AND (item.remote_id IS NOT NULL OR item.local_id IS NULL);
+SELECT (
+  SELECT count(*) FROM pending_op
+  LEFT JOIN item ON item.local_id = pending_op.local_id
+  WHERE
+    ((pending_op.book IS NULL AND item.book IS NOT NULL AND item.book NOT LIKE 'local:%')
+     OR (pending_op.book IS NOT NULL AND pending_op.book NOT LIKE 'local:%'))
+    AND (item.remote_id IS NOT NULL OR item.local_id IS NULL)
+) + (
+  SELECT count(*) FROM contact
+  WHERE book NOT LIKE 'local:%' AND is_new = 0 AND (dirty = 1 OR deleted = 1)
+);
 
 wipeContacts:
 DELETE FROM contact WHERE book NOT LIKE 'local:%';
