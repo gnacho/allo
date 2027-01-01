@@ -76,7 +76,10 @@ class ContactSync(
 
     private suspend fun push(book: String, start: Report): Report {
         var report = start
-        for (c in store.contacts(book).filter { it.dirty || it.deleted }) {
+        for (queued in store.contacts(book).filter { it.dirty || it.deleted }) {
+            // Read again: an earlier request in this same run took time, and
+            // this card may have been edited or deleted meanwhile.
+            val c = store.contact(queued.href)?.takeIf { it.dirty || it.deleted } ?: continue
             if (c.deleted) {
                 if (c.isNew) {
                     store.removeContact(c.href) // never reached the server
@@ -104,7 +107,9 @@ class ContactSync(
             }
             try {
                 val etag = dav.put(c.href, c.vcard, ifMatch = if (c.isNew) null else c.etag, create = c.isNew)
-                store.upsertContact(c.copy(etag = etag, dirty = false, isNew = false))
+                landed(c.href) { now ->
+                    now.copy(etag = etag, isNew = false, dirty = now.dirty && now.vcard != c.vcard)
+                }
                 report = report.copy(sent = report.sent + 1)
             } catch (e: ServerException) {
                 when (e.status) {
@@ -112,9 +117,14 @@ class ContactSync(
                         val server = dav.multiget(book, listOf(c.href)).firstOrNull()
                         if (server == null) {
                             // Deleted on the server since: write it as new.
-                            store.upsertContact(c.copy(isNew = true, etag = null))
+                            landed(c.href) { it.copy(isNew = true, etag = null) }
                         } else {
-                            store.upsertContact(c.copy(vcard = server.vcard, etag = server.etag, dirty = false, isNew = false, conflict = c.vcard))
+                            landed(c.href) { now ->
+                                // Deleted here meanwhile: the next push asks
+                                // about the delete and gets its own 412.
+                                if (now.deleted) now
+                                else now.copy(vcard = server.vcard, etag = server.etag, dirty = false, isNew = false, conflict = now.vcard)
+                            }
                             report = report.copy(conflicts = report.conflicts + 1)
                         }
                     }
@@ -130,12 +140,21 @@ class ContactSync(
                     // queued: writing it as new would be refused too, for
                     // existing, and a write that might yet work is worth
                     // repeating - unlike one that cannot.
-                    404 -> if (gone(book, c.href)) store.upsertContact(c.copy(isNew = true, etag = null))
+                    404 -> if (gone(book, c.href)) landed(c.href) { it.copy(isNew = true, etag = null) }
                     else -> throw e
                 }
             }
         }
         return report
+    }
+
+    /**
+     * Writes the answer to a request onto the card as it is now, not as it was
+     * when the request left: somebody can edit or delete it while it is out. A
+     * card that is not here any more is left that way.
+     */
+    private fun landed(href: String, change: (StoredContact) -> StoredContact) {
+        store.transaction { store.contact(href)?.let { store.upsertContact(change(it)) } }
     }
 
     /**
@@ -214,7 +233,10 @@ class ContactSync(
 
         store.transaction {
             for (card in cards) {
-                val mine = local[card.href]
+                val mine = store.contact(card.href)
+                // Changed here while the cards were on their way: left alone,
+                // like the ones that already had unsent changes above.
+                if (mine != null && (mine.dirty || mine.deleted)) continue
                 store.upsertContact(
                     StoredContact(card.href, book, card.etag, card.vcard, conflict = mine?.conflict),
                 )
@@ -238,8 +260,14 @@ class ContactSync(
                 sync.removed
             }
             for (href in gone) {
-                val mine = local[href] ?: continue
+                val mine = store.contact(href) ?: continue
                 if (mine.isNew) continue
+                // An unsent edit wins over a delete up there, as it does when
+                // the write finds the card gone: it goes again as a new one.
+                if (mine.dirty && !mine.deleted) {
+                    store.upsertContact(mine.copy(isNew = true, etag = null))
+                    continue
+                }
                 store.removeContact(href)
                 removed++
             }

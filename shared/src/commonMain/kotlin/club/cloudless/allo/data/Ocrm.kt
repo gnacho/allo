@@ -348,9 +348,11 @@ class Ocrm(
      */
     fun disconnect() {
         secrets.clear()
+        // Before the wipe: a sync still waiting for an answer reads this to
+        // know that the answer is nobody's any more.
+        _connection.value = null
         store.wipe()
         store.openBook(LocalBook.ID)
-        _connection.value = null
         // What the server never had stayed behind, in the phone's own book
         // (#168): a person created here and not yet sent, a row still queued, a
         // row the server refused. `store.wipe` moves them before it deletes,
@@ -380,7 +382,7 @@ class Ocrm(
     suspend fun syncNow(): SyncState = syncLock.withLock {
         val c = _connection.value ?: return _sync.value
         _sync.update { it.copy(running = true, error = null) }
-        val http = Http(client, c)
+        val http = Http(client, c) { _connection.value === c }
         val prm = KtorPrmRemote(http, c)
         val files = KtorFileRemote(http)
         val contactSync = ContactSync(KtorDavRemote(http), store)
@@ -477,6 +479,8 @@ class Ocrm(
                 break
             }
         }
+        // Disconnected meanwhile: [disconnect] has already said how things are.
+        if (_connection.value !== c) return _sync.value
         // Only after a sync that got all the way through every book. A
         // deletion that arrived in this one has landed, and - this is the part
         // that needs the whole run - every book's cards have been read, so
@@ -577,7 +581,7 @@ class Ocrm(
             val source = Transport.of(store.transport(book))
                 ?: return@withLock TransportMove.Result.Refused(TransportMove.Reason.DESTINATION_UNAVAILABLE)
             val destination = if (source == Transport.MODULE) Transport.FILES else Transport.MODULE
-            val http = Http(client, c)
+            val http = Http(client, c) { _connection.value === c }
             val prm = KtorPrmRemote(http, c)
             val files = KtorFileRemote(http)
             val base = if (destination == Transport.FILES) {

@@ -97,13 +97,7 @@ class FileSync(
             is PendingOp.Create -> {
                 val row = item ?: return store.removeOp(op.opId)
                 val etag = put(book, row)
-                store.transaction {
-                    val current = store.item(op.localId)
-                    if (current != null) {
-                        store.upsertItem(current.copy(remoteId = FileLayout.path(current), etag = etag, updatedAt = now()))
-                    }
-                    store.removeOp(op.opId)
-                }
+                outbox.created(op, FileLayout.path(row)) { it.copy(etag = etag, updatedAt = now()) }
             }
             // An update and a dismiss are the same request here. A dismiss on
             // the module is its own verb because the server works out the next
@@ -119,7 +113,7 @@ class FileSync(
                     if (outbox.isLatest(op)) {
                         store.item(op.localId)?.let { store.upsertItem(it.copy(etag = etag, updatedAt = now())) }
                     }
-                    store.removeOp(op.opId)
+                    outbox.sent(op)
                 }
             }
             is PendingOp.Delete -> {
@@ -307,6 +301,8 @@ class FileSync(
             val data = runCatching { Json.parseObject(body) }.getOrNull() ?: continue
             val fileEtag = present.firstOrNull { same(it.href, href) }?.etag
             store.transaction {
+                // Asked again, because reading the file took a request.
+                if (store.pendingOps().any { it.localId == ref.localId }) return@transaction
                 // Read back from the server, so it says nothing about a refusal
                 // and must not claim there was never one (#270).
                 store.upsertItemFromServer(
