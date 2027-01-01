@@ -61,8 +61,13 @@ class VCard private constructor(private val props: MutableList<Property>) {
     val note: String? get() = first("NOTE")?.let { unescape(it.value) }
     val isGroup: Boolean get() = first("KIND")?.value.equals("group", true) || first("X-ADDRESSBOOKSERVER-KIND")?.value.equals("group", true)
 
-    /** BDAY as month/day and, when known, year. `--MMDD` has no year. */
-    val birthday: Triple<Int?, Int, Int>? get() = first("BDAY")?.value?.let(::parseDate)
+    /**
+     * BDAY as month/day and, when known, year. `--MMDD` has no year, and
+     * neither has a card from an Apple device that names the year it filled in.
+     */
+    val birthday: Triple<Int?, Int, Int>? get() = first("BDAY")?.let { p ->
+        parseDate(p.value)?.let { if (it.first?.toString() in p.param("X-APPLE-OMIT-YEAR")) it.copy(first = null) else it }
+    }
 
     /**
      * Every `ADR` as one readable line, the empty components dropped.
@@ -302,11 +307,15 @@ class VCard private constructor(private val props: MutableList<Property>) {
         }
 
         /** Lines of at most 75 octets, continuation lines starting with a space,
-         *  never splitting a multi-byte character. */
+         *  never splitting a multi-byte character - an emoji is two `Char`s. */
         private fun fold(line: String): String = buildString {
             var used = 0
-            for (ch in line) {
-                val size = ch.toString().encodeToByteArray().size
+            var at = 0
+            while (at < line.length) {
+                val pair = line[at].isHighSurrogate() && at + 1 < line.length && line[at + 1].isLowSurrogate()
+                val ch = line.substring(at, at + if (pair) 2 else 1)
+                at += ch.length
+                val size = ch.encodeToByteArray().size
                 if (used + size > 75) {
                     append("\r\n ")
                     used = 1
