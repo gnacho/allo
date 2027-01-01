@@ -1,6 +1,7 @@
 package club.cloudless.allo.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import club.cloudless.allo.core.CivilDate
 import club.cloudless.allo.core.Kind
 import club.cloudless.allo.core.Notify
 import club.cloudless.allo.core.StoredContact
@@ -78,9 +79,11 @@ class CardBirthdayWiringTest {
         // Dated from the database's own idea of today, because that is the one
         // the notification uses: a fixed date would pass in December and start
         // failing in January.
-        val ocrm = ocrm("ada", "Ada Lovelace", "1990-01-01")
-        val today = ocrm.today()
-        val onTheirBirthday = ocrm("ada", "Ada Lovelace", "1990-%02d-%02d".format(today.month, today.day))
+        // The other day is counted from today too, or it is today once a year.
+        val today = ocrm("ada", "Ada Lovelace", null).today()
+        fun bornOn(d: CivilDate) = ocrm("ada", "Ada Lovelace", "1988-%02d-%02d".format(d.month, d.day))
+        val ocrm = bornOn(today.plusDays(-1))
+        val onTheirBirthday = bornOn(today)
 
         assertTrue(ocrm.dueToday().isEmpty())
 
