@@ -147,7 +147,7 @@ class Ocrm(
      * library alone. `currentSystemDefault()` is not cached because somebody
      * can fly, and because a cached offset is wrong for an hour twice a year.
      */
-    private val zone = Zone { s -> TimeZone.currentSystemDefault().offsetAt(Instant.fromEpochSeconds(s)).totalSeconds }
+    val zone = Zone { s -> TimeZone.currentSystemDefault().offsetAt(Instant.fromEpochSeconds(s)).totalSeconds }
 
     private val client = Http.client(httpClient)
 

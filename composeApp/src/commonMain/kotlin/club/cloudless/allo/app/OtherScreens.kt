@@ -1009,7 +1009,7 @@ private fun ExportRow(ocrm: Ocrm, platform: PlatformActions, notify: (String) ->
             val today = ocrm.today()
             // Said honestly either way: somebody who backs out of the picker
             // must not be told their data is safely exported.
-            platform.saveText(Export.fileName(today), Export.markdown(people, items, today, words), "text/markdown") { written ->
+            platform.saveText(Export.fileName(today), Export.markdown(people, items, today, words, ocrm.zone), "text/markdown") { written ->
                 notify(if (written) done else failed)
             }
         },

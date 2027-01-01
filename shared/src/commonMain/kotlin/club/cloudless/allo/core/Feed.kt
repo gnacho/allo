@@ -445,7 +445,7 @@ object Feed {
     }
 
     /** The timeline, newest first, grouped by year as Monica does. */
-    fun timeline(items: List<Item>): List<Pair<Int, List<TimelineEntry>>> {
+    fun timeline(items: List<Item>, zone: Zone = Zone.UTC): List<Pair<Int, List<TimelineEntry>>> {
         val entries = items.mapNotNull { i ->
             val at = when (i.kind) {
                 Kind.ACTIVITY -> i.data.long("happened_at")
@@ -456,6 +456,10 @@ object Feed {
             } ?: return@mapNotNull null
             TimelineEntry(i, at)
         }.sortedByDescending { it.at }
-        return entries.groupBy { CivilDate.ofEpochSecond(it.at).year }.toList()
+        return entries.groupBy {
+            // A day written down is read back as it is, a moment where the phone is.
+            val offset = if (ownDate(it.item) != null) 0 else zone.offsetSeconds(it.at)
+            CivilDate.ofEpochSecond(it.at, offset).year
+        }.toList()
     }
 }

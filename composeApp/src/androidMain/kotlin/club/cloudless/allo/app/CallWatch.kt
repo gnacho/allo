@@ -163,7 +163,7 @@ class CallReceiver : BroadcastReceiver() {
         // somebody in the account came back with nothing on a phone sitting on
         // its own book, while this very function could print their name. #123
         val known = ocrm.knownAnywhere(uid) ?: return
-        val brief = Calls.brief(known.items, known.person, ocrm.today())
+        val brief = Calls.brief(known.items, known.person, ocrm.today(), ocrm.zone)
         // Nothing to say but the name. Whether that is noise depends on a
         // screen this app does not own: the mirror writes these people into
         // the phone's address book, and where it has, the dialer is already

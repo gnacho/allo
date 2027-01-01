@@ -235,8 +235,9 @@ object Export {
      * @param items everything, including rows whose person is no longer in
      *   [people]; those are written under [Words.withoutPerson] rather than
      *   quietly left out.
+     * @param zone where the phone is, for the rows that keep a moment.
      */
-    fun markdown(people: List<Person>, items: List<Item>, today: CivilDate, w: Words): String {
+    fun markdown(people: List<Person>, items: List<Item>, today: CivilDate, w: Words, zone: Zone = Zone.UTC): String {
         // What somebody wrote, not what the server kept of it (#250). The two
         // are the same row everywhere except an edit the server refused: there
         // `data` is the server's older version, read back on purpose so no
@@ -283,18 +284,18 @@ object Export {
 
             for (p in sorted) {
                 append("---\n\n")
-                person(p, byPerson[p.uid].orEmpty(), w, nameOf)
+                person(p, byPerson[p.uid].orEmpty(), w, zone, nameOf)
             }
 
             if (loose.isNotEmpty()) {
                 append("---\n\n")
                 append("## ").append(w.withoutPerson).append("\n\n")
-                groups(loose, w, nameOf)
+                groups(loose, w, zone, nameOf)
             }
         }
     }
 
-    private fun StringBuilder.person(p: Person, items: List<Item>, w: Words, nameOf: (String) -> String?) {
+    private fun StringBuilder.person(p: Person, items: List<Item>, w: Words, zone: Zone, nameOf: (String) -> String?) {
         append("## ").append(oneLine(p.name.ifBlank { w.nobody })).append("\n\n")
         val facts = buildList {
             // The nickname goes first because it is part of what somebody is
@@ -320,10 +321,10 @@ object Export {
         p.note?.takeIf { it.isNotBlank() }?.let {
             append("### ").append(w.about).append("\n\n").append(it.trimEnd()).append("\n\n")
         }
-        groups(items, w, nameOf)
+        groups(items, w, zone, nameOf)
     }
 
-    private fun StringBuilder.groups(items: List<Item>, w: Words, nameOf: (String) -> String?) {
+    private fun StringBuilder.groups(items: List<Item>, w: Words, zone: Zone, nameOf: (String) -> String?) {
         // Anything whose kind is not in ORDER still gets written, after the
         // rest: a kind added to the app later must not vanish from exports
         // taken before this list is updated.
@@ -333,24 +334,30 @@ object Export {
             if (group.isEmpty()) continue
             append("### ").append(w.kinds[kind] ?: kind.wire).append("\n\n")
             for (i in group.sortedWith(compareByDescending<Item> { when_(it) ?: Long.MIN_VALUE }.thenBy { it.localId })) {
-                entry(i, w, nameOf)
+                entry(i, w, zone, nameOf)
             }
         }
     }
 
-    private fun StringBuilder.entry(i: Item, w: Words, nameOf: (String) -> String?) {
-        val heading = listOfNotNull(when_(i)?.let { day(CivilDate.ofEpochSecond(it)) }, oneLine(title(i, w, nameOf)).ifBlank { null })
+    private fun StringBuilder.entry(i: Item, w: Words, zone: Zone, nameOf: (String) -> String?) {
+        val heading = listOfNotNull(when_(i)?.let {
+            // An interaction is a moment, and which day that was depends on
+            // where the phone is. The other dates are written as a day.
+            day(if (i.kind == Kind.ACTIVITY) localDay(it, zone) else CivilDate.ofEpochSecond(it))
+        }, oneLine(title(i, w, nameOf)).ifBlank { null })
             .joinToString(" · ")
             .ifBlank { w.kinds[i.kind] ?: i.kind.wire }
         append("#### ").append(heading).append("\n\n")
 
-        val facts = details(i, w, nameOf)
+        val facts = details(i, w, zone, nameOf)
         if (facts.isNotEmpty()) {
             for ((label, value) in facts) append("- ").append(label).append(": ").append(oneLine(value)).append('\n')
             append('\n')
         }
         body(i)?.takeIf { it.isNotBlank() }?.let { append(it.trimEnd()).append("\n\n") }
     }
+
+    private fun localDay(at: Long, zone: Zone) = CivilDate.ofEpochSecond(at, zone.offsetSeconds(at))
 
     /** When a row is about, which is not the same question for every kind. */
     private fun when_(i: Item): Long? = when (i.kind) {
@@ -374,7 +381,7 @@ object Export {
     )
 
     /** The short fields worth naming, in the order they are worth reading. */
-    private fun details(i: Item, w: Words, nameOf: (String) -> String?): List<Pair<String, String>> = buildList {
+    private fun details(i: Item, w: Words, zone: Zone, nameOf: (String) -> String?): List<Pair<String, String>> = buildList {
         val d = i.data
         fun type(slug: String?) = slug?.takeIf { it.isNotBlank() }?.let { add(w.type to w.slug(it)) }
         when (i.kind) {
@@ -396,7 +403,7 @@ object Export {
             // A task that is done. Without this the file read the same whether
             // it had been finished or was still waiting, and the file is the
             // archive (#164, #210): it is kept and it is believed.
-            Kind.TASK -> d.long("completed_at")?.let { add(w.done to day(CivilDate.ofEpochSecond(it))) }
+            Kind.TASK -> d.long("completed_at")?.let { add(w.done to day(localDay(it, zone))) }
             Kind.RELATIONSHIP -> type(d.string("type"))
             // The amount, as a debt has had since #210. The two sat a few
             // lines apart, one writing its money down and the other not.
