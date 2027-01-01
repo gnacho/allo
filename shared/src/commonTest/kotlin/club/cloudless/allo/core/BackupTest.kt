@@ -467,6 +467,32 @@ class BackupTest {
     }
 
     @Test
+    fun `an edit older than the row here is not queued over it`() {
+        // The row here stays, so sending the file's edit would put the older
+        // text on the server, and the next sync would bring it back.
+        val file = content(
+            items = listOf(row("L1", "ana-1", 100, "two")),
+            pending = listOf(PendingOp.Update(0, "L1", Kind.ACTIVITY, jsonObj("summary" to "two"))),
+        )
+        val plan = Backup.plan(file, emptyList(), listOf(row("L1", "ana-1", 200, "three")))
+        assertEquals(1, plan.itemsKept)
+        assertEquals(emptyList(), plan.pending)
+    }
+
+    @Test
+    fun `an unsent edit follows its row to the name it has here`() {
+        // After a new pairing the same row has another `local_id`, and the edit
+        // was dropped for naming the old one: on screen, and never sent.
+        val file = content(
+            items = listOf(row("L-old", "ana-1", 200, "edited").copy(remoteId = "7")),
+            pending = listOf(PendingOp.Update(0, "L-old", Kind.ACTIVITY, jsonObj("summary" to "edited"))),
+        )
+        val plan = Backup.plan(file, emptyList(), listOf(row("L-new", "ana-1", 100).copy(remoteId = "7")))
+        assertEquals(listOf("L-new"), plan.items.map { it.localId })
+        assertEquals(listOf("L-new"), plan.pending.map { it.localId })
+    }
+
+    @Test
     fun `an upload already in the queue is not queued a second time`() {
         // Found by restoring the same file twice on a device: the second
         // restore queued the same create again, and two creates of one row
