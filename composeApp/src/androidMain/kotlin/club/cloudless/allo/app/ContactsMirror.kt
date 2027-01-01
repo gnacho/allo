@@ -102,28 +102,30 @@ object ContactsMirror {
         // failure is swallowed here on purpose, so a whole batch of people
         // would quietly never reach the phone.
         //
-        // The flush has to happen before the card is added, not after: `insert`
-        // points its data rows at the raw contact by position in this very
-        // list, and moving them afterwards would hang somebody's phone number
-        // off whoever happened to land at that index.
-        val ops = ArrayList<ContentProviderOperation>()
-        for (card in plan.add + vanished) {
-            if (ops.isNotEmpty() && ops.size + rows(card) > BATCH) {
-                done += run(resolver, ops)
-                ops.clear()
-            }
-            insert(ops, card)
+        // The operations are built from the cards each time a batch is sent,
+        // not moved between lists: `insert` points its data rows at the raw
+        // contact by position, and moving them afterwards would hang
+        // somebody's phone number off whoever happened to land at that index.
+        fun send(cards: List<Mirror.Card>): Int = Mirror.write(cards) { some ->
+            val ops = ArrayList<ContentProviderOperation>()
+            for (card in some) insert(ops, card, ids[card.uid])
+            run(resolver, ops)
         }
+        val batch = mutableListOf<Mirror.Card>()
+        var size = 0
         // One more than `rows` counts: an update clears the old data rows and
         // stamps the new fingerprint, instead of inserting the raw contact.
-        for (card in changed) {
-            if (ops.isNotEmpty() && ops.size + rows(card) + 1 > BATCH) {
-                done += run(resolver, ops)
-                ops.clear()
+        for (card in plan.add + vanished + changed) {
+            val needed = rows(card) + 1
+            if (batch.isNotEmpty() && size + needed > BATCH) {
+                done += send(batch)
+                batch.clear()
+                size = 0
             }
-            insert(ops, card, ids.getValue(card.uid))
+            batch += card
+            size += needed
         }
-        if (ops.isNotEmpty()) done += run(resolver, ops)
+        done += send(batch)
         return done
     }
 
@@ -234,11 +236,11 @@ object ContactsMirror {
     }
 
     /**
-     * One batch. A failure is swallowed deliberately: a single card the
-     * provider refuses must not take the other three hundred with it, and
-     * there is nothing useful to tell somebody about it either - the next
-     * sync tries again, because the fingerprint of a card that was not
-     * written is not in the mirror.
+     * One batch, written whole or not at all. A failure is swallowed
+     * deliberately: [Mirror.write] tries the rest without the card the
+     * provider refuses, and there is nothing useful to tell somebody about it
+     * either - the next sync tries again, because the fingerprint of a card
+     * that was not written is not in the mirror.
      */
     private fun run(resolver: ContentResolver, ops: ArrayList<ContentProviderOperation>): Int =
         if (ops.isEmpty()) 0

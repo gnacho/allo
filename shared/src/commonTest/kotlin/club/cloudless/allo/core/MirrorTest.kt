@@ -363,6 +363,33 @@ class MirrorTest {
     }
 
     @Test
+    fun `the parts come from the card the name came from`() {
+        // The provider rebuilds the name out of the parts, so the parts of the
+        // short name next to the full one put the short one in the dialer.
+        val short = Mirror.card(vcard("UID:u1", "FN:Ana", "N:;Ana;;;", "TEL:+34600000000"))!!
+        val full = Mirror.card(vcard("UID:u1", "FN:Ana Ruiz Gil", "N:Ruiz;Ana;;;", "TEL:+34600000000"))!!
+
+        for (copies in listOf(listOf(short, full), listOf(full, short))) {
+            val one = Mirror.merge(copies)
+            assertEquals("Ana Ruiz Gil", one.displayName)
+            assertEquals(listOf(null, null), listOf(one.given, one.family))
+        }
+    }
+
+    @Test
+    fun `one refused card does not take the rest of the batch with it`() {
+        val cards = (1..9).map { card("u$it", "Person $it") }
+        val written = mutableListOf<String>()
+
+        val done = Mirror.write(cards) { some ->
+            if (some.any { it.uid == "u4" }) 0 else some.size.also { written += some.map { c -> c.uid } }
+        }
+
+        assertEquals(8, done)
+        assertEquals(cards.map { it.uid } - "u4", written)
+    }
+
+    @Test
     fun `a merge of one card changes nothing`() {
         // The control: every person with a single card has to come out of this
         // exactly as before.

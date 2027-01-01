@@ -209,6 +209,21 @@ object Mirror {
     }
 
     /**
+     * Hands [cards] to [send], which writes all of them or none and answers
+     * how many rows it wrote.
+     *
+     * A refused batch is cut in half and tried again, down to the single card
+     * the provider does not want, so that card is the only one left out.
+     */
+    fun write(cards: List<Card>, send: (List<Card>) -> Int): Int {
+        if (cards.isEmpty()) return 0
+        val done = send(cards)
+        if (done > 0 || cards.size == 1) return done
+        val half = cards.size / 2
+        return write(cards.take(half), send) + write(cards.drop(half), send)
+    }
+
+    /**
      * The one row the address book gets for a person who is in more than one
      * book.
      *
@@ -232,16 +247,18 @@ object Mirror {
      *
      * The name is the fullest rather than the first, for [Export.merge]'s
      * reason: the UID says both cards are this person, so the longer spelling
-     * cannot name somebody else. The parts, though, come from the card that
-     * agreed with its own name - they are dropped when they disagree (#246),
-     * and taking `given` from one card and `family` from another would be the
-     * provider rebuilding a display name out of halves of two cards.
+     * cannot name somebody else. The parts come from a card with that same
+     * name, or from none: the provider rebuilds the display name out of them
+     * (#246), so the parts of a shorter spelling would put the shorter one in
+     * the dialer.
      */
     fun merge(copies: List<Card>): Card {
         copies.singleOrNull()?.let { return it }
         require(copies.isNotEmpty()) { "merge of nobody" }
         val named = copies.filter { it.displayName.isNotBlank() }.maxByOrNull { it.displayName.length }
-        val parts = copies.firstOrNull { it.given != null || it.family != null }
+        val parts = copies.firstOrNull {
+            (it.given != null || it.family != null) && it.displayName == (named ?: it).displayName
+        }
         return Card(
             uid = copies.first().uid,
             displayName = named?.displayName ?: copies.first().displayName,
