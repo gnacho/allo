@@ -124,7 +124,7 @@ fun HomeScreen(ocrm: Ocrm, nav: Navigator, platform: PlatformActions, notify: (S
             birthdays = birthdays.mapNotNull { birthdayToday(it, items) }.distinctBy { it.uid },
             soon = rest.filter { it !is Feed.Attention.Stale },
             quiet = rest.filterIsInstance<Feed.Attention.Stale>(),
-            timeline = Feed.timeline(items).map { (y, e) -> y to e.take(20) }.take(3),
+            timeline = Feed.timeline(items, ocrm.zone).map { (y, e) -> y to e.take(20) }.take(3),
             favorites = ocrm.favoritesEverywhere(),
             recents = ocrm.recentsEverywhere(),
             people = contacts.associateBy { it.uid },

@@ -63,6 +63,21 @@ class ExportTest {
     private val luis = Export.Person("luis", "luis bravo", organization = "Fontanería Bravo")
 
     @Test
+    fun `a call is dated by the day it was where the phone is`() {
+        // Half past midnight in Madrid is still the day before in UTC. The
+        // day a task is due is written as a day, and stays as it is.
+        val midnight = today.toEpochDay() * 86_400
+        val items = listOf(
+            item("a", Kind.ACTIVITY, "ana", "summary" to "Llamada", "happened_at" to midnight - 1_800),
+            item("t", Kind.TASK, "ana", "title" to "Carta", "due_at" to midnight - 86_400, "completed_at" to midnight - 1_800),
+        )
+        val out = Export.markdown(listOf(ana), items, today, words) { 3_600 }
+        assertContains(out, "#### ${Export.day(today)} · Llamada")
+        assertContains(out, "#### ${Export.day(today.plusDays(-1))} · Carta")
+        assertContains(out, "- Hecha: ${Export.day(today)}")
+    }
+
+    @Test
     fun `a debt that was paid back says so, above the amount`() {
         // Measured before this: the file read the same whether the money had
         // come back or not, and the settled one was the larger of the two, so
